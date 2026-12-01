@@ -1,0 +1,286 @@
+import { useEffect, type ReactNode } from 'react';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { AppShell } from './components/ui/AppShell';
+import { LanguageProvider } from './context/LanguageContext';
+import { QualityProvider, useQuality } from './context/QualityContext';
+import { AdminAbstractReviewPage } from './pages/AdminAbstractReviewPage';
+import { AdminAppointmentsPage } from './pages/AdminAppointmentsPage';
+import { AdminDashboardPage } from './pages/AdminDashboardPage';
+import { AdminExportPage } from './pages/AdminExportPage';
+import { AdminFullReviewPage } from './pages/AdminFullReviewPage';
+import { AdminProjectDetailPage } from './pages/AdminProjectDetailPage';
+import { AdminProjectsPage } from './pages/AdminProjectsPage';
+import { AdminUsersPage } from './pages/AdminUsersPage';
+import { JudgeAbstractDetailPage } from './pages/JudgeAbstractDetailPage';
+import { JudgeAbstractListPage } from './pages/JudgeAbstractListPage';
+import { JudgeDashboardPage } from './pages/JudgeDashboardPage';
+import { JudgeFullListPage } from './pages/JudgeFullListPage';
+import { JudgeFullReviewPage } from './pages/JudgeFullReviewPage';
+import { JudgeHistoryPage } from './pages/JudgeHistoryPage';
+import { LandingPage } from './pages/LandingPage';
+import { LoginPage } from './pages/LoginPage';
+import { ProjectRepositoryPage } from './pages/ProjectRepositoryPage';
+import { PublicStatusPage } from './pages/PublicStatusPage';
+import { UserAppointmentsPage } from './pages/UserAppointmentsPage';
+import { UserDashboardPage } from './pages/UserDashboardPage';
+import { UserEditAbstractPage } from './pages/UserEditAbstractPage';
+import { UserFinalSubmissionPage } from './pages/UserFinalSubmissionPage';
+import { UserFullSubmissionPage } from './pages/UserFullSubmissionPage';
+import { UserHistoryPage } from './pages/UserHistoryPage';
+import { UserProjectDetailPage } from './pages/UserProjectDetailPage';
+import { UserProjectsPage } from './pages/UserProjectsPage';
+import { UserSchedulePage } from './pages/UserSchedulePage';
+import { UserSubmitAbstractPage } from './pages/UserSubmitAbstractPage';
+import type { UserRole } from './types/quality';
+
+function ScrollToTop() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, [pathname]);
+  return null;
+}
+
+function getDefaultDashboard(role: UserRole): string {
+  if (role === 'admin') return '/admin/dashboard';
+  if (role === 'judge') return '/judge/dashboard';
+  return '/user/dashboard';
+}
+
+function RoleRoute({ allowedRole, children }: { allowedRole: UserRole; children: ReactNode }) {
+  const { currentUser } = useQuality();
+
+  if (!currentUser) {
+    return <Navigate to="/login" replace />;
+  }
+
+  if (currentUser.role !== allowedRole) {
+    return <Navigate to={getDefaultDashboard(currentUser.role)} replace />;
+  }
+
+  return <AppShell>{children}</AppShell>;
+}
+
+export default function App() {
+  return (
+    <LanguageProvider>
+      <QualityProvider>
+        <BrowserRouter>
+        <ScrollToTop />
+        <Routes>
+          {/* Public Routes */}
+          <Route path="/" element={<LandingPage />} />
+          <Route path="/status" element={<PublicStatusPage />} />
+          <Route path="/repository" element={<ProjectRepositoryPage />} />
+          <Route path="/login" element={<LoginPage />} />
+
+          {/* USER Routes */}
+          <Route
+            path="/user/dashboard"
+            element={
+              <RoleRoute allowedRole="user">
+                <UserDashboardPage />
+              </RoleRoute>
+            }
+          />
+          <Route
+            path="/user/projects"
+            element={
+              <RoleRoute allowedRole="user">
+                <UserProjectsPage />
+              </RoleRoute>
+            }
+          />
+          <Route
+            path="/user/schedule"
+            element={
+              <RoleRoute allowedRole="user">
+                <UserAppointmentsPage />
+              </RoleRoute>
+            }
+          />
+          <Route
+            path="/user/submit"
+            element={
+              <RoleRoute allowedRole="user">
+                <UserSubmitAbstractPage />
+              </RoleRoute>
+            }
+          />
+          <Route
+            path="/user/history"
+            element={
+              <RoleRoute allowedRole="user">
+                <UserHistoryPage />
+              </RoleRoute>
+            }
+          />
+          <Route
+            path="/user/projects/:id"
+            element={
+              <RoleRoute allowedRole="user">
+                <UserProjectDetailPage />
+              </RoleRoute>
+            }
+          />
+          <Route
+            path="/user/projects/:id/edit"
+            element={
+              <RoleRoute allowedRole="user">
+                <UserEditAbstractPage />
+              </RoleRoute>
+            }
+          />
+          <Route
+            path="/user/projects/:id/full-submission"
+            element={
+              <RoleRoute allowedRole="user">
+                <UserFullSubmissionPage />
+              </RoleRoute>
+            }
+          />
+          <Route
+            path="/user/projects/:id/final-submission"
+            element={
+              <RoleRoute allowedRole="user">
+                <UserFinalSubmissionPage />
+              </RoleRoute>
+            }
+          />
+          <Route
+            path="/user/projects/:id/schedule"
+            element={
+              <RoleRoute allowedRole="user">
+                <UserSchedulePage />
+              </RoleRoute>
+            }
+          />
+
+          {/* ADMIN Routes */}
+          <Route
+            path="/admin/dashboard"
+            element={
+              <RoleRoute allowedRole="admin">
+                <AdminDashboardPage />
+              </RoleRoute>
+            }
+          />
+          <Route
+            path="/admin/projects"
+            element={
+              <RoleRoute allowedRole="admin">
+                <AdminProjectsPage />
+              </RoleRoute>
+            }
+          />
+          <Route
+            path="/admin/projects/:id"
+            element={
+              <RoleRoute allowedRole="admin">
+                <AdminProjectDetailPage />
+              </RoleRoute>
+            }
+          />
+          <Route
+            path="/admin/abstract-review"
+            element={
+              <RoleRoute allowedRole="admin">
+                <AdminAbstractReviewPage />
+              </RoleRoute>
+            }
+          />
+          <Route
+            path="/admin/full-review"
+            element={
+              <RoleRoute allowedRole="admin">
+                <AdminFullReviewPage />
+              </RoleRoute>
+            }
+          />
+          <Route
+            path="/admin/users"
+            element={
+              <RoleRoute allowedRole="admin">
+                <AdminUsersPage />
+              </RoleRoute>
+            }
+          />
+          <Route
+            path="/admin/judges"
+            element={<Navigate to="/admin/users" replace />}
+          />
+          <Route
+            path="/admin/appointments"
+            element={
+              <RoleRoute allowedRole="admin">
+                <AdminAppointmentsPage />
+              </RoleRoute>
+            }
+          />
+          <Route
+            path="/admin/export"
+            element={
+              <RoleRoute allowedRole="admin">
+                <AdminExportPage />
+              </RoleRoute>
+            }
+          />
+
+          {/* JUDGE Routes */}
+          <Route
+            path="/judge/dashboard"
+            element={
+              <RoleRoute allowedRole="judge">
+                <JudgeDashboardPage />
+              </RoleRoute>
+            }
+          />
+          <Route
+            path="/judge/abstracts"
+            element={
+              <RoleRoute allowedRole="judge">
+                <JudgeAbstractListPage />
+              </RoleRoute>
+            }
+          />
+          <Route
+            path="/judge/abstracts/:id"
+            element={
+              <RoleRoute allowedRole="judge">
+                <JudgeAbstractDetailPage />
+              </RoleRoute>
+            }
+          />
+          <Route
+            path="/judge/full-reviews"
+            element={
+              <RoleRoute allowedRole="judge">
+                <JudgeFullListPage />
+              </RoleRoute>
+            }
+          />
+          <Route
+            path="/judge/full-reviews/:id"
+            element={
+              <RoleRoute allowedRole="judge">
+                <JudgeFullReviewPage />
+              </RoleRoute>
+            }
+          />
+          <Route
+            path="/judge/history"
+            element={
+              <RoleRoute allowedRole="judge">
+                <JudgeHistoryPage />
+              </RoleRoute>
+            }
+          />
+
+          {/* Fallback */}
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </BrowserRouter>
+    </QualityProvider>
+    </LanguageProvider>
+  );
+}

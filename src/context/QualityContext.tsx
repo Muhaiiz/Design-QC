@@ -1,0 +1,1862 @@
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { saveUploadedFileBlob } from '../services/pdfDocumentService';
+import { storageRepository } from '../services/storageRepository';
+import type {
+  AppNotification,
+  AppointmentSlot,
+  NotificationEventType,
+  PageSlideReference,
+  PdcaStep,
+  ProjectCategory,
+  QualityProject,
+  QualityStoreState,
+  ScheduleSlot,
+  TeamMemberDetail,
+  UploadedFileMeta,
+  UserAccount,
+  UserRole,
+  WorkflowStatus,
+} from '../types/quality';
+import { appendDeduplicatedNotifications } from '../utils/notificationEvents';
+import {
+  canAdminCloseProject,
+  canAdminReviewAbstract,
+  canAdminReviewFinal,
+  canAdminScheduleFinal,
+  canJudgeReviewAbstract,
+  canJudgeReviewFinalChange,
+  canJudgeReviewFull,
+  canJudgeStartReviewFull,
+  canUserEditAbstract,
+  canUserSubmitFinal,
+  canUserSubmitFull,
+  detectAbstractFileType,
+  detectAllowedPresentationFileType,
+  formatVersionLabel,
+  getApprovedWorkGroup,
+  getLatestStepVersionLabel,
+  getNextStepVersionNumber,
+  isProjectAssignedToJudge,
+} from '../utils/workflowEngine';
+
+export interface AbstractFileInput {
+  fileName: string;
+  fileType?: 'PDF' | 'WORD';
+  fileSizeBytes: number;
+  blob?: Blob;
+}
+
+export interface AbstractFormInput {
+  projectId?: string;
+  title: string;
+  category: ProjectCategory;
+  department: string;
+  projectLeader?: string;
+  members: string[];
+  memberDetails?: TeamMemberDetail[];
+  contactPhone: string;
+  objectives?: string;
+  expectedOutcomes?: string;
+  abstractText?: string;
+  aiSummary?: string;
+  abstractFile?: AbstractFileInput | null;
+  removeAbstractFile?: boolean;
+  aiConfirmed?: boolean;
+  submitMode: 'draft' | 'submit';
+}
+
+export interface SubmissionFileInput {
+  fileName: string;
+  fileType: 'PDF' | 'PPT';
+  fileSizeBytes: number;
+  blob?: Blob;
+}
+
+export interface ActionResult<T = QualityProject> {
+  ok: boolean;
+  error?: string;
+  data?: T;
+}
+
+interface QualityContextValue {
+  projects: QualityProject[];
+  accounts: UserAccount[];
+  scheduleSlots: ScheduleSlot[];
+  notifications: AppNotification[];
+  currentUser: UserAccount | null;
+  loginAsAccount: (accountId: string) => ActionResult<UserAccount>;
+  loginWithCredentials: (username: string, password: string) => ActionResult<UserAccount>;
+  loginByRole: (role: UserRole) => ActionResult<UserAccount>;
+  logout: () => void;
+  resetDemoData: () => void;
+  markNotificationRead: (notificationId: string) => void;
+  markAllNotificationsRead: () => void;
+  saveOrSubmitAbstract: (input: AbstractFormInput) => ActionResult<QualityProject>;
+  adminReviewAbstract: (
+    projectId: string,
+    decision: 'forwarded' | 'revision_required',
+    comment: string,
+    assignedJudgeId?: string,
+  ) => ActionResult<QualityProject>;
+  judgeReviewAbstract: (
+    projectId: string,
+    decision: 'approved' | 'revision_required',
+    comment: string,
+    attachmentFile?: SubmissionFileInput,
+  ) => ActionResult<QualityProject>;
+  adminAssignPlanAppointment: (
+    projectId: string,
+    slot: Omit<AppointmentSlot, 'id' | 'activityType' | 'scheduledBy' | 'scheduledAt'>,
+  ) => ActionResult<QualityProject>;
+  startStep2Implementation: (projectId: string) => ActionResult<QualityProject>;
+  submitFullDocument: (
+    projectId: string,
+    files: SubmissionFileInput | SubmissionFileInput[],
+  ) => ActionResult<QualityProject>;
+  judgeStartDetailedReview: (projectId: string) => ActionResult<QualityProject>;
+  judgeReviewDetailed: (
+    projectId: string,
+    decision: 'approved' | 'revision_required',
+    comment: string,
+    pageReferences?: PageSlideReference[],
+    attachmentFile?: SubmissionFileInput,
+  ) => ActionResult<QualityProject>;
+  confirmApprovedFinalFile: (projectId: string) => ActionResult<QualityProject>;
+  uploadReplacedFinalFile: (
+    projectId: string,
+    payload: {
+      files: SubmissionFileInput[];
+      isSubstantiveChange?: boolean;
+      changeNote?: string;
+    },
+  ) => ActionResult<QualityProject>;
+  judgeReviewFinalChange: (
+    projectId: string,
+    decision: 'approved' | 'revision_required',
+    comment: string,
+  ) => ActionResult<QualityProject>;
+  submitFinalPackage: (
+    projectId: string,
+    payload: {
+      useOriginalAbstract: boolean;
+      finalAbstractText: string;
+      file?: SubmissionFileInput;
+      files?: SubmissionFileInput[];
+    },
+  ) => ActionResult<QualityProject>;
+  adminReviewFinalSubmission: (
+    projectId: string,
+    decision: 'approved' | 'revision_required',
+    comment: string,
+  ) => ActionResult<QualityProject>;
+  adminAssignFinalAppointment: (
+    projectId: string,
+    slot: Omit<AppointmentSlot, 'id' | 'activityType' | 'scheduledBy' | 'scheduledAt'>,
+  ) => ActionResult<QualityProject>;
+  adminCloseProject: (projectId: string, comment?: string) => ActionResult<QualityProject>;
+  createAccount: (input: Omit<UserAccount, 'id' | 'createdAt' | 'active'>) => ActionResult<UserAccount>;
+  registerUserAccount: (input: {
+    name: string;
+    username: string;
+    password: string;
+    department?: string;
+    email?: string;
+    phone?: string;
+  }) => ActionResult<UserAccount>;
+  updateAccount: (account: UserAccount) => ActionResult<UserAccount>;
+  toggleAccountActive: (accountId: string) => ActionResult<UserAccount>;
+  addScheduleSlot: (
+    input: Omit<ScheduleSlot, 'id' | 'createdBy' | 'createdAt'>,
+  ) => ActionResult<ScheduleSlot>;
+  deleteScheduleSlot: (slotId: string) => ActionResult<boolean>;
+}
+
+const QualityContext = createContext<QualityContextValue | null>(null);
+
+function generateProjectCode(projects: QualityProject[]): string {
+  const existing = new Set(projects.map((p) => p.projectCode));
+  for (let i = projects.length + 1; i < projects.length + 200; i += 1) {
+    const code = `QC-2569-${String(i).padStart(3, '0')}`;
+    if (!existing.has(code)) return code;
+  }
+  return `QC-2569-${Date.now().toString().slice(-4)}`;
+}
+
+export function QualityProvider({ children }: { children: ReactNode }) {
+  const [store, setStore] = useState<QualityStoreState>(() => storageRepository.loadState());
+  const hydratedFromServerRef = useRef(false);
+  const skipNextRemotePushRef = useRef(false);
+  const lastRemoteUpdatedAtRef = useRef<string | undefined>(undefined);
+
+  useEffect(() => {
+    storageRepository.saveState(store);
+  }, [store]);
+
+  useEffect(() => {
+    let active = true;
+
+    const syncFromServer = async () => {
+      const remote = await storageRepository.fetchRemoteState();
+      if (!active || !remote) return;
+
+      if (!remote.exists || !remote.state) {
+        if (!hydratedFromServerRef.current) {
+          hydratedFromServerRef.current = true;
+          const stamp = await storageRepository.pushRemoteState(store);
+          lastRemoteUpdatedAtRef.current = stamp;
+        }
+        return;
+      }
+
+      hydratedFromServerRef.current = true;
+      if (remote.updatedAt && remote.updatedAt === lastRemoteUpdatedAtRef.current) {
+        return;
+      }
+
+      lastRemoteUpdatedAtRef.current = remote.updatedAt;
+      skipNextRemotePushRef.current = !remote.migratedLegacy;
+      setStore((prev) => ({
+        ...remote.state!,
+        currentUserId: prev.currentUserId,
+      }));
+    };
+
+    void syncFromServer();
+
+    const intervalId = window.setInterval(() => {
+      void syncFromServer();
+    }, 4000);
+
+    const handleFocus = () => {
+      void syncFromServer();
+    };
+    window.addEventListener('focus', handleFocus);
+
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', handleFocus);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!hydratedFromServerRef.current) return;
+    if (skipNextRemotePushRef.current) {
+      skipNextRemotePushRef.current = false;
+      return;
+    }
+    void storageRepository.pushRemoteState(store).then((stamp) => {
+      if (stamp) lastRemoteUpdatedAtRef.current = stamp;
+    });
+  }, [store.projects, store.accounts, store.scheduleSlots, store.notifications]);
+
+  const currentUser =
+    store.currentUserId !== null
+      ? store.accounts.find((a) => a.id === store.currentUserId && a.active) ?? null
+      : null;
+
+  const loginAsAccount = (accountId: string): ActionResult<UserAccount> => {
+    const account = store.accounts.find((a) => a.id === accountId && a.active);
+    if (!account) {
+      return { ok: false, error: 'ไม่พบบัญชีผู้ใช้งาน หรือบัญชีถูกระงับการใช้งาน' };
+    }
+    setStore((prev) => ({ ...prev, currentUserId: account.id }));
+    return { ok: true, data: account };
+  };
+
+  const loginWithCredentials = (
+    usernameInput: string,
+    passwordInput: string,
+  ): ActionResult<UserAccount> => {
+    const normalized = usernameInput.trim().toLowerCase();
+    if (!normalized || !passwordInput) {
+      return { ok: false, error: 'กรุณากรอก Username และ Password ให้ครบถ้วน' };
+    }
+
+    const account = store.accounts.find((a) => {
+      const accountUsername = (a.username ?? a.email.split('@')[0]).toLowerCase();
+      return accountUsername === normalized || a.email.toLowerCase() === normalized;
+    });
+
+    if (!account) {
+      return { ok: false, error: 'ไม่พบชื่อผู้ใช้งานนี้ในระบบ' };
+    }
+
+    if (!account.active) {
+      return { ok: false, error: 'บัญชีนี้ถูกระงับการใช้งาน กรุณาติดต่อผู้ดูแลระบบ' };
+    }
+
+    const expectedPassword = account.password ?? '1234';
+    if (passwordInput !== expectedPassword) {
+      return { ok: false, error: 'รหัสผ่านไม่ถูกต้อง กรุณาตรวจสอบอีกครั้ง' };
+    }
+
+    setStore((prev) => ({ ...prev, currentUserId: account.id }));
+    return { ok: true, data: account };
+  };
+
+  const loginByRole = (role: UserRole): ActionResult<UserAccount> => {
+    const account = store.accounts.find((a) => a.role === role && a.active);
+    if (!account) {
+      return { ok: false, error: 'ไม่พบบัญชีสำหรับบทบาทที่เลือก' };
+    }
+    setStore((prev) => ({ ...prev, currentUserId: account.id }));
+    return { ok: true, data: account };
+  };
+
+  const logout = () => {
+    setStore((prev) => ({ ...prev, currentUserId: null }));
+  };
+
+  const resetDemoData = () => {
+    const fresh = storageRepository.resetDemoData(store.currentUserId);
+    skipNextRemotePushRef.current = true;
+    setStore(fresh);
+    void storageRepository.resetRemoteState(fresh).then((stamp) => {
+      if (stamp) lastRemoteUpdatedAtRef.current = stamp;
+    });
+  };
+
+  const markNotificationRead = (notificationId: string) => {
+    setStore((prev) => ({
+      ...prev,
+      notifications: (prev.notifications ?? []).map((n) =>
+        n.id === notificationId ? { ...n, read: true } : n,
+      ),
+    }));
+  };
+
+  const markAllNotificationsRead = () => {
+    if (!currentUser) return;
+    setStore((prev) => ({
+      ...prev,
+      notifications: (prev.notifications ?? []).map((n) => {
+        const matchesUser =
+          n.recipientRole === currentUser.role &&
+          (!n.recipientUserId || n.recipientUserId === currentUser.id);
+        return matchesUser ? { ...n, read: true } : n;
+      }),
+    }));
+  };
+
+  const updateProjectWithNotifications = (
+    projectId: string,
+    updater: (project: QualityProject) => QualityProject,
+    event?: { type: NotificationEventType; suffix: string; nowIso?: string },
+  ): QualityProject | null => {
+    let updatedProject: QualityProject | null = null;
+    setStore((prev) => {
+      const nextProjects = prev.projects.map((p) => {
+        if (p.id !== projectId) return p;
+        updatedProject = updater(p);
+        return updatedProject;
+      });
+      const nextNotifications =
+        updatedProject && event
+          ? appendDeduplicatedNotifications(
+              prev.notifications ?? [],
+              event.type,
+              updatedProject,
+              event.suffix,
+              event.nowIso,
+            )
+          : (prev.notifications ?? []);
+      return {
+        ...prev,
+        projects: nextProjects,
+        notifications: nextNotifications,
+      };
+    });
+    return updatedProject;
+  };
+
+  // ======================================================
+  // STEP 1: PLAN — Submit / Edit Plan (with AI Auto-Fill + Summary + User Confirmation)
+  // ======================================================
+
+  const saveOrSubmitAbstract = (input: AbstractFormInput): ActionResult<QualityProject> => {
+    if (!currentUser || currentUser.role !== 'user') {
+      return { ok: false, error: 'เฉพาะบทบาทผู้ส่งผลงาน (User) เท่านั้นที่สามารถส่งแผนงานได้' };
+    }
+    if (!input.title.trim() || !input.category.trim() || !input.department.trim()) {
+      return { ok: false, error: 'กรุณากรอกชื่อผลงาน ประเภทผลงาน และหน่วยงานให้ครบถ้วน' };
+    }
+
+    const cleanedMemberDetails: TeamMemberDetail[] | undefined = input.memberDetails
+      ? input.memberDetails
+          .map((m) => ({
+            fullName: m.fullName.trim(),
+            employeeId: m.employeeId.trim(),
+            position: m.position.trim(),
+            department: m.department.trim(),
+          }))
+          .filter((m) => m.fullName.length > 0)
+      : undefined;
+
+    const resolvedMembers =
+      cleanedMemberDetails !== undefined
+        ? cleanedMemberDetails.map((m) => m.fullName)
+        : input.members.map((m) => m.trim()).filter(Boolean);
+
+    if (resolvedMembers.length === 0) {
+      return { ok: false, error: 'กรุณาระบุรายชื่อสมาชิกอย่างน้อย 1 คน' };
+    }
+
+    const existingTarget = input.projectId
+      ? store.projects.find((p) => p.id === input.projectId) ?? null
+      : null;
+
+    if (input.projectId && !existingTarget) {
+      return { ok: false, error: 'ไม่พบข้อมูลโครงการที่ต้องการแก้ไข' };
+    }
+    if (existingTarget && existingTarget.ownerUserId !== currentUser.id) {
+      return { ok: false, error: 'เฉพาะเจ้าของโครงการเท่านั้นที่สามารถแก้ไขแผนงานได้' };
+    }
+    if (existingTarget && !canUserEditAbstract(existingTarget)) {
+      return { ok: false, error: 'โครงการนี้ไม่อยู่ในสถานะที่สามารถแก้ไขแผนงานได้' };
+    }
+
+    const hasFileAfterSave = Boolean(
+      input.abstractFile || (!input.removeAbstractFile && existingTarget?.abstractFile),
+    );
+    const normalizedAbstractText = (input.abstractText ?? '').trim();
+    const normalizedAiSummary = (input.aiSummary ?? '').trim();
+
+    if (input.submitMode === 'submit') {
+      if (!hasFileAfterSave && !normalizedAbstractText) {
+        return {
+          ok: false,
+          error: 'กรุณาแนบไฟล์แผนงาน (.pdf หรือ .docx/.doc) ก่อนยืนยันการส่งแผนงาน',
+        };
+      }
+      if (input.aiConfirmed === false) {
+        return {
+          ok: false,
+          error: 'กรุณาตรวจสอบและยืนยันความถูกต้องของข้อมูลที่ AI ดึงมาก่อนส่งแผนงาน',
+        };
+      }
+    }
+
+    const now = new Date().toISOString();
+    const nextStatus: WorkflowStatus =
+      input.submitMode === 'submit' ? 'Pending Admin Abstract' : 'Draft';
+
+    const targetProjectId = existingTarget?.id ?? `proj-${Date.now()}`;
+    let newAbstractFileMeta: UploadedFileMeta | null = null;
+    if (input.abstractFile) {
+      const resolvedFileType =
+        input.abstractFile.fileType ??
+        detectAbstractFileType(input.abstractFile.fileName) ??
+        'PDF';
+      const nextVersion = existingTarget ? getNextStepVersionNumber(existingTarget, 1) : 1;
+      const versionLabel = formatVersionLabel(1, nextVersion);
+      const fileId = `file-plan-v${nextVersion}-${Date.now()}`;
+      newAbstractFileMeta = {
+        id: fileId,
+        projectId: targetProjectId,
+        fileName: input.abstractFile.fileName,
+        fileType: resolvedFileType,
+        fileSizeBytes: input.abstractFile.fileSizeBytes,
+        storagePath: `/api/files/${encodeURIComponent(fileId)}`,
+        uploadedAt: now,
+        uploadedBy: currentUser.name,
+        mockUrl: `https://quality-center.hospital.local/files/${encodeURIComponent(input.abstractFile.fileName)}`,
+        step: 1,
+        version: nextVersion,
+        versionLabel,
+        reviewStatus: 'pending',
+      };
+      if (input.abstractFile.blob) {
+        void saveUploadedFileBlob(newAbstractFileMeta.id, input.abstractFile.blob);
+      }
+    }
+
+    if (existingTarget) {
+      const resolvedAbstractFile = input.removeAbstractFile
+        ? null
+        : (newAbstractFileMeta ?? existingTarget.abstractFile ?? null);
+
+      const fallbackSummary =
+        normalizedAiSummary ||
+        existingTarget.aiSummary ||
+        `โครงการพัฒนาคุณภาพ "${input.title.trim()}" ประเภท ${input.category.trim()} โดย${input.department.trim()}`;
+
+      const submitRound = existingTarget.history.length + 1;
+      const updated = updateProjectWithNotifications(
+        existingTarget.id,
+        (p) => ({
+          ...p,
+          title: input.title.trim(),
+          category: input.category.trim(),
+          department: input.department.trim(),
+          projectLeader:
+            input.projectLeader !== undefined ? input.projectLeader.trim() : p.projectLeader,
+          members: resolvedMembers,
+          memberDetails: cleanedMemberDetails ?? p.memberDetails,
+          contactPhone: input.contactPhone.trim(),
+          objectives:
+            input.objectives !== undefined ? input.objectives.trim() : p.objectives,
+          expectedOutcomes:
+            input.expectedOutcomes !== undefined
+              ? input.expectedOutcomes.trim()
+              : p.expectedOutcomes,
+          abstractText:
+            input.abstractText !== undefined ? normalizedAbstractText : p.abstractText,
+          aiSummary: fallbackSummary,
+          aiDataConfirmedAt:
+            input.submitMode === 'submit' ? now : p.aiDataConfirmedAt,
+          abstractFile: resolvedAbstractFile,
+          fileHistory: newAbstractFileMeta
+            ? [...p.fileHistory, newAbstractFileMeta]
+            : p.fileHistory,
+          status: nextStatus,
+          currentStep: 1,
+          updatedAt: now,
+          history: [
+            ...p.history,
+            {
+              id: `his-${Date.now()}`,
+              action:
+                input.submitMode === 'submit'
+                  ? `แก้ไขและยืนยันส่งแผนงานเข้าสู่กระบวนการตรวจสอบ${newAbstractFileMeta?.versionLabel ? ` (${newAbstractFileMeta.versionLabel})` : ''}`
+                  : 'บันทึกแบบร่างแผนงาน',
+              fromStatus: p.status,
+              toStatus: nextStatus,
+              actorName: currentUser.name,
+              actorRole: 'user',
+              note: newAbstractFileMeta
+                ? `แนบไฟล์ ${newAbstractFileMeta.fileName} (${newAbstractFileMeta.versionLabel})`
+                : undefined,
+              createdAt: now,
+            },
+          ],
+        }),
+        input.submitMode === 'submit'
+          ? { type: 'plan_submitted', suffix: `resubmit-${submitRound}`, nowIso: now }
+          : undefined,
+      );
+
+      return updated ? { ok: true, data: updated } : { ok: false, error: 'บันทึกการแก้ไขไม่สำเร็จ' };
+    }
+
+    const fallbackSummary =
+      normalizedAiSummary ||
+      `โครงการพัฒนาคุณภาพ "${input.title.trim()}" ประเภท ${input.category.trim()} โดย${input.department.trim()} (สมาชิก ${resolvedMembers.length} คน)`;
+
+    const newProject: QualityProject = {
+      id: targetProjectId,
+      projectCode: generateProjectCode(store.projects),
+      title: input.title.trim(),
+      category: input.category.trim(),
+      department: input.department.trim(),
+      projectLeader: (input.projectLeader ?? '').trim() || undefined,
+      members: resolvedMembers,
+      memberDetails: cleanedMemberDetails,
+      contactPhone: input.contactPhone.trim(),
+      objectives: (input.objectives ?? '').trim() || undefined,
+      expectedOutcomes: (input.expectedOutcomes ?? '').trim() || undefined,
+      ownerUserId: currentUser.id,
+      ownerName: currentUser.name,
+      aiDataConfirmedAt: input.submitMode === 'submit' ? now : undefined,
+      abstractText: normalizedAbstractText,
+      aiSummary: fallbackSummary,
+      abstractFile: newAbstractFileMeta,
+      finalAbstractText: '',
+      usedOriginalAbstract: null,
+      status: nextStatus,
+      currentStep: 1,
+      fullSubmissionFile: null,
+      finalSubmissionFile: null,
+      fileHistory: newAbstractFileMeta ? [newAbstractFileMeta] : [],
+      planAppointment: null,
+      finalAppointment: null,
+      comments: [],
+      history: [
+        {
+          id: `his-${Date.now()}`,
+          action:
+            input.submitMode === 'submit'
+              ? `ยืนยันข้อมูล AI และส่งแผนงานเข้าสู่ระบบ (${newAbstractFileMeta?.versionLabel ?? 'Plan v1'})`
+              : 'สร้างแบบร่างโครงการ (Draft)',
+          fromStatus: null,
+          toStatus: nextStatus,
+          actorName: currentUser.name,
+          actorRole: 'user',
+          note: newAbstractFileMeta
+            ? `แนบไฟล์ ${newAbstractFileMeta.fileName} (${newAbstractFileMeta.versionLabel})`
+            : undefined,
+          createdAt: now,
+        },
+      ],
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    setStore((prev) => {
+      const nextNotifications =
+        input.submitMode === 'submit'
+          ? appendDeduplicatedNotifications(
+              prev.notifications ?? [],
+              'plan_submitted',
+              newProject,
+              'v1',
+              now,
+            )
+          : (prev.notifications ?? []);
+      return {
+        ...prev,
+        projects: [newProject, ...prev.projects],
+        notifications: nextNotifications,
+      };
+    });
+    return { ok: true, data: newProject };
+  };
+
+  /**
+   * Step 1 Admin Review:
+   * - Admin reviews AI summary + plan file
+   * - Admin MUST select an active Judge before forwarding ('Pending Judge Abstract')
+   * - Or return to User for revision ('Abstract Revision Required')
+   */
+  const adminReviewAbstract = (
+    projectId: string,
+    decision: 'forwarded' | 'revision_required',
+    comment: string,
+    assignedJudgeId?: string,
+  ): ActionResult<QualityProject> => {
+    if (!currentUser || currentUser.role !== 'admin') {
+      return { ok: false, error: 'เฉพาะ Admin เท่านั้นที่สามารถตรวจแผนงานและมอบหมาย Judge ได้' };
+    }
+    const target = store.projects.find((p) => p.id === projectId);
+    if (!target || !canAdminReviewAbstract(target)) {
+      return { ok: false, error: 'โครงการไม่อยู่ในขั้นตอนรอ Admin ตรวจแผนงาน' };
+    }
+    const trimmed = comment.trim();
+    if (decision === 'revision_required' && !trimmed) {
+      return { ok: false, error: 'กรุณาระบุข้อเสนอแนะก่อนส่งกลับให้ผู้ส่งผลงานแก้ไข' };
+    }
+
+    let selectedJudge: UserAccount | undefined;
+    if (decision === 'forwarded') {
+      const resolvedId = (assignedJudgeId ?? target.assignedJudgeId ?? '').trim();
+      selectedJudge = store.accounts.find(
+        (a) => a.id === resolvedId && a.role === 'judge' && a.active,
+      );
+      if (!selectedJudge) {
+        return {
+          ok: false,
+          error: 'กรุณาเลือกกรรมการ (Judge) ที่เหมาะสมกับโครงการก่อนมอบหมายและส่งผลงาน',
+        };
+      }
+    }
+
+    const now = new Date().toISOString();
+    const nextStatus: WorkflowStatus =
+      decision === 'forwarded' ? 'Pending Judge Abstract' : 'Abstract Revision Required';
+    const currentPlanVer = getLatestStepVersionLabel(target, 1) ?? 'Plan v1';
+    const eventSuffix = `${currentPlanVer}-${target.history.length + 1}`;
+
+    const updated = updateProjectWithNotifications(
+      projectId,
+      (p) => ({
+        ...p,
+        assignedJudgeId: decision === 'forwarded' ? selectedJudge!.id : p.assignedJudgeId,
+        assignedJudgeName: decision === 'forwarded' ? selectedJudge!.name : p.assignedJudgeName,
+        status: nextStatus,
+        currentStep: 1,
+        updatedAt: now,
+        comments: trimmed
+          ? [
+              ...p.comments,
+              {
+                id: `cmt-${Date.now()}`,
+                authorId: currentUser.id,
+                authorName: currentUser.name,
+                authorRole: 'admin',
+                step: 1,
+                decision,
+                comment: trimmed,
+                fileVersion: currentPlanVer,
+                createdAt: now,
+              },
+            ]
+          : p.comments,
+        history: [
+          ...p.history,
+          {
+            id: `his-${Date.now()}`,
+            action:
+              decision === 'forwarded'
+                ? `Admin ตรวจสอบบทสรุป AI และมอบหมายให้ ${selectedJudge!.name} พิจารณาแผนงาน`
+                : 'Admin ส่งแผนงานกลับให้ User แก้ไข',
+            fromStatus: p.status,
+            toStatus: nextStatus,
+            actorName: currentUser.name,
+            actorRole: 'admin',
+            note:
+              decision === 'forwarded'
+                ? `มอบหมายกรรมการ: ${selectedJudge!.name}${trimmed ? ` · ${trimmed}` : ''}`
+                : trimmed || undefined,
+            createdAt: now,
+          },
+        ],
+      }),
+      {
+        type: decision === 'forwarded' ? 'judge_assigned' : 'plan_returned_by_admin',
+        suffix: eventSuffix,
+        nowIso: now,
+      },
+    );
+
+    return updated ? { ok: true, data: updated } : { ok: false, error: 'อัปเดตสถานะไม่สำเร็จ' };
+  };
+
+  /**
+   * Step 1 Judge Review:
+   * - Assigned Judge reviews AI summary + actual PDF plan file
+   * - Approved -> Automatically advances directly into DO ('In Progress', Step 2) with NO plan presentation scheduling!
+   * - Not Approved -> Returns to User ('Abstract Revision Required', Step 1)
+   */
+  const judgeReviewAbstract = (
+    projectId: string,
+    decision: 'approved' | 'revision_required',
+    comment: string,
+    attachmentFile?: SubmissionFileInput,
+  ): ActionResult<QualityProject> => {
+    if (!currentUser || currentUser.role !== 'judge') {
+      return { ok: false, error: 'เฉพาะกรรมการ (Judge) เท่านั้นที่สามารถพิจารณาแผนงานได้' };
+    }
+    const target = store.projects.find((p) => p.id === projectId);
+    if (!target || !canJudgeReviewAbstract(target)) {
+      return { ok: false, error: 'โครงการไม่อยู่ในคิวรอพิจารณาแผนงาน' };
+    }
+    if (!isProjectAssignedToJudge(target, currentUser.id)) {
+      return { ok: false, error: 'เฉพาะกรรมการที่ได้รับมอบหมายโครงการนี้เท่านั้นที่สามารถพิจารณาได้' };
+    }
+    const trimmed = comment.trim();
+    if (!trimmed) {
+      return { ok: false, error: 'กรุณาระบุข้อเสนอแนะหรือเหตุผลประกอบการพิจารณา' };
+    }
+
+    const now = new Date().toISOString();
+    const nextStatus: WorkflowStatus =
+      decision === 'approved' ? 'In Progress' : 'Abstract Revision Required';
+    const nextStep: PdcaStep = decision === 'approved' ? 2 : 1;
+    const currentPlanVer = getLatestStepVersionLabel(target, 1) ?? 'Plan v1';
+    const reviewStatus = decision === 'approved' ? ('approved' as const) : ('revision_requested' as const);
+    const eventSuffix = `${currentPlanVer}-${target.history.length + 1}`;
+    const attachmentMeta: UploadedFileMeta | undefined = attachmentFile
+      ? {
+          id: `file-cmt-${Date.now()}`,
+          fileName: attachmentFile.fileName,
+          fileType: attachmentFile.fileType,
+          fileSizeBytes: attachmentFile.fileSizeBytes,
+          uploadedAt: now,
+          uploadedBy: currentUser.name,
+          mockUrl: `https://quality-center.hospital.local/files/${encodeURIComponent(attachmentFile.fileName)}`,
+          step: 1,
+        }
+      : undefined;
+    if (attachmentMeta && attachmentFile?.blob) {
+      void import('../services/pdfDocumentService').then(({ saveUploadedFileBlob }) =>
+        saveUploadedFileBlob(attachmentMeta.id, attachmentFile.blob!),
+      );
+    }
+
+    const updated = updateProjectWithNotifications(
+      projectId,
+      (p) => ({
+        ...p,
+        status: nextStatus,
+        currentStep: nextStep,
+        abstractFile: p.abstractFile ? { ...p.abstractFile, reviewStatus } : null,
+        fileHistory: p.fileHistory.map((f) =>
+          f.step === 1 && f.versionLabel === currentPlanVer ? { ...f, reviewStatus } : f,
+        ),
+        updatedAt: now,
+        comments: [
+          ...p.comments,
+          {
+            id: `cmt-${Date.now()}`,
+            authorId: currentUser.id,
+            authorName: currentUser.name,
+            authorRole: 'judge',
+            step: 1,
+            decision,
+            comment: trimmed,
+            fileVersion: currentPlanVer,
+            attachmentFile: attachmentMeta,
+            createdAt: now,
+          },
+        ],
+        history: [
+          ...p.history,
+          {
+            id: `his-${Date.now()}`,
+            action:
+              decision === 'approved'
+                ? 'Judge อนุมัติแผนงาน · เปลี่ยนสถานะเข้าสู่ขั้นตอน DO อัตโนมัติ'
+                : 'Judge ไม่อนุมัติแผนงาน · ส่งกลับให้ User แก้ไขและส่งใหม่',
+            fromStatus: p.status,
+            toStatus: nextStatus,
+            actorName: currentUser.name,
+            actorRole: 'judge',
+            note: trimmed,
+            createdAt: now,
+          },
+        ],
+      }),
+      {
+        type: decision === 'approved' ? 'plan_approved' : 'plan_rejected',
+        suffix: eventSuffix,
+        nowIso: now,
+      },
+    );
+
+    return updated ? { ok: true, data: updated } : { ok: false, error: 'บันทึกผลพิจารณาไม่สำเร็จ' };
+  };
+
+  /** Deprecated in new Workflow: PLAN no longer schedules presentations */
+  const adminAssignPlanAppointment = (): ActionResult<QualityProject> => ({
+    ok: false,
+    error: 'ตาม Workflow ใหม่ ขั้นตอน PLAN ไม่มีการจัดคิวนำเสนอ (เมื่อ Judge อนุมัติจะเข้าสู่ DO อัตโนมัติ)',
+  });
+
+  const startStep2Implementation = (): ActionResult<QualityProject> => ({
+    ok: false,
+    error: 'เมื่อ Judge อนุมัติแผนงาน ระบบเปลี่ยนเข้าสู่ขั้นตอน DO โดยอัตโนมัติแล้ว',
+  });
+
+  // ======================================================
+  // STEP 2: DO -> STEP 3: STUDY (Direct to Judge! Versioned Work v1, v2, v3)
+  // ======================================================
+
+  const submitFullDocument = (
+    projectId: string,
+    fileOrFiles: SubmissionFileInput | SubmissionFileInput[],
+  ): ActionResult<QualityProject> => {
+    if (!currentUser || currentUser.role !== 'user') {
+      return { ok: false, error: 'เฉพาะผู้ส่งผลงาน (User) เท่านั้นที่สามารถอัปโหลดผลงานฉบับเต็มได้' };
+    }
+    const target = store.projects.find((p) => p.id === projectId);
+    if (!target || !canUserSubmitFull(target)) {
+      return {
+        ok: false,
+        error: 'ไม่สามารถส่งผลงานฉบับเต็มได้จนกว่าแผนงานจะผ่านและเข้าสู่ขั้นตอน DO',
+      };
+    }
+    if (target.ownerUserId !== currentUser.id) {
+      return { ok: false, error: 'เฉพาะเจ้าของโครงการเท่านั้นที่สามารถส่งผลงานฉบับเต็มได้' };
+    }
+
+    const files = (Array.isArray(fileOrFiles) ? fileOrFiles : [fileOrFiles]).slice(0, 3);
+    if (files.length === 0) {
+      return { ok: false, error: 'กรุณาแนบไฟล์ผลงาน (PDF หรือ PPT) อย่างน้อย 1 ไฟล์' };
+    }
+
+    for (const file of files) {
+      if (!detectAllowedPresentationFileType(file.fileName)) {
+        return { ok: false, error: `ไฟล์ "${file.fileName}" ไม่ใช่ประเภทที่รองรับ (.pdf, .ppt, .pptx)` };
+      }
+      if (!Number.isFinite(file.fileSizeBytes) || file.fileSizeBytes <= 0) {
+        return { ok: false, error: `ไฟล์ "${file.fileName}" ว่างเปล่าหรือเสียหาย` };
+      }
+    }
+
+    const now = new Date().toISOString();
+    const baseTs = Date.now();
+    const nextVersion = getNextStepVersionNumber(target, 2);
+    const versionLabel = formatVersionLabel(2, nextVersion);
+
+    const uploadedMetas: UploadedFileMeta[] = files.map((file, idx) => {
+      const fileId = `file-work-v${nextVersion}-${baseTs}-${idx}`;
+      const meta: UploadedFileMeta = {
+        id: fileId,
+        projectId,
+        fileName: file.fileName,
+        fileType: file.fileType,
+        fileSizeBytes: file.fileSizeBytes,
+        storagePath: `/api/files/${encodeURIComponent(fileId)}`,
+        uploadedAt: now,
+        uploadedBy: currentUser.name,
+        mockUrl: `https://quality-center.hospital.local/files/${encodeURIComponent(file.fileName)}`,
+        step: 2,
+        version: nextVersion,
+        versionLabel,
+        reviewStatus: 'pending',
+      };
+      if (file.blob) {
+        void saveUploadedFileBlob(meta.id, file.blob);
+      }
+      return meta;
+    });
+
+    const updated = updateProjectWithNotifications(
+      projectId,
+      (p) => ({
+        ...p,
+        status: 'Pending Judge Detailed Review',
+        currentStep: 3,
+        fullSubmissionFile: uploadedMetas[0],
+        fullSubmissionFiles: uploadedMetas,
+        fileHistory: [...p.fileHistory, ...uploadedMetas],
+        updatedAt: now,
+        history: [
+          ...p.history,
+          {
+            id: `his-${Date.now()}`,
+            action:
+              nextVersion > 1
+                ? `อัปโหลดผลงานฉบับแก้ไข (${versionLabel}) ส่งกลับให้ Judge ตรวจในขั้น STUDY`
+                : `อัปโหลดผลงานฉบับเต็ม (${versionLabel}) ส่งตรงให้ Judge พิจารณาในขั้น STUDY`,
+            fromStatus: p.status,
+            toStatus: 'Pending Judge Detailed Review',
+            actorName: currentUser.name,
+            actorRole: 'user',
+            note: uploadedMetas
+              .map((m) => `${m.fileName} (${m.fileType} · ${versionLabel})`)
+              .join(', '),
+            createdAt: now,
+          },
+        ],
+      }),
+      {
+        type: nextVersion > 1 ? 'work_resubmitted' : 'work_submitted',
+        suffix: versionLabel,
+        nowIso: now,
+      },
+    );
+
+    return updated ? { ok: true, data: updated } : { ok: false, error: 'ส่งผลงานฉบับเต็มไม่สำเร็จ' };
+  };
+
+  // ======================================================
+  // STEP 3: STUDY — Judge Reviews Work v{n} with Page/Slide References
+  // ======================================================
+
+  const judgeStartDetailedReview = (projectId: string): ActionResult<QualityProject> => {
+    if (!currentUser || currentUser.role !== 'judge') {
+      return { ok: false, error: 'เฉพาะกรรมการ (Judge) เท่านั้นที่สามารถรับเรื่องตรวจผลงานได้' };
+    }
+    const target = store.projects.find((p) => p.id === projectId);
+    if (!target || !canJudgeStartReviewFull(target)) {
+      return { ok: false, error: 'โครงการไม่อยู่ในสถานะรอ Judge ตรวจสอบ' };
+    }
+    if (!isProjectAssignedToJudge(target, currentUser.id)) {
+      return { ok: false, error: 'เฉพาะกรรมการที่ได้รับมอบหมายโครงการนี้เท่านั้นที่สามารถตรวจสอบได้' };
+    }
+    const now = new Date().toISOString();
+    const updated = updateProjectWithNotifications(projectId, (p) => ({
+      ...p,
+      status: 'Judge Reviewing',
+      currentStep: 3,
+      updatedAt: now,
+      history: [
+        ...p.history,
+        {
+          id: `his-${Date.now()}`,
+          action: `Judge เริ่มตรวจสอบผลงานฉบับเต็ม (${getLatestStepVersionLabel(p, 2) ?? 'Work v1'})`,
+          fromStatus: p.status,
+          toStatus: 'Judge Reviewing',
+          actorName: currentUser.name,
+          actorRole: 'judge',
+          createdAt: now,
+        },
+      ],
+    }));
+
+    return updated ? { ok: true, data: updated } : { ok: false, error: 'อัปเดตสถานะไม่สำเร็จ' };
+  };
+
+  const judgeReviewDetailed = (
+    projectId: string,
+    decision: 'approved' | 'revision_required',
+    comment: string,
+    pageReferences: PageSlideReference[] = [],
+    attachmentFile?: SubmissionFileInput,
+  ): ActionResult<QualityProject> => {
+    if (!currentUser || currentUser.role !== 'judge') {
+      return { ok: false, error: 'เฉพาะกรรมการ (Judge) เท่านั้นที่สามารถตรวจผลงานในขั้น STUDY ได้' };
+    }
+    const target = store.projects.find((p) => p.id === projectId);
+    if (!target || !canJudgeReviewFull(target)) {
+      return { ok: false, error: 'โครงการยังไม่อยู่ในคิวรอ Judge ตรวจสอบผลงานฉบับเต็ม' };
+    }
+    if (!isProjectAssignedToJudge(target, currentUser.id)) {
+      return { ok: false, error: 'เฉพาะกรรมการที่ได้รับมอบหมายโครงการนี้เท่านั้นที่สามารถบันทึกผลได้' };
+    }
+
+    const cleanedRefs = pageReferences
+      .map((r) => ({
+        ...r,
+        number: r.number.trim(),
+        note: r.note.trim(),
+      }))
+      .filter((r) => r.number.length > 0 && r.note.length > 0);
+
+    const trimmed = comment.trim();
+    if (!trimmed && cleanedRefs.length === 0) {
+      return { ok: false, error: 'กรุณากรอกข้อเสนอแนะ หรือระบุรายการแก้ไขตามเลขหน้า/สไลด์' };
+    }
+    if (decision === 'revision_required' && cleanedRefs.length === 0) {
+      return {
+        ok: false,
+        error: 'กรณีส่งกลับให้ปรับปรุง กรุณาระบุเลขหน้า PDF หรือหมายเลขสไลด์ PPT อย่างน้อย 1 รายการ',
+      };
+    }
+
+    const now = new Date().toISOString();
+    const currentWorkVersion = getLatestStepVersionLabel(target, 2) ?? 'Work v1';
+    const nextStatus: WorkflowStatus =
+      decision === 'approved' ? 'Final Submission' : 'Detailed Revision Required';
+    const nextStep: PdcaStep = decision === 'approved' ? 4 : 2;
+    const reviewStatus = decision === 'approved' ? ('approved' as const) : ('revision_requested' as const);
+
+    const finalCommentText =
+      trimmed ||
+      cleanedRefs
+        .map(
+          (r) =>
+            `${r.targetType === 'page' ? 'PDF หน้า' : 'PPT สไลด์'} ${r.number}: ${r.note}`,
+        )
+        .join(' | ');
+
+    const attachmentMeta: UploadedFileMeta | undefined = attachmentFile
+      ? {
+          id: `file-cmt-${Date.now()}`,
+          fileName: attachmentFile.fileName,
+          fileType: attachmentFile.fileType,
+          fileSizeBytes: attachmentFile.fileSizeBytes,
+          uploadedAt: now,
+          uploadedBy: currentUser.name,
+          mockUrl: `https://quality-center.hospital.local/files/${encodeURIComponent(attachmentFile.fileName)}`,
+          step: 2,
+        }
+      : undefined;
+    if (attachmentMeta && attachmentFile?.blob) {
+      void import('../services/pdfDocumentService').then(({ saveUploadedFileBlob }) =>
+        saveUploadedFileBlob(attachmentMeta.id, attachmentFile.blob!),
+      );
+    }
+
+    const updated = updateProjectWithNotifications(
+      projectId,
+      (p) => ({
+        ...p,
+        status: nextStatus,
+        currentStep: nextStep,
+        approvedWorkVersion: decision === 'approved' ? currentWorkVersion : p.approvedWorkVersion,
+        finalFileStatus: decision === 'approved' ? 'Pending Confirm' : p.finalFileStatus,
+        fullSubmissionFile: p.fullSubmissionFile
+          ? {
+              ...p.fullSubmissionFile,
+              reviewStatus,
+              isApprovedStudyFile: decision === 'approved',
+            }
+          : null,
+        fullSubmissionFiles: p.fullSubmissionFiles?.map((f) => ({
+          ...f,
+          reviewStatus,
+          isApprovedStudyFile: decision === 'approved',
+        })),
+        fileHistory: p.fileHistory.map((f) =>
+          f.step === 2 && f.versionLabel === currentWorkVersion
+            ? {
+                ...f,
+                reviewStatus,
+                isApprovedStudyFile: decision === 'approved',
+              }
+            : f,
+        ),
+        updatedAt: now,
+        comments: [
+          ...p.comments,
+          {
+            id: `cmt-${Date.now()}`,
+            authorId: currentUser.id,
+            authorName: currentUser.name,
+            authorRole: 'judge',
+            step: 3,
+            decision,
+            comment: finalCommentText,
+            fileVersion: currentWorkVersion,
+            pageReferences: cleanedRefs.length > 0 ? cleanedRefs : undefined,
+            attachmentFile: attachmentMeta,
+            createdAt: now,
+          },
+        ],
+        history: [
+          ...p.history,
+          {
+            id: `his-${Date.now()}`,
+            action:
+              decision === 'approved'
+                ? `Judge อนุมัติผลงาน (${currentWorkVersion}) · เข้าสู่ขั้นตอน CLOSED อัตโนมัติ`
+                : `Judge ส่งกลับปรับปรุง (${currentWorkVersion} · ${cleanedRefs.length} จุดแก้ไข) กลับขั้นตอน DO`,
+            fromStatus: p.status,
+            toStatus: nextStatus,
+            actorName: currentUser.name,
+            actorRole: 'judge',
+            note: finalCommentText,
+            createdAt: now,
+          },
+        ],
+      }),
+      {
+        type: decision === 'approved' ? 'work_approved' : 'work_revision_requested',
+        suffix: `${currentWorkVersion}-${target.history.length + 1}`,
+        nowIso: now,
+      },
+    );
+
+    return updated ? { ok: true, data: updated } : { ok: false, error: 'บันทึกผลการพิจารณาไม่สำเร็จ' };
+  };
+
+  // ======================================================
+  // STEP 4: CLOSED — Confirm Approved File OR Upload New Version -> (Substantive Judge Check) -> Admin Check -> Schedule (.ics) -> Confirm Presentation -> Closed
+  // ======================================================
+
+  /**
+   * Option 1 in CLOSED: "ยืนยันไฟล์เดิม"
+   * Uses the latest Judge-approved Work version from STUDY directly without re-uploading.
+   */
+  const confirmApprovedFinalFile = (projectId: string): ActionResult<QualityProject> => {
+    if (!currentUser || currentUser.role !== 'user') {
+      return { ok: false, error: 'เฉพาะผู้ส่งผลงาน (User) เท่านั้นที่สามารถยืนยันไฟล์ฉบับสุดท้ายได้' };
+    }
+    const target = store.projects.find((p) => p.id === projectId);
+    if (!target || !canUserSubmitFinal(target)) {
+      return { ok: false, error: 'โครงการไม่อยู่ในขั้นตอนยืนยันไฟล์ฉบับสุดท้าย (CLOSED)' };
+    }
+    if (target.ownerUserId !== currentUser.id) {
+      return { ok: false, error: 'เฉพาะเจ้าของโครงการเท่านั้นที่สามารถยืนยันไฟล์ฉบับสุดท้ายได้' };
+    }
+
+    const approvedGroup = getApprovedWorkGroup(target);
+    if (!approvedGroup || approvedGroup.files.length === 0) {
+      return { ok: false, error: 'ไม่พบไฟล์ผลงานจากขั้น STUDY ที่ได้รับอนุมัติ' };
+    }
+
+    const now = new Date().toISOString();
+    const confirmedFiles: UploadedFileMeta[] = approvedGroup.files.map((f) => ({
+      ...f,
+      reviewStatus: 'final_confirmed',
+      isApprovedStudyFile: true,
+      isFinalDeliverable: true,
+    }));
+    const summaryFallback =
+      target.finalAbstractText || target.aiSummary || target.abstractText || '';
+    const eventSuffix = `confirm-${approvedGroup.versionLabel}-${target.history.length + 1}`;
+
+    const updated = updateProjectWithNotifications(
+      projectId,
+      (p) => ({
+        ...p,
+        usedOriginalAbstract: true,
+        finalAbstractText: summaryFallback,
+        finalFileStatus: 'Confirmed Original',
+        finalConfirmedAt: now,
+        finalChangeNote: undefined,
+        finalSubmissionFile: confirmedFiles[0],
+        finalSubmissionFiles: confirmedFiles,
+        status: 'Pending Admin Final Review',
+        currentStep: 4,
+        updatedAt: now,
+        history: [
+          ...p.history,
+          {
+            id: `his-${Date.now()}`,
+            action: `User กดยืนยันไฟล์เดิม (${approvedGroup.versionLabel}) เป็นผลงานฉบับสุดท้าย ส่งให้ Admin ตรวจเอกสาร`,
+            fromStatus: p.status,
+            toStatus: 'Pending Admin Final Review',
+            actorName: currentUser.name,
+            actorRole: 'user',
+            note: confirmedFiles.map((f) => f.fileName).join(', '),
+            createdAt: now,
+          },
+        ],
+      }),
+      {
+        type: 'final_confirmed_original',
+        suffix: eventSuffix,
+        nowIso: now,
+      },
+    );
+
+    return updated ? { ok: true, data: updated } : { ok: false, error: 'ยืนยันไฟล์ฉบับสุดท้ายไม่สำเร็จ' };
+  };
+
+  /**
+   * Option 2 in CLOSED: "แก้ไขไฟล์"
+   * Uploads a new version (Final v1, v2...) without overwriting the Judge-approved STUDY files.
+   * - If substantive change (`isSubstantiveChange === true`), routes to Judge ('Pending Judge Final Change Review') first.
+   * - Otherwise routes directly to Admin ('Pending Admin Final Review') within CLOSED.
+   */
+  const uploadReplacedFinalFile = (
+    projectId: string,
+    payload: {
+      files: SubmissionFileInput[];
+      isSubstantiveChange?: boolean;
+      changeNote?: string;
+    },
+  ): ActionResult<QualityProject> => {
+    if (!currentUser || currentUser.role !== 'user') {
+      return { ok: false, error: 'เฉพาะผู้ส่งผลงาน (User) เท่านั้นที่สามารถอัปโหลดไฟล์ฉบับสุดท้ายได้' };
+    }
+    const target = store.projects.find((p) => p.id === projectId);
+    if (!target || !canUserSubmitFinal(target)) {
+      return { ok: false, error: 'โครงการไม่อยู่ในขั้นตอนแก้ไขไฟล์ฉบับสุดท้าย (CLOSED)' };
+    }
+    if (target.ownerUserId !== currentUser.id) {
+      return { ok: false, error: 'เฉพาะเจ้าของโครงการเท่านั้นที่สามารถอัปโหลดไฟล์ฉบับสุดท้ายได้' };
+    }
+
+    const files = (payload.files ?? []).slice(0, 3);
+    if (files.length === 0) {
+      return { ok: false, error: 'กรุณาแนบไฟล์ฉบับใหม่ (.pdf หรือ .ppt/.pptx) อย่างน้อย 1 ไฟล์' };
+    }
+    for (const file of files) {
+      if (!detectAllowedPresentationFileType(file.fileName)) {
+        return { ok: false, error: `ไฟล์ "${file.fileName}" ไม่ใช่ประเภทที่รองรับ (.pdf, .ppt, .pptx)` };
+      }
+      if (!Number.isFinite(file.fileSizeBytes) || file.fileSizeBytes <= 0) {
+        return { ok: false, error: `ไฟล์ "${file.fileName}" ว่างเปล่าหรือเสียหาย` };
+      }
+    }
+
+    const substantive = Boolean(payload.isSubstantiveChange);
+    const trimmedNote = (payload.changeNote ?? '').trim();
+    if (substantive && !trimmedNote) {
+      return {
+        ok: false,
+        error: 'กรณีเปลี่ยนแปลงสาระสำคัญของโครงการ กรุณาระบุรายละเอียดสิ่งที่เปลี่ยนแปลงเพื่อให้ Judge พิจารณา',
+      };
+    }
+
+    const now = new Date().toISOString();
+    const baseTs = Date.now();
+    const nextVersion = getNextStepVersionNumber(target, 4);
+    const versionLabel = formatVersionLabel(4, nextVersion);
+
+    const uploadedMetas: UploadedFileMeta[] = files.map((file, idx) => {
+      const fileId = `file-final-v${nextVersion}-${baseTs}-${idx}`;
+      const meta: UploadedFileMeta = {
+        id: fileId,
+        projectId,
+        fileName: file.fileName,
+        fileType: file.fileType,
+        fileSizeBytes: file.fileSizeBytes,
+        storagePath: `/api/files/${encodeURIComponent(fileId)}`,
+        uploadedAt: now,
+        uploadedBy: currentUser.name,
+        mockUrl: `https://quality-center.hospital.local/files/${encodeURIComponent(file.fileName)}`,
+        step: 4,
+        version: nextVersion,
+        versionLabel,
+        reviewStatus: substantive ? 'pending' : 'final_replaced',
+        isFinalDeliverable: !substantive,
+      };
+      if (file.blob) {
+        void saveUploadedFileBlob(meta.id, file.blob);
+      }
+      return meta;
+    });
+
+    const nextStatus: WorkflowStatus = substantive
+      ? 'Pending Judge Final Change Review'
+      : 'Pending Admin Final Review';
+    const summaryFallback =
+      target.finalAbstractText || target.aiSummary || target.abstractText || '';
+
+    const updated = updateProjectWithNotifications(
+      projectId,
+      (p) => ({
+        ...p,
+        usedOriginalAbstract: true,
+        finalAbstractText: summaryFallback,
+        finalFileStatus: 'Replaced',
+        finalConfirmedAt: now,
+        finalChangeNote: trimmedNote || p.finalChangeNote,
+        finalSubmissionFile: uploadedMetas[0],
+        finalSubmissionFiles: uploadedMetas,
+        fileHistory: [...p.fileHistory, ...uploadedMetas],
+        status: nextStatus,
+        currentStep: 4,
+        updatedAt: now,
+        history: [
+          ...p.history,
+          {
+            id: `his-${Date.now()}`,
+            action: substantive
+              ? `User อัปโหลดไฟล์ใหม่ (${versionLabel}) ที่มีการเปลี่ยนสาระสำคัญ · ส่งให้ Judge พิจารณาก่อน`
+              : `User อัปโหลดไฟล์ฉบับสุดท้ายใหม่ (${versionLabel}) ส่งให้ Admin ตรวจเอกสาร`,
+            fromStatus: p.status,
+            toStatus: nextStatus,
+            actorName: currentUser.name,
+            actorRole: 'user',
+            note: [
+              uploadedMetas.map((m) => `${m.fileName} (${versionLabel})`).join(', '),
+              trimmedNote ? `หมายเหตุ: ${trimmedNote}` : '',
+            ]
+              .filter(Boolean)
+              .join(' · '),
+            createdAt: now,
+          },
+        ],
+      }),
+      {
+        type: substantive ? 'final_change_review_requested' : 'final_uploaded_new',
+        suffix: versionLabel,
+        nowIso: now,
+      },
+    );
+
+    return updated ? { ok: true, data: updated } : { ok: false, error: 'อัปโหลดไฟล์ฉบับสุดท้ายไม่สำเร็จ' };
+  };
+
+  /**
+   * Judge gate in CLOSED when User replaced the final file with substantive project changes.
+   */
+  const judgeReviewFinalChange = (
+    projectId: string,
+    decision: 'approved' | 'revision_required',
+    comment: string,
+  ): ActionResult<QualityProject> => {
+    if (!currentUser || currentUser.role !== 'judge') {
+      return { ok: false, error: 'เฉพาะกรรมการ (Judge) เท่านั้นที่สามารถพิจารณาการเปลี่ยนแปลงได้' };
+    }
+    const target = store.projects.find((p) => p.id === projectId);
+    if (!target || !canJudgeReviewFinalChange(target)) {
+      return { ok: false, error: 'โครงการไม่อยู่ในขั้นตอนรอ Judge พิจารณาการเปลี่ยนแปลงสาระสำคัญ' };
+    }
+    if (!isProjectAssignedToJudge(target, currentUser.id)) {
+      return { ok: false, error: 'เฉพาะกรรมการที่ได้รับมอบหมายโครงการนี้เท่านั้นที่สามารถพิจารณาได้' };
+    }
+    const trimmed = comment.trim();
+    if (!trimmed) {
+      return { ok: false, error: 'กรุณาระบุความเห็นประกอบการพิจารณา' };
+    }
+
+    const now = new Date().toISOString();
+    const latestFinalVer = getLatestStepVersionLabel(target, 4) ?? 'Final v1';
+    const nextStatus: WorkflowStatus =
+      decision === 'approved' ? 'Pending Admin Final Review' : 'Final Revision Required';
+    const reviewStatus = decision === 'approved' ? ('approved' as const) : ('revision_requested' as const);
+
+    const updated = updateProjectWithNotifications(
+      projectId,
+      (p) => ({
+        ...p,
+        status: nextStatus,
+        currentStep: 4,
+        finalSubmissionFile: p.finalSubmissionFile
+          ? {
+              ...p.finalSubmissionFile,
+              reviewStatus,
+              isFinalDeliverable: decision === 'approved',
+            }
+          : null,
+        finalSubmissionFiles: p.finalSubmissionFiles?.map((f) => ({
+          ...f,
+          reviewStatus,
+          isFinalDeliverable: decision === 'approved',
+        })),
+        fileHistory: p.fileHistory.map((f) =>
+          f.step === 4 && f.versionLabel === latestFinalVer
+            ? {
+                ...f,
+                reviewStatus,
+                isFinalDeliverable: decision === 'approved',
+              }
+            : f,
+        ),
+        updatedAt: now,
+        comments: [
+          ...p.comments,
+          {
+            id: `cmt-${Date.now()}`,
+            authorId: currentUser.id,
+            authorName: currentUser.name,
+            authorRole: 'judge',
+            step: 4,
+            decision,
+            comment: trimmed,
+            fileVersion: latestFinalVer,
+            createdAt: now,
+          },
+        ],
+        history: [
+          ...p.history,
+          {
+            id: `his-${Date.now()}`,
+            action:
+              decision === 'approved'
+                ? `Judge อนุมัติการเปลี่ยนแปลงไฟล์ฉบับสุดท้าย (${latestFinalVer}) · ส่งต่อ Admin ตรวจเอกสาร`
+                : `Judge ไม่อนุมัติการเปลี่ยนแปลง (${latestFinalVer}) · ส่งกลับให้ User แก้ไขในขั้น CLOSED`,
+            fromStatus: p.status,
+            toStatus: nextStatus,
+            actorName: currentUser.name,
+            actorRole: 'judge',
+            note: trimmed,
+            createdAt: now,
+          },
+        ],
+      }),
+      {
+        type: 'final_change_decided',
+        suffix: `${latestFinalVer}-${target.history.length + 1}`,
+        nowIso: now,
+      },
+    );
+
+    return updated ? { ok: true, data: updated } : { ok: false, error: 'บันทึกผลไม่สำเร็จ' };
+  };
+
+  /** Backward-compatible wrapper */
+  const submitFinalPackage = (
+    projectId: string,
+    payload: {
+      useOriginalAbstract: boolean;
+      finalAbstractText: string;
+      file?: SubmissionFileInput;
+      files?: SubmissionFileInput[];
+    },
+  ): ActionResult<QualityProject> => {
+    const files = payload.files ?? (payload.file ? [payload.file] : []);
+    if (files.length === 0) {
+      return confirmApprovedFinalFile(projectId);
+    }
+    return uploadReplacedFinalFile(projectId, { files, isSubstantiveChange: false });
+  };
+
+  /**
+   * Step 4 Admin Verification:
+   * - Incomplete -> Final Revision Required (stays STRICTLY inside Step 4 CLOSED!)
+   * - Complete -> Final Approved (ready for Admin final presentation scheduling)
+   */
+  const adminReviewFinalSubmission = (
+    projectId: string,
+    decision: 'approved' | 'revision_required',
+    comment: string,
+  ): ActionResult<QualityProject> => {
+    if (!currentUser || currentUser.role !== 'admin') {
+      return { ok: false, error: 'เฉพาะ Admin เท่านั้นที่สามารถตรวจเอกสารฉบับสุดท้ายได้' };
+    }
+    const target = store.projects.find((p) => p.id === projectId);
+    if (!target || !canAdminReviewFinal(target)) {
+      return { ok: false, error: 'โครงการไม่อยู่ในขั้นตอนรอ Admin ตรวจเอกสารฉบับสุดท้าย' };
+    }
+    const trimmed = comment.trim();
+    if (decision === 'revision_required' && !trimmed) {
+      return { ok: false, error: 'กรุณาระบุรายการเอกสารหรือข้อมูลที่ต้องแก้ไขในขั้น CLOSED' };
+    }
+
+    const now = new Date().toISOString();
+    const nextStatus: WorkflowStatus =
+      decision === 'approved' ? 'Final Approved' : 'Final Revision Required';
+    const currentFinalVer =
+      getLatestStepVersionLabel(target, 4) ?? target.approvedWorkVersion ?? 'Work v1';
+
+    const updated = updateProjectWithNotifications(
+      projectId,
+      (p) => ({
+        ...p,
+        status: nextStatus,
+        currentStep: 4,
+        updatedAt: now,
+        comments: trimmed
+          ? [
+              ...p.comments,
+              {
+                id: `cmt-${Date.now()}`,
+                authorId: currentUser.id,
+                authorName: currentUser.name,
+                authorRole: 'admin',
+                step: 4,
+                decision,
+                comment: trimmed,
+                fileVersion: currentFinalVer,
+                createdAt: now,
+              },
+            ]
+          : p.comments,
+        history: [
+          ...p.history,
+          {
+            id: `his-${Date.now()}`,
+            action:
+              decision === 'approved'
+                ? 'Admin ยืนยันเอกสารฉบับสุดท้ายครบถ้วน · พร้อมจัดคิวนำเสนอผลงาน'
+                : 'Admin ส่งกลับให้ User แก้ไขเอกสารภายในขั้น CLOSED (ไม่ย้อนกลับ DO/STUDY)',
+            fromStatus: p.status,
+            toStatus: nextStatus,
+            actorName: currentUser.name,
+            actorRole: 'admin',
+            note: trimmed || undefined,
+            createdAt: now,
+          },
+        ],
+      }),
+      {
+        type: decision === 'approved' ? 'final_verified' : 'final_returned_by_admin',
+        suffix: `${currentFinalVer}-${target.history.length + 1}`,
+        nowIso: now,
+      },
+    );
+
+    return updated ? { ok: true, data: updated } : { ok: false, error: 'บันทึกผลการตรวจไม่สำเร็จ' };
+  };
+
+  /** Step 4 Admin Presentation Scheduling (.ics sent to User & Judge) */
+  const adminAssignFinalAppointment = (
+    projectId: string,
+    slot: Omit<AppointmentSlot, 'id' | 'activityType' | 'scheduledBy' | 'scheduledAt'>,
+  ): ActionResult<QualityProject> => {
+    if (!currentUser || currentUser.role !== 'admin') {
+      return { ok: false, error: 'เฉพาะ Admin เท่านั้นที่สามารถจัดคิวนำเสนอผลงานได้' };
+    }
+    const target = store.projects.find((p) => p.id === projectId);
+    if (!target || !canAdminScheduleFinal(target)) {
+      return {
+        ok: false,
+        error: 'Admin ต้องยืนยันความครบถ้วนของเอกสารฉบับสุดท้ายก่อนจัดคิวนำเสนอ',
+      };
+    }
+    if (!slot.date || !slot.timeSlot || !slot.location) {
+      return { ok: false, error: 'กรุณาระบุวันที่ เวลา และสถานที่นัดนำเสนอให้ครบถ้วน' };
+    }
+
+    if (slot.scheduleSlotId) {
+      const targetSlot = (store.scheduleSlots ?? []).find((s) => s.id === slot.scheduleSlotId);
+      const maxCapacity = targetSlot?.capacity ?? 1;
+      const bookedCount = store.projects.filter(
+        (p) => p.finalAppointment?.scheduleSlotId === slot.scheduleSlotId,
+      ).length;
+      if (bookedCount >= maxCapacity) {
+        return { ok: false, error: 'รอบนัดหมายนี้เต็มแล้ว กรุณาเลือกรอบอื่น' };
+      }
+    }
+
+    const now = new Date().toISOString();
+    const appointment: AppointmentSlot = {
+      id: `apt-final-${Date.now()}`,
+      scheduleSlotId: slot.scheduleSlotId,
+      activityType: 'final',
+      date: slot.date,
+      timeSlot: slot.timeSlot,
+      location: slot.location,
+      note: slot.note?.trim() || undefined,
+      scheduledBy: currentUser.name,
+      scheduledAt: now,
+    };
+
+    const updated = updateProjectWithNotifications(
+      projectId,
+      (p) => ({
+        ...p,
+        finalAppointment: appointment,
+        status: 'Closed',
+        currentStep: 4,
+        presentationCompletedAt: now,
+        closedAt: now,
+        updatedAt: now,
+        history: [
+          ...p.history,
+          {
+            id: `his-${Date.now()}`,
+            action:
+              'Admin กำหนดวันนำเสนอผลงาน (.ics) และปิดโครงการสมบูรณ์ (Closed) · นำผลงานขึ้นคลังและอัปเดตเหรียญอัตโนมัติ',
+            fromStatus: p.status,
+            toStatus: 'Closed',
+            actorName: currentUser.name,
+            actorRole: 'admin',
+            note: `${slot.date} เวลา ${slot.timeSlot} · ${slot.location}`,
+            createdAt: now,
+          },
+        ],
+      }),
+      {
+        type: 'presentation_scheduled',
+        suffix: `${slot.date}-${slot.timeSlot}`,
+        nowIso: now,
+      },
+    );
+
+    return updated ? { ok: true, data: updated } : { ok: false, error: 'จัดคิวนำเสนอไม่สำเร็จ' };
+  };
+
+  /**
+   * Step 4 Closure:
+   * Admin confirms presentation completion -> Status becomes 'Closed',
+   * final file enters Repository, Dashboard & Medal Tiers update automatically.
+   */
+  const adminCloseProject = (projectId: string, comment = ''): ActionResult<QualityProject> => {
+    if (!currentUser || currentUser.role !== 'admin') {
+      return { ok: false, error: 'เฉพาะ Admin เท่านั้นที่สามารถยืนยันการนำเสนอและปิดโครงการได้' };
+    }
+    const target = store.projects.find((p) => p.id === projectId);
+    if (!target || !canAdminCloseProject(target)) {
+      return {
+        ok: false,
+        error: 'การปิดโครงการต้องเกิดขึ้นหลังจากจัดคิวนำเสนอและนำเสนอผลงานเสร็จสิ้นเท่านั้น',
+      };
+    }
+
+    const now = new Date().toISOString();
+    const trimmed = comment.trim();
+    const updated = updateProjectWithNotifications(
+      projectId,
+      (p) => ({
+        ...p,
+        status: 'Closed',
+        currentStep: 4,
+        presentationCompletedAt: now,
+        closedAt: now,
+        updatedAt: now,
+        comments: trimmed
+          ? [
+              ...p.comments,
+              {
+                id: `cmt-${Date.now()}`,
+                authorId: currentUser.id,
+                authorName: currentUser.name,
+                authorRole: 'admin',
+                step: 4,
+                decision: 'closed',
+                comment: trimmed,
+                fileVersion: getLatestStepVersionLabel(p, 4) ?? p.approvedWorkVersion,
+                createdAt: now,
+              },
+            ]
+          : p.comments,
+        history: [
+          ...p.history,
+          {
+            id: `his-${Date.now()}`,
+            action:
+              'Admin ยืนยันการนำเสนอเสร็จสิ้น · ปิดโครงการ (Closed) นำผลงานขึ้นคลังและอัปเดตเหรียญอัตโนมัติ',
+            fromStatus: p.status,
+            toStatus: 'Closed',
+            actorName: currentUser.name,
+            actorRole: 'admin',
+            note: trimmed || undefined,
+            createdAt: now,
+          },
+        ],
+      }),
+      {
+        type: 'presentation_completed',
+        suffix: 'closed',
+        nowIso: now,
+      },
+    );
+
+    return updated ? { ok: true, data: updated } : { ok: false, error: 'ปิดโครงการไม่สำเร็จ' };
+  };
+
+  // ======================================================
+  // Accounts & Schedule Slots Management (Preserved)
+  // ======================================================
+
+  const createAccount = (
+    input: Omit<UserAccount, 'id' | 'createdAt' | 'active'>,
+  ): ActionResult<UserAccount> => {
+    if (!input.name.trim() || !input.email.trim() || !input.department.trim()) {
+      return { ok: false, error: 'กรุณากรอกชื่อ หน่วยงาน และอีเมลให้ครบถ้วน' };
+    }
+    const duplicate = store.accounts.some(
+      (a) => a.email.toLowerCase() === input.email.trim().toLowerCase(),
+    );
+    if (duplicate) {
+      return { ok: false, error: 'อีเมลนี้มีอยู่ในระบบแล้ว' };
+    }
+
+    const newAccount: UserAccount = {
+      ...input,
+      id: `${input.role}-${Date.now()}`,
+      name: input.name.trim(),
+      department: input.department.trim(),
+      email: input.email.trim(),
+      phone: input.phone.trim() || '-',
+      specialty: input.specialty?.trim() || undefined,
+      active: true,
+      createdAt: new Date().toISOString(),
+    };
+
+    setStore((prev) => ({ ...prev, accounts: [newAccount, ...prev.accounts] }));
+    return { ok: true, data: newAccount };
+  };
+
+  const updateAccount = (account: UserAccount): ActionResult<UserAccount> => {
+    setStore((prev) => ({
+      ...prev,
+      accounts: prev.accounts.map((a) => (a.id === account.id ? account : a)),
+    }));
+    return { ok: true, data: account };
+  };
+
+  const toggleAccountActive = (accountId: string): ActionResult<UserAccount> => {
+    if (currentUser && currentUser.id === accountId) {
+      return { ok: false, error: 'ไม่สามารถระงับบัญชีที่กำลังใช้งานอยู่ได้' };
+    }
+    let toggled: UserAccount | undefined;
+    setStore((prev) => ({
+      ...prev,
+      accounts: prev.accounts.map((a) => {
+        if (a.id !== accountId) return a;
+        toggled = { ...a, active: !a.active };
+        return toggled;
+      }),
+    }));
+    return toggled
+      ? { ok: true, data: toggled }
+      : { ok: false, error: 'ไม่พบบัญชีที่ระบุ' };
+  };
+
+  const addScheduleSlot = (
+    input: Omit<ScheduleSlot, 'id' | 'createdBy' | 'createdAt'>,
+  ): ActionResult<ScheduleSlot> => {
+    if (!currentUser || currentUser.role !== 'admin') {
+      return { ok: false, error: 'เฉพาะ Admin เท่านั้นที่สามารถเพิ่มตารางนัดหมายได้' };
+    }
+    if (!input.date || !input.timeSlot.trim() || !input.location.trim()) {
+      return { ok: false, error: 'กรุณากรอกวันที่ ช่วงเวลา และสถานที่ให้ครบถ้วน' };
+    }
+    const capacity = Math.max(1, Math.floor(Number(input.capacity) || 1));
+    const newSlot: ScheduleSlot = {
+      id: `slot-final-${Date.now()}`,
+      activityType: 'final',
+      date: input.date,
+      timeSlot: input.timeSlot.trim(),
+      location: input.location.trim(),
+      capacity,
+      note: input.note?.trim() || undefined,
+      createdBy: currentUser.name,
+      createdAt: new Date().toISOString(),
+    };
+    setStore((prev) => ({
+      ...prev,
+      scheduleSlots: [...(prev.scheduleSlots ?? []), newSlot],
+    }));
+    return { ok: true, data: newSlot };
+  };
+
+  const deleteScheduleSlot = (slotId: string): ActionResult<boolean> => {
+    if (!currentUser || currentUser.role !== 'admin') {
+      return { ok: false, error: 'เฉพาะ Admin เท่านั้นที่สามารถลบตารางนัดหมายได้' };
+    }
+    const isBooked = store.projects.some(
+      (p) =>
+        p.planAppointment?.scheduleSlotId === slotId ||
+        p.finalAppointment?.scheduleSlotId === slotId,
+    );
+    if (isBooked) {
+      return { ok: false, error: 'ไม่สามารถลบรอบนัดหมายที่มีโครงการจองแล้วได้' };
+    }
+    setStore((prev) => ({
+      ...prev,
+      scheduleSlots: (prev.scheduleSlots ?? []).filter((s) => s.id !== slotId),
+    }));
+    return { ok: true, data: true };
+  };
+
+  const registerUserAccount = (input: {
+    name: string;
+    username: string;
+    password: string;
+    department?: string;
+    email?: string;
+    phone?: string;
+  }): ActionResult<UserAccount> => {
+    const name = input.name.trim();
+    const username = input.username.trim().toLowerCase();
+    const password = input.password;
+    const department = input.department?.trim() || 'รอระบุหน่วยงาน';
+    const email = input.email?.trim().toLowerCase() || `${username}@hospital.local`;
+
+    if (!name || !username || !password) {
+      return { ok: false, error: 'กรุณากรอก ชื่อ Username และ Password ให้ครบถ้วน' };
+    }
+    if (password.length < 4) {
+      return { ok: false, error: 'รหัสผ่านต้องมีอย่างน้อย 4 ตัวอักษร' };
+    }
+    const duplicate = store.accounts.some(
+      (a) =>
+        a.email.toLowerCase() === email ||
+        (a.username ?? a.email.split('@')[0]).toLowerCase() === username,
+    );
+    if (duplicate) {
+      return { ok: false, error: 'Username นี้มีอยู่ในระบบแล้ว' };
+    }
+
+    const newAcc: UserAccount = {
+      id: `usr-${Date.now()}`,
+      username,
+      password,
+      name,
+      role: 'user',
+      department,
+      email,
+      phone: input.phone?.trim() || '-',
+      active: true,
+      createdAt: new Date().toISOString(),
+    };
+
+    setStore((prev) => ({
+      ...prev,
+      accounts: [...prev.accounts, newAcc],
+      currentUserId: newAcc.id,
+    }));
+    return { ok: true, data: newAcc };
+  };
+
+  return (
+    <QualityContext.Provider
+      value={{
+        projects: store.projects,
+        accounts: store.accounts,
+        scheduleSlots: store.scheduleSlots ?? [],
+        notifications: store.notifications ?? [],
+        currentUser,
+        loginAsAccount,
+        loginWithCredentials,
+        loginByRole,
+        logout,
+        resetDemoData,
+        markNotificationRead,
+        markAllNotificationsRead,
+        saveOrSubmitAbstract,
+        adminReviewAbstract,
+        judgeReviewAbstract,
+        adminAssignPlanAppointment,
+        startStep2Implementation,
+        submitFullDocument,
+        judgeStartDetailedReview,
+        judgeReviewDetailed,
+        confirmApprovedFinalFile,
+        uploadReplacedFinalFile,
+        judgeReviewFinalChange,
+        submitFinalPackage,
+        adminReviewFinalSubmission,
+        adminAssignFinalAppointment,
+        adminCloseProject,
+        createAccount,
+        registerUserAccount,
+        updateAccount,
+        toggleAccountActive,
+        addScheduleSlot,
+        deleteScheduleSlot,
+      }}
+    >
+      {children}
+    </QualityContext.Provider>
+  );
+}
+
+export function useQuality(): QualityContextValue {
+  const ctx = useContext(QualityContext);
+  if (!ctx) {
+    throw new Error('useQuality must be used within a QualityProvider');
+  }
+  return ctx;
+}

@@ -1,0 +1,8 @@
+{
+  "name": "Remix Remix เวทีสร้างสรรค์ 2569 ",
+  "description": "เว็บไซต์ทางการสำหรับส่งผลงานเข้าประกวด ตรวจสอบสถานะการสมัคร และบริหารจัดการข้อมูลการประกวดอย่างเป็นระบบ",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

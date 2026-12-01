@@ -1,0 +1,225 @@
+export type UserRole = 'user' | 'admin' | 'judge';
+
+export type ProjectCategory = string;
+
+export type PdcaStep = 1 | 2 | 3 | 4;
+
+export type MedalTier = 'None' | 'Bronze' | 'Silver' | 'Gold' | 'Platinum';
+
+export type WorkflowStatus =
+  | 'Draft'
+  | 'Pending Admin Abstract'
+  | 'Abstract Revision Required'
+  | 'Pending Judge Abstract'
+  | 'Abstract Approved'
+  | 'Planning Scheduled'
+  | 'In Progress'
+  | 'Pending Admin Full Submission'
+  | 'Full Submission Revision Required'
+  | 'Pending Judge Detailed Review'
+  | 'Judge Reviewing'
+  | 'Detailed Revision Required'
+  | 'Final Submission'
+  | 'Pending Judge Final Change Review'
+  | 'Pending Admin Final Review'
+  | 'Final Revision Required'
+  | 'Final Approved'
+  | 'Presentation Scheduled'
+  | 'Closed';
+
+export interface UserAccount {
+  id: string;
+  username?: string;
+  password?: string;
+  name: string;
+  role: UserRole;
+  department: string;
+  email: string;
+  phone: string;
+  specialty?: string;
+  active: boolean;
+  createdAt: string;
+}
+
+export type FileReviewStatus =
+  | 'pending'
+  | 'approved'
+  | 'revision_requested'
+  | 'final_confirmed'
+  | 'final_replaced';
+
+export interface UploadedFileMeta {
+  id: string;
+  projectId?: string;
+  fileName: string;
+  fileType: 'PDF' | 'PPT' | 'WORD';
+  fileSizeBytes: number;
+  storagePath?: string;
+  uploadedAt: string;
+  uploadedBy: string;
+  mockUrl: string;
+  step: 1 | 2 | 4;
+  version?: number;
+  versionLabel?: string;
+  reviewStatus?: FileReviewStatus;
+  isApprovedStudyFile?: boolean;
+  isFinalDeliverable?: boolean;
+}
+
+export interface AppointmentSlot {
+  id: string;
+  scheduleSlotId?: string;
+  activityType: 'planning' | 'final';
+  date: string; // YYYY-MM-DD
+  timeSlot: string; // e.g., "09:00 - 09:30 น."
+  location: string;
+  note?: string;
+  scheduledBy: string;
+  scheduledAt: string;
+}
+
+export interface ScheduleSlot {
+  id: string;
+  activityType: 'planning' | 'final';
+  date: string; // YYYY-MM-DD
+  timeSlot: string;
+  location: string;
+  capacity?: number;
+  note?: string;
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface PageSlideReference {
+  id: string;
+  targetType: 'page' | 'slide';
+  number: string;
+  note: string;
+}
+
+export interface ReviewComment {
+  id: string;
+  authorId: string;
+  authorName: string;
+  authorRole: 'admin' | 'judge';
+  step: PdcaStep;
+  decision: 'approved' | 'revision_required' | 'forwarded' | 'closed';
+  comment: string;
+  fileVersion?: string;
+  pageReferences?: PageSlideReference[];
+  attachmentFile?: UploadedFileMeta;
+  createdAt: string;
+}
+
+export interface HistoryEntry {
+  id: string;
+  action: string;
+  fromStatus: WorkflowStatus | null;
+  toStatus: WorkflowStatus;
+  actorName: string;
+  actorRole: UserRole;
+  note?: string;
+  createdAt: string;
+}
+
+export interface TeamMemberDetail {
+  fullName: string;
+  employeeId: string;
+  position: string;
+  department: string;
+}
+
+export type FinalFileStatus = 'Pending Confirm' | 'Confirmed Original' | 'Replaced';
+
+export type NotificationEventType =
+  | 'plan_submitted'
+  | 'plan_returned_by_admin'
+  | 'judge_assigned'
+  | 'plan_rejected'
+  | 'plan_approved'
+  | 'work_submitted'
+  | 'work_revision_requested'
+  | 'work_resubmitted'
+  | 'work_approved'
+  | 'final_confirmed_original'
+  | 'final_uploaded_new'
+  | 'final_change_review_requested'
+  | 'final_change_decided'
+  | 'final_returned_by_admin'
+  | 'final_verified'
+  | 'presentation_scheduled'
+  | 'presentation_completed';
+
+export interface AppNotification {
+  id: string;
+  eventKey: string;
+  eventType: NotificationEventType;
+  projectId: string;
+  projectCode: string;
+  recipientRole: UserRole;
+  recipientUserId?: string;
+  title: string;
+  message: string;
+  channel: string;
+  hasIcs: boolean;
+  createdAt: string;
+  read: boolean;
+}
+
+export interface QualityProject {
+  id: string;
+  projectCode: string;
+  title: string;
+  category: ProjectCategory;
+  department: string;
+  projectLeader?: string;
+  members: string[];
+  memberDetails?: TeamMemberDetail[];
+  contactPhone: string;
+  objectives?: string;
+  expectedOutcomes?: string;
+  ownerUserId: string;
+  ownerName: string;
+  assignedJudgeId?: string;
+  assignedJudgeName?: string;
+  aiDataConfirmedAt?: string;
+  approvedWorkVersion?: string;
+  finalFileStatus?: FinalFileStatus;
+  finalConfirmedAt?: string;
+  finalChangeNote?: string;
+  presentationCompletedAt?: string;
+  abstractText: string;
+  aiSummary?: string;
+  abstractFile: UploadedFileMeta | null;
+  finalAbstractText: string;
+  usedOriginalAbstract: boolean | null;
+  status: WorkflowStatus;
+  currentStep: PdcaStep;
+  fullSubmissionFile: UploadedFileMeta | null;
+  fullSubmissionFiles?: UploadedFileMeta[];
+  finalSubmissionFile: UploadedFileMeta | null;
+  finalSubmissionFiles?: UploadedFileMeta[];
+  fileHistory: UploadedFileMeta[];
+  planAppointment: AppointmentSlot | null;
+  finalAppointment: AppointmentSlot | null;
+  comments: ReviewComment[];
+  history: HistoryEntry[];
+  closedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface QualityStoreState {
+  version: number;
+  projects: QualityProject[];
+  accounts: UserAccount[];
+  scheduleSlots?: ScheduleSlot[];
+  notifications?: AppNotification[];
+  currentUserId: string | null;
+}
+
+export interface BackDestination {
+  to: string;
+  label: string;
+  buttonText: string;
+}
