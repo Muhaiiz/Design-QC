@@ -64,7 +64,7 @@ export function UserFinalSubmissionPage() {
 
   if (!project) {
     return (
-      <div className="mx-auto max-w-3xl space-y-6">
+      <div className="space-y-6">
         <PageBackTop />
         <div className={`${CARD_CLASS} p-8 text-center text-sm text-slate-600`}>
           {t('ไม่พบข้อมูลโครงการที่ระบุ', 'Project not found.')}
@@ -161,7 +161,7 @@ export function UserFinalSubmissionPage() {
   };
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
+    <div className="space-y-6">
       <PageBackTop />
 
       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-navy-200/70 pb-5">

@@ -96,7 +96,7 @@ interface QualityContextValue {
     projectId: string,
     decision: 'forwarded' | 'revision_required',
     comment: string,
-    assignedJudgeId?: string,
+    assignedJudgeId?: string | string[],
   ) => ActionResult<QualityProject>;
   judgeReviewAbstract: (
     projectId: string,
@@ -622,10 +622,10 @@ export function QualityProvider({ children }: { children: ReactNode }) {
     projectId: string,
     decision: 'forwarded' | 'revision_required',
     comment: string,
-    assignedJudgeId?: string,
+    assignedJudgeId?: string | string[],
   ): ActionResult<QualityProject> => {
     if (!currentUser || currentUser.role !== 'admin') {
-      return { ok: false, error: 'เฉพาะ Admin เท่านั้นที่สามารถตรวจแผนงานและมอบหมาย Judge ได้' };
+      return { ok: false, error: 'เฉพาะ Admin เท่านั้นที่สามารถตรวจแผนงานและมอบหมาย Working Team ได้' };
     }
     const target = store.projects.find((p) => p.id === projectId);
     if (!target || !canAdminReviewAbstract(target)) {
@@ -636,19 +636,33 @@ export function QualityProvider({ children }: { children: ReactNode }) {
       return { ok: false, error: 'กรุณาระบุข้อเสนอแนะก่อนส่งกลับให้ผู้ส่งผลงานแก้ไข' };
     }
 
-    let selectedJudge: UserAccount | undefined;
+    let selectedTeam: UserAccount[] = [];
     if (decision === 'forwarded') {
-      const resolvedId = (assignedJudgeId ?? target.assignedJudgeId ?? '').trim();
-      selectedJudge = store.accounts.find(
-        (a) => a.id === resolvedId && a.role === 'judge' && a.active,
-      );
-      if (!selectedJudge) {
+      const rawIds = Array.isArray(assignedJudgeId)
+        ? assignedJudgeId
+        : assignedJudgeId
+          ? [assignedJudgeId]
+          : target.assignedWorkingTeamIds?.length
+            ? target.assignedWorkingTeamIds
+            : target.assignedJudgeId
+              ? [target.assignedJudgeId]
+              : [];
+      const uniqueIds = Array.from(new Set(rawIds.map((id) => id.trim()).filter(Boolean)));
+      selectedTeam = uniqueIds
+        .map((id) => store.accounts.find((a) => a.id === id && a.role === 'judge' && a.active))
+        .filter((a): a is UserAccount => Boolean(a));
+
+      if (selectedTeam.length < 3) {
         return {
           ok: false,
-          error: 'กรุณาเลือกกรรมการ (Judge) ที่เหมาะสมกับโครงการก่อนมอบหมายและส่งผลงาน',
+          error: `กรุณาเลือกสมาชิก Working Team อย่างน้อย 3 คนก่อนมอบหมาย (เลือกแล้ว ${selectedTeam.length}/3 คน)`,
         };
       }
     }
+
+    const primaryJudge = selectedTeam[0];
+    const teamIds = selectedTeam.map((m) => m.id);
+    const teamNames = selectedTeam.map((m) => m.name);
 
     const now = new Date().toISOString();
     const nextStatus: WorkflowStatus =
@@ -660,8 +674,13 @@ export function QualityProvider({ children }: { children: ReactNode }) {
       projectId,
       (p) => ({
         ...p,
-        assignedJudgeId: decision === 'forwarded' ? selectedJudge!.id : p.assignedJudgeId,
-        assignedJudgeName: decision === 'forwarded' ? selectedJudge!.name : p.assignedJudgeName,
+        assignedJudgeId: decision === 'forwarded' ? primaryJudge!.id : p.assignedJudgeId,
+        assignedJudgeName:
+          decision === 'forwarded' ? teamNames.join(', ') : p.assignedJudgeName,
+        assignedWorkingTeamIds:
+          decision === 'forwarded' ? teamIds : p.assignedWorkingTeamIds,
+        assignedWorkingTeamNames:
+          decision === 'forwarded' ? teamNames : p.assignedWorkingTeamNames,
         status: nextStatus,
         currentStep: 1,
         updatedAt: now,
@@ -687,7 +706,7 @@ export function QualityProvider({ children }: { children: ReactNode }) {
             id: `his-${Date.now()}`,
             action:
               decision === 'forwarded'
-                ? `Admin ตรวจสอบบทสรุป AI และมอบหมายให้ ${selectedJudge!.name} พิจารณาแผนงาน`
+                ? `Admin ตรวจสอบความครบถ้วนและมอบหมาย Working Team (${teamNames.length} คน: ${teamNames.join(', ')}) พิจารณาแผนงาน`
                 : 'Admin ส่งแผนงานกลับให้ User แก้ไข',
             fromStatus: p.status,
             toStatus: nextStatus,
@@ -695,7 +714,7 @@ export function QualityProvider({ children }: { children: ReactNode }) {
             actorRole: 'admin',
             note:
               decision === 'forwarded'
-                ? `มอบหมายกรรมการ: ${selectedJudge!.name}${trimmed ? ` · ${trimmed}` : ''}`
+                ? `มอบหมาย Working Team (${teamNames.length} คน): ${teamNames.join(', ')}${trimmed ? ` · ${trimmed}` : ''}`
                 : trimmed || undefined,
             createdAt: now,
           },

@@ -464,8 +464,8 @@ export function LoginPage() {
                 },
                 {
                   role: 'judge' as UserRole,
-                  title: 'Judge',
-                  subtitle: t('กรรมการ', 'Judge'),
+                  title: 'Working Team',
+                  subtitle: t('ผู้ตรวจประเมิน', 'Working Team'),
                   icon: <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />,
                 },
               ].map((item) => {

@@ -6,22 +6,27 @@ import { QualityProvider, useQuality } from './context/QualityContext';
 import { AdminAbstractReviewPage } from './pages/AdminAbstractReviewPage';
 import { AdminAppointmentsPage } from './pages/AdminAppointmentsPage';
 import { AdminDashboardPage } from './pages/AdminDashboardPage';
+import { AdminDocumentReviewPage } from './pages/AdminDocumentReviewPage';
 import { AdminExportPage } from './pages/AdminExportPage';
 import { AdminFullReviewPage } from './pages/AdminFullReviewPage';
+import { AdminHistoryPage } from './pages/AdminHistoryPage';
 import { AdminProjectDetailPage } from './pages/AdminProjectDetailPage';
 import { AdminProjectsPage } from './pages/AdminProjectsPage';
+import { AdminSettingsPage } from './pages/AdminSettingsPage';
 import { AdminUsersPage } from './pages/AdminUsersPage';
+import { AdminWorkingTeamPage } from './pages/AdminWorkingTeamPage';
 import { JudgeAbstractDetailPage } from './pages/JudgeAbstractDetailPage';
 import { JudgeAbstractListPage } from './pages/JudgeAbstractListPage';
+import { JudgeAssignedTasksPage } from './pages/JudgeAssignedTasksPage';
 import { JudgeDashboardPage } from './pages/JudgeDashboardPage';
 import { JudgeFullListPage } from './pages/JudgeFullListPage';
 import { JudgeFullReviewPage } from './pages/JudgeFullReviewPage';
 import { JudgeHistoryPage } from './pages/JudgeHistoryPage';
 import { LandingPage } from './pages/LandingPage';
 import { LoginPage } from './pages/LoginPage';
+import { ProfilePage } from './pages/ProfilePage';
 import { ProjectRepositoryPage } from './pages/ProjectRepositoryPage';
 import { PublicStatusPage } from './pages/PublicStatusPage';
-import { UserAppointmentsPage } from './pages/UserAppointmentsPage';
 import { UserDashboardPage } from './pages/UserDashboardPage';
 import { UserEditAbstractPage } from './pages/UserEditAbstractPage';
 import { UserFinalSubmissionPage } from './pages/UserFinalSubmissionPage';
@@ -45,6 +50,16 @@ function getDefaultDashboard(role: UserRole): string {
   if (role === 'admin') return '/admin/dashboard';
   if (role === 'judge') return '/judge/dashboard';
   return '/user/dashboard';
+}
+
+function AuthenticatedRoute({ children }: { children: ReactNode }) {
+  const { currentUser } = useQuality();
+
+  if (!currentUser) {
+    return <Navigate to="/login" replace />;
+  }
+
+  return <AppShell>{children}</AppShell>;
 }
 
 function RoleRoute({ allowedRole, children }: { allowedRole: UserRole; children: ReactNode }) {
@@ -73,6 +88,14 @@ export default function App() {
           <Route path="/status" element={<PublicStatusPage />} />
           <Route path="/repository" element={<ProjectRepositoryPage />} />
           <Route path="/login" element={<LoginPage />} />
+          <Route
+            path="/profile"
+            element={
+              <AuthenticatedRoute>
+                <ProfilePage />
+              </AuthenticatedRoute>
+            }
+          />
 
           {/* USER Routes */}
           <Route
@@ -88,14 +111,6 @@ export default function App() {
             element={
               <RoleRoute allowedRole="user">
                 <UserProjectsPage />
-              </RoleRoute>
-            }
-          />
-          <Route
-            path="/user/schedule"
-            element={
-              <RoleRoute allowedRole="user">
-                <UserAppointmentsPage />
               </RoleRoute>
             }
           />
@@ -182,6 +197,38 @@ export default function App() {
             }
           />
           <Route
+            path="/admin/document-review"
+            element={
+              <RoleRoute allowedRole="admin">
+                <AdminDocumentReviewPage />
+              </RoleRoute>
+            }
+          />
+          <Route
+            path="/admin/working-team"
+            element={
+              <RoleRoute allowedRole="admin">
+                <AdminWorkingTeamPage />
+              </RoleRoute>
+            }
+          />
+          <Route
+            path="/admin/history"
+            element={
+              <RoleRoute allowedRole="admin">
+                <AdminHistoryPage />
+              </RoleRoute>
+            }
+          />
+          <Route
+            path="/admin/settings"
+            element={
+              <RoleRoute allowedRole="admin">
+                <AdminSettingsPage />
+              </RoleRoute>
+            }
+          />
+          <Route
             path="/admin/abstract-review"
             element={
               <RoleRoute allowedRole="admin">
@@ -211,11 +258,7 @@ export default function App() {
           />
           <Route
             path="/admin/appointments"
-            element={
-              <RoleRoute allowedRole="admin">
-                <AdminAppointmentsPage />
-              </RoleRoute>
-            }
+            element={<Navigate to="/admin/projects" replace />}
           />
           <Route
             path="/admin/export"
@@ -232,6 +275,14 @@ export default function App() {
             element={
               <RoleRoute allowedRole="judge">
                 <JudgeDashboardPage />
+              </RoleRoute>
+            }
+          />
+          <Route
+            path="/judge/tasks"
+            element={
+              <RoleRoute allowedRole="judge">
+                <JudgeAssignedTasksPage />
               </RoleRoute>
             }
           />

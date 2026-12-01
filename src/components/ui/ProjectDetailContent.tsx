@@ -188,8 +188,8 @@ export function ProjectDetailContent({ project }: { project: QualityProject }) {
                 <UserCheck className="h-3.5 w-3.5 text-navy-700" aria-hidden="true" />
                 <span>
                   {t(
-                    'กรรมการผู้พิจารณาโครงการ (สำหรับติดต่อสอบถาม)',
-                    'Assigned Judge (Contact Information)',
+                    'Working Team ผู้ตรวจโครงการ (สำหรับติดต่อสอบถาม)',
+                    'Assigned Working Team (Contact Information)',
                   )}
                 </span>
               </p>
@@ -208,7 +208,7 @@ export function ProjectDetailContent({ project }: { project: QualityProject }) {
                 <p className="mt-0.5 text-xs text-slate-600">
                   {assignedJudge?.specialty
                     ? `${assignedJudge.specialty} · ${assignedJudge.department}`
-                    : (assignedJudge?.department ?? t('คณะกรรมการพัฒนาคุณภาพโรงพยาบาล', 'Hospital Quality Committee'))}
+                    : (assignedJudge?.department ?? t('ทีมพัฒนาคุณภาพ (Working Team)', 'Hospital Quality Working Team'))}
                 </p>
                 {assignedJudge && (
                   <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-700">
@@ -229,8 +229,8 @@ export function ProjectDetailContent({ project }: { project: QualityProject }) {
             ) : (
               <p className="mt-2 text-xs text-slate-500">
                 {t(
-                  'รอผู้ดูแลระบบ (Admin) ตรวจสอบแผนงานและมอบหมายกรรมการ',
-                  'Awaiting Admin to screen plan and assign a Judge.',
+                  'รอผู้ดูแลระบบ (Admin) ตรวจสอบแผนงานและมอบหมาย Working Team',
+                  'Awaiting Admin to screen plan and assign Working Team.',
                 )}
               </p>
             )}
@@ -256,7 +256,7 @@ export function ProjectDetailContent({ project }: { project: QualityProject }) {
                     <th className="w-12 px-3 py-2 text-center">{t('ลำดับ', 'No.')}</th>
                     <th className="px-3 py-2">{t('ชื่อ-นามสกุล', 'Full Name')}</th>
                     <th className="px-3 py-2">{t('รหัสบุคลากร', 'Staff ID')}</th>
-                    <th className="px-3 py-2">{t('ตำแหน่ง', 'Position')}</th>
+                    <th className="px-3 py-2">{t('ตำแหน่งในโครงการ', 'Project Role')}</th>
                     <th className="px-3 py-2">{t('หน่วยงาน', 'Department')}</th>
                   </tr>
                 </thead>

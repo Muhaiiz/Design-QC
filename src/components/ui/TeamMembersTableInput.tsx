@@ -62,7 +62,7 @@ export function TeamMembersTableInput({ members, onChange }: TeamMembersTableInp
               <th className="w-14 px-3 py-2.5 text-center">{t('ลำดับ', 'No.')}</th>
               <th className="min-w-[180px] px-2.5 py-2.5">{t('ชื่อ-นามสกุล', 'Full Name')}</th>
               <th className="w-36 px-2.5 py-2.5">{t('รหัสบุคลากร', 'Staff ID')}</th>
-              <th className="min-w-[140px] px-2.5 py-2.5">{t('ตำแหน่ง', 'Position')}</th>
+              <th className="min-w-[150px] px-2.5 py-2.5">{t('ตำแหน่งในโครงการ', 'Project Role')}</th>
               <th className="min-w-[150px] px-2.5 py-2.5">{t('หน่วยงาน', 'Department')}</th>
               <th className="w-12 px-2 py-2.5 text-center">
                 <span className="sr-only">{t('ลบ', 'Remove')}</span>
@@ -80,7 +80,7 @@ export function TeamMembersTableInput({ members, onChange }: TeamMembersTableInp
                     type="text"
                     value={member.fullName}
                     onChange={(e) => handleFieldChange(idx, 'fullName', e.target.value)}
-                    placeholder={t('ชื่อ-นามสกุล', 'Full name')}
+                    placeholder=""
                     aria-label={t(`ชื่อ-นามสกุล สมาชิกคนที่ ${idx + 1}`, `Member ${idx + 1} full name`)}
                     className={cellInputClass}
                   />
@@ -101,7 +101,7 @@ export function TeamMembersTableInput({ members, onChange }: TeamMembersTableInp
                     value={member.position}
                     onChange={(e) => handleFieldChange(idx, 'position', e.target.value)}
                     placeholder=""
-                    aria-label={t(`ตำแหน่ง สมาชิกคนที่ ${idx + 1}`, `Member ${idx + 1} position`)}
+                    aria-label={t(`ตำแหน่งในโครงการ สมาชิกคนที่ ${idx + 1}`, `Member ${idx + 1} project role`)}
                     className={cellInputClass}
                   />
                 </td>
@@ -132,8 +132,8 @@ export function TeamMembersTableInput({ members, onChange }: TeamMembersTableInp
       </div>
       <p className="text-xs text-slate-500">
         {t(
-          'ช่องที่ไม่มีข้อมูลสามารถเว้นว่างไว้ได้ (จำเป็นต้องระบุชื่อ-นามสกุลอย่างน้อย 1 คน)',
-          'Fields without data can be left blank (at least 1 member full name is required).',
+          'ช่องที่ไม่มีข้อมูลสามารถเว้นว่างไว้ได้ (ระบุรายชื่อสมาชิกทุกคนในโครงการ อย่างน้อย 1 คน)',
+          'Fields without data can be left blank (at least 1 project member full name is required).',
         )}
       </p>
     </div>

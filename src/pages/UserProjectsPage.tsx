@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { PageBackTop } from '../components/ui/PageBackNav';
 import { StatusBadge } from '../components/ui/StatusBadge';
 import { BTN, CARD_CLASS, INPUT_CLASS, SELECT_CLASS } from '../components/ui/uiTokens';
 import { useLanguage } from '../context/LanguageContext';
@@ -92,6 +93,7 @@ export function UserProjectsPage() {
 
   return (
     <div className="space-y-6">
+      <PageBackTop />
       {/* Page Header */}
       <div className="flex flex-col gap-4 border-b border-navy-200/70 pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div>

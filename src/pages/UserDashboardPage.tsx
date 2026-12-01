@@ -86,18 +86,34 @@ export function UserDashboardPage() {
     return null;
   };
 
+  const actionRequiredProjects = useMemo(
+    () =>
+      activeQueueProjects.filter(
+        (p) => canUserEditAbstract(p) || canUserSubmitFull(p) || canUserSubmitFinal(p),
+      ),
+    [activeQueueProjects],
+  );
+
   const kpiCards = [
     {
       id: 'all',
-      label: t('ผลงานทั้งหมด', 'Total Projects'),
+      label: t('โครงการทั้งหมด', 'Total Projects'),
       value: analytics.total,
       icon: FolderKanban,
       iconBoxClass: 'bg-navy-50 text-navy-800',
       valueClass: 'text-navy-950',
     },
     {
+      id: 'active',
+      label: t('กำลังดำเนินการ', 'In Progress'),
+      value: activeQueueProjects.length,
+      icon: Send,
+      iconBoxClass: 'bg-sky-50 text-sky-700',
+      valueClass: 'text-sky-700',
+    },
+    {
       id: 'pending',
-      label: t('รอตรวจสอบ', 'Pending Review'),
+      label: t('รอการตรวจสอบ', 'Pending Review'),
       value: analytics.pendingReviewCount,
       icon: Clock,
       iconBoxClass: 'bg-amber-50 text-amber-700',
@@ -105,7 +121,7 @@ export function UserDashboardPage() {
     },
     {
       id: 'revision',
-      label: t('ต้องแก้ไข', 'Needs Revision'),
+      label: t('ต้องปรับปรุง', 'Needs Revision'),
       value: analytics.revisionRequiredCount,
       icon: AlertCircle,
       iconBoxClass: 'bg-crimson-50 text-crimson-700',
@@ -113,7 +129,7 @@ export function UserDashboardPage() {
     },
     {
       id: 'closed',
-      label: t('ปิดโครงการแล้ว', 'Closed'),
+      label: t('ปิด Cycle แล้ว', 'Closed Cycles'),
       value: analytics.closedCount,
       icon: CheckCircle2,
       iconBoxClass: 'bg-emerald-50 text-emerald-700',
@@ -144,21 +160,21 @@ export function UserDashboardPage() {
         </button>
       </div>
 
-      {/* 4 Minimal KPI Summary Cards */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      {/* 5 Minimal KPI Summary Cards */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         {kpiCards.map((card) => {
           const Icon = card.icon;
           return (
             <div
               key={card.id}
-              className="flex min-h-[132px] flex-col justify-between rounded-2xl border border-navy-200/80 bg-white px-5 py-5 shadow-2xs"
+              className="flex min-h-[120px] flex-col justify-between rounded-2xl border border-slate-200/90 bg-white px-4 py-4 shadow-2xs"
             >
               <div className="flex items-center justify-between gap-2">
-                <p className="text-sm font-semibold text-slate-600">{card.label}</p>
+                <p className="text-xs font-semibold text-slate-600">{card.label}</p>
                 <div
-                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${card.iconBoxClass}`}
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${card.iconBoxClass}`}
                 >
-                  <Icon className="h-5 w-5" aria-hidden="true" />
+                  <Icon className="h-4 w-4" aria-hidden="true" />
                 </div>
               </div>
               <p className={`font-mono text-2xl font-bold leading-none tabular-nums ${card.valueClass}`}>
@@ -168,6 +184,56 @@ export function UserDashboardPage() {
           );
         })}
       </div>
+
+      {/* Action Required Strip */}
+      {actionRequiredProjects.length > 0 && (
+        <div className="rounded-2xl border border-amber-200/80 bg-amber-50/45 p-4">
+          <div className="flex items-center justify-between gap-2">
+            <p className="flex items-center gap-2 text-xs font-bold text-amber-900">
+              <AlertCircle className="h-4 w-4 text-amber-600" aria-hidden="true" />
+              <span>
+                {t(
+                  `งานที่ต้องดำเนินการ (${actionRequiredProjects.length} โครงการ)`,
+                  `Action Required (${actionRequiredProjects.length})`,
+                )}
+              </span>
+            </p>
+          </div>
+          <div className="mt-3 space-y-2">
+            {actionRequiredProjects.slice(0, 3).map((project) => {
+              const primaryAction = getPrimaryAction(project);
+              return (
+                <div
+                  key={project.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-white px-4 py-2.5"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-xs font-bold text-crimson-600">
+                        {project.projectCode}
+                      </span>
+                      <StatusBadge status={project.status} />
+                    </div>
+                    <p className="mt-0.5 truncate text-sm font-semibold text-navy-950">
+                      {project.title}
+                    </p>
+                  </div>
+                  {primaryAction && (
+                    <button
+                      type="button"
+                      onClick={primaryAction.onClick}
+                      className={BTN.primarySm}
+                    >
+                      {primaryAction.icon}
+                      <span>{primaryAction.label}</span>
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Live Project Tracker */}
       {scopedProjects.length > 0 && (

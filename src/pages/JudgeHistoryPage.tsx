@@ -47,17 +47,17 @@ export function JudgeHistoryPage() {
       <PageBackTop />
 
       <div className="border-b border-navy-200/70 pb-5">
-        <p className="text-xs font-bold text-crimson-600">{t('กรรมการ (Judge)', 'Judge')}</p>
+        <p className="text-xs font-bold text-crimson-600">Working Team</p>
         <h1 className="mt-1 text-2xl font-bold tracking-tight text-navy-950">
           {t(
-            `ประวัติการพิจารณาและข้อเสนอแนะ (${reviewedEntries.length} รายการ)`,
-            `Review & Coaching History (${reviewedEntries.length} ${reviewedEntries.length === 1 ? 'entry' : 'entries'})`,
+            `ประวัติการตรวจ (${reviewedEntries.length} รายการ)`,
+            `Inspection History (${reviewedEntries.length} ${reviewedEntries.length === 1 ? 'entry' : 'entries'})`,
           )}
         </h1>
         <p className="mt-1 text-sm text-slate-600">
           {t(
-            'ทบทวนคำแนะนำ (Comment / Coaching) และผลการพิจารณาที่คณะกรรมการบันทึกไว้ในแต่ละขั้นตอน',
-            'Review coaching comments and decisions recorded by Judges across each workflow step.',
+            'ดูประวัติการตรวจ คำแนะนำ (Comment / Coaching) และผลประเมินที่ Working Team บันทึกไว้ในแต่ละขั้นตอน',
+            'View inspection history, coaching comments, and evaluation results recorded by Working Team.',
           )}
         </p>
       </div>

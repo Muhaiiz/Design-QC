@@ -33,7 +33,7 @@ export function BrandLogo({ variant = 'navbar', className = '' }: BrandLogoProps
           )}
         </div>
         <div className="min-w-0">
-          <p className="text-sm font-semibold text-white">Quality Center</p>
+          <p className="text-sm font-semibold text-white">BPK Innovation Conceptual</p>
           <p className="text-xs text-navy-300">
             {t(
               'ระบบบริหารจัดการผลงานพัฒนาคุณภาพโรงพยาบาล',
@@ -64,7 +64,7 @@ export function BrandLogo({ variant = 'navbar', className = '' }: BrandLogoProps
         <span className="h-6 w-px shrink-0 bg-navy-200" aria-hidden="true" />
         <div className="min-w-0">
           <p className="truncate text-[13px] font-bold leading-tight tracking-tight text-navy-950">
-            Quality Center
+            BPK Innovation Conceptual
           </p>
           <p className="truncate text-[10px] font-medium text-crimson-600">
             {t('ศูนย์พัฒนาคุณภาพ', 'Hospital Quality')}
@@ -93,7 +93,7 @@ export function BrandLogo({ variant = 'navbar', className = '' }: BrandLogoProps
         <span className="hidden h-7 w-px bg-navy-200 sm:block" aria-hidden="true" />
         <div className="min-w-0">
           <p className="text-sm font-bold tracking-tight text-navy-950 sm:text-base">
-            Quality Center
+            BPK Innovation Conceptual
           </p>
           <p className="text-xs font-medium text-crimson-600">
             {t(
@@ -124,7 +124,7 @@ export function BrandLogo({ variant = 'navbar', className = '' }: BrandLogoProps
       )}
       <span className="hidden h-6 w-px bg-navy-200 sm:inline-block" aria-hidden="true" />
       <span className="hidden text-sm font-bold tracking-tight text-navy-950 sm:inline">
-        Quality Center
+        BPK Innovation Conceptual
       </span>
     </div>
   );

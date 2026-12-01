@@ -27,7 +27,7 @@ import {
   sortQueueOldestFirst,
 } from '../utils/workflowEngine';
 
-export function AdminFullReviewPage() {
+export function AdminFullReviewPage({ embedded = false }: { embedded?: boolean }) {
   const navigate = useNavigate();
   const { projects, adminReviewFinalSubmission } = useQuality();
   const { lang, t } = useLanguage();
@@ -57,8 +57,8 @@ export function AdminFullReviewPage() {
       text:
         decision === 'approved'
           ? t(
-              `ยืนยันเอกสารฉบับสุดท้าย ${projectCode} ครบถ้วนแล้ว — สามารถจัดคิวนำเสนอรอบสุดท้ายได้ที่หน้า "รายการนัดหมาย"`,
-              `Final documents for ${projectCode} verified — ready for final presentation scheduling.`,
+              `ยืนยันเอกสารฉบับสุดท้าย ${projectCode} ครบถ้วนแล้ว — พร้อมปิด Cycle โครงการ`,
+              `Final documents for ${projectCode} verified — ready to close cycle.`,
             )
           : t(
               `ส่งกลับ ${projectCode} ให้ User แก้ไขเอกสารในขั้นตอน CLOSED เรียบร้อยแล้ว (ไม่ย้อนกลับ DO / STUDY)`,
@@ -69,36 +69,31 @@ export function AdminFullReviewPage() {
 
   return (
     <div className="space-y-6">
-      <PageBackTop />
+      {!embedded && (
+        <>
+          <PageBackTop />
 
-      <div className="flex flex-col gap-4 border-b border-navy-200/70 pb-5 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="font-mono text-xs font-bold text-crimson-600">
-            Step 4: Closed · Admin Final Completeness Check
-          </p>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-navy-950">
-            {t(
-              `คิวตรวจเอกสารฉบับสุดท้าย (${queue.length} โครงการ)`,
-              `Final Submission Verification Queue (${queue.length})`,
-            )}
-          </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            {t(
-              'ตรวจสอบความถูกต้องและครบถ้วนของบทคัดย่อและไฟล์ฉบับสุดท้ายในขั้น CLOSED หากไม่ครบส่งกลับแก้ไขเฉพาะในขั้น CLOSED โดยไม่ย้อนกลับ DO/STUDY',
-              'Verify final abstracts and files in Step 4 (Closed). Incomplete submissions return strictly within Closed without reverting to Do or Study.',
-            )}
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => navigate('/admin/appointments')}
-          className={BTN.secondary}
-        >
-          <Calendar className="h-4 w-4 text-crimson-600" aria-hidden="true" />
-          <span>{t('ไปหน้าจัดคิวนำเสนอ', 'Go to Scheduling')}</span>
-        </button>
-      </div>
+          <div className="flex flex-col gap-4 border-b border-navy-200/70 pb-5 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <p className="font-mono text-xs font-bold text-crimson-600">
+                Step 4: Closed · Admin Final Completeness Check
+              </p>
+              <h1 className="mt-1 text-2xl font-bold tracking-tight text-navy-950">
+                {t(
+                  `คิวตรวจเอกสารฉบับสุดท้าย (${queue.length} โครงการ)`,
+                  `Final Submission Verification Queue (${queue.length})`,
+                )}
+              </h1>
+              <p className="mt-1 text-sm text-slate-600">
+                {t(
+                  'ตรวจสอบความถูกต้องและครบถ้วนของบทคัดย่อและไฟล์ฉบับสุดท้ายในขั้น CLOSED หากไม่ครบส่งกลับแก้ไขเฉพาะในขั้น CLOSED โดยไม่ย้อนกลับ DO/STUDY',
+                  'Verify final abstracts and files in Step 4 (Closed). Incomplete submissions return strictly within Closed without reverting to Do or Study.',
+                )}
+              </p>
+            </div>
+          </div>
+        </>
+      )}
 
       {notice && (
         <div

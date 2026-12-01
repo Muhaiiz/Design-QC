@@ -73,26 +73,20 @@ export function AdminDashboardPage() {
     }[] = [
       ...pendingAbstracts.map((project) => ({
         project,
-        actionLabel: t('ตรวจแผนงาน (Step 1)', 'Review Plan (Step 1)'),
-        to: '/admin/abstract-review',
+        actionLabel: t('ตรวจสอบเอกสาร (PLAN)', 'Review Document (PLAN)'),
+        to: '/admin/document-review',
         icon: ClipboardCheck,
       })),
       ...pendingFinalReview.map((project) => ({
         project,
-        actionLabel: t('ตรวจเอกสารสุดท้าย (Step 4)', 'Verify Final (Step 4)'),
-        to: '/admin/full-review',
+        actionLabel: t('ตรวจเอกสารสุดท้าย (CLOSED)', 'Verify Final (CLOSED)'),
+        to: '/admin/document-review',
         icon: FileCheck2,
-      })),
-      ...pendingScheduling.map((project) => ({
-        project,
-        actionLabel: t('จัดสรรวัน-เวลานัดหมาย (.ics)', 'Schedule (.ics)'),
-        to: '/admin/appointments',
-        icon: CalendarClock,
       })),
       ...readyToClose.map((project) => ({
         project,
-        actionLabel: t('ปิดโครงการขึ้นคลังผลงาน', 'Close Project'),
-        to: '/admin/appointments',
+        actionLabel: t('ปิด Cycle โครงการ', 'Close Project Cycle'),
+        to: `/admin/projects/${project.id}`,
         icon: CheckCircle2,
       })),
     ];
@@ -103,12 +97,11 @@ export function AdminDashboardPage() {
           new Date(b.project.updatedAt).getTime(),
       )
       .slice(0, 6);
-  }, [pendingAbstracts, pendingFinalReview, pendingScheduling, readyToClose, t]);
+  }, [pendingAbstracts, pendingFinalReview, readyToClose, t]);
 
   const totalPendingAdminCount =
     pendingAbstracts.length +
     pendingFinalReview.length +
-    pendingScheduling.length +
     readyToClose.length;
 
   const recentProjects = useMemo(
@@ -124,45 +117,55 @@ export function AdminDashboardPage() {
   const studyCount = analytics.byStep.find((s) => s.step === 3)?.count ?? 0;
   const closedStepCount = analytics.byStep.find((s) => s.step === 4)?.count ?? 0;
 
+  const inProgressCount = projects.filter((p) => p.status !== 'Closed').length;
+
   const kpiCards = [
     {
       id: 'total',
-      label: t('โครงการทั้งหมดในระบบ', 'Total Projects'),
+      label: t('โครงการทั้งหมด', 'Total Projects'),
       value: analytics.total,
       icon: FolderKanban,
-      iconBoxClass: 'bg-navy-100 text-navy-800',
+      iconBoxClass: 'bg-navy-50 text-navy-800',
       valueClass: 'text-navy-950',
     },
     {
-      id: 'pendingReview',
-      label: t('รอตรวจสอบ (Admin / Judge)', 'Pending Review'),
-      value: analytics.pendingReviewCount,
+      id: 'active',
+      label: t('กำลังดำเนินการ', 'In Progress'),
+      value: inProgressCount,
       icon: Clock,
-      iconBoxClass: 'bg-amber-100 text-amber-700',
+      iconBoxClass: 'bg-sky-50 text-sky-700',
+      valueClass: 'text-sky-700',
+    },
+    {
+      id: 'pendingDoc',
+      label: t('รอตรวจสอบเอกสาร', 'Pending Documents'),
+      value: pendingAbstracts.length + pendingFinalReview.length,
+      icon: ClipboardCheck,
+      iconBoxClass: 'bg-amber-50 text-amber-700',
       valueClass: 'text-amber-700',
     },
     {
-      id: 'revision',
-      label: t('ต้องแก้ไข / ปรับปรุง', 'Revision Required'),
-      value: analytics.revisionRequiredCount,
-      icon: AlertCircle,
-      iconBoxClass: 'bg-crimson-100 text-crimson-700',
-      valueClass: 'text-crimson-600',
-    },
-    {
-      id: 'waitingPres',
-      label: t('รอนำเสนอผลงาน', 'Awaiting Presentation'),
-      value: analytics.waitingPresentationCount,
-      icon: CalendarClock,
-      iconBoxClass: 'bg-indigo-100 text-indigo-700',
+      id: 'pendingAssign',
+      label: t('รอมอบหมายทีม', 'Awaiting Team'),
+      value: pendingAbstracts.length,
+      icon: Users,
+      iconBoxClass: 'bg-indigo-50 text-indigo-700',
       valueClass: 'text-indigo-700',
     },
     {
+      id: 'readyClose',
+      label: t('รอปิด Cycle', 'Ready to Close'),
+      value: readyToClose.length,
+      icon: AlertCircle,
+      iconBoxClass: 'bg-crimson-50 text-crimson-700',
+      valueClass: 'text-crimson-600',
+    },
+    {
       id: 'closed',
-      label: t('ปิดโครงการแล้ว (คลังผลงาน)', 'Closed (Repository)'),
+      label: t('ปิด Cycle แล้ว', 'Closed Cycles'),
       value: analytics.closedCount,
       icon: BookMarked,
-      iconBoxClass: 'bg-emerald-100 text-emerald-700',
+      iconBoxClass: 'bg-emerald-50 text-emerald-700',
       valueClass: 'text-emerald-700',
     },
   ];
@@ -176,85 +179,67 @@ export function AdminDashboardPage() {
 
   return (
     <div className="space-y-6">
-      {/* Admin Hero Banner */}
-      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-navy-950 via-navy-900 to-[#143366] p-6 text-white shadow-[0_18px_40px_-20px_rgba(9,24,48,0.45)] sm:p-7">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-16 -right-12 h-56 w-56 rounded-full bg-crimson-600/20 blur-3xl"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -bottom-20 left-1/3 h-48 w-48 rounded-full bg-sky-400/15 blur-3xl"
-        />
-
-        <div className="relative flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[11px] font-semibold text-navy-100 backdrop-blur-xs">
-                <span className="h-1.5 w-1.5 rounded-full bg-crimson-400" aria-hidden="true" />
-                <span>
-                  {t('พื้นที่ผู้ดูแลระบบ (Admin)', 'Admin Workspace')} · {currentUser?.name}
-                </span>
-              </span>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1 font-mono text-[11px] font-semibold text-navy-100 tabular-nums">
-                <Users className="h-3 w-3 text-sky-300" aria-hidden="true" />
-                {t(
-                  `ผู้ใช้ ${activeUsers} · กรรมการ ${activeJudges}`,
-                  `Users ${activeUsers} · Judges ${activeJudges}`,
-                )}
-              </span>
-            </div>
-
-            <h1 className="mt-3 text-2xl font-bold tracking-tight text-white sm:text-[26px]">
+      {/* Clean Minimalist Healthcare Page Header */}
+      <div className="flex flex-col gap-4 border-b border-slate-200/80 pb-5 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-semibold text-crimson-600">
+              {t('ผู้ดูแลระบบ (Admin)', 'Admin Workspace')} · {currentUser?.name}
+            </span>
+            <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 font-mono text-[11px] font-medium text-slate-600 tabular-nums">
+              <Users className="h-3 w-3 text-slate-500" aria-hidden="true" />
               {t(
-                'แดชบอร์ดภาพรวมศูนย์คุณภาพโรงพยาบาล',
-                'Hospital Quality Center Overview Dashboard',
+                `ผู้ใช้ ${activeUsers} · Working Team ${activeJudges}`,
+                `Users ${activeUsers} · Working Team ${activeJudges}`,
               )}
-            </h1>
-            <p className="mt-1 text-sm text-navy-100/80">
-              {t(
-                'กำกับดูแลการคัดกรองบทคัดย่อ ความครบถ้วนของเอกสาร นัดหมายนำเสนอ และการส่งออกข้อมูลทั้งโรงพยาบาล',
-                'Oversee abstract screening, document completeness, presentation schedules, and hospital-wide exports.',
-              )}
-            </p>
+            </span>
           </div>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight text-navy-950">
+            {t('แดชบอร์ดผู้ดูแลระบบ', 'Admin Dashboard')}
+          </h1>
+          <p className="mt-1 text-sm text-slate-600">
+            {t(
+              'กำกับดูแลการตรวจสอบเอกสาร การมอบหมาย Working Team และติดตามสถานะโครงการทุก Cycle',
+              'Oversee document verification, Working Team assignments, and project status across all cycles.',
+            )}
+          </p>
+        </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => navigate('/admin/projects')}
-              className="inline-flex min-h-[44px] shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white backdrop-blur-xs transition-all hover:border-white/40 hover:bg-white/15"
-            >
-              <FolderKanban className="h-4 w-4 text-sky-300" aria-hidden="true" />
-              <span>{t('จัดการผลงานทั้งหมด', 'All Projects')}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => navigate('/admin/export')}
-              className="inline-flex min-h-[44px] shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl bg-white px-5 py-2.5 text-sm font-bold text-navy-950 shadow-[0_10px_24px_-8px_rgba(0,0,0,0.45)] transition-all duration-150 hover:bg-navy-50 active:scale-[0.985]"
-            >
-              <FileSpreadsheet className="h-4 w-4 text-crimson-600" aria-hidden="true" />
-              <span>Export Excel / CSV</span>
-            </button>
-          </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => navigate('/admin/document-review')}
+            className={BTN.primary}
+          >
+            <ClipboardCheck className="h-4 w-4" aria-hidden="true" />
+            <span>{t('ตรวจสอบเอกสาร', 'Document Review')}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate('/admin/export')}
+            className={BTN.secondary}
+          >
+            <FileSpreadsheet className="h-4 w-4 text-emerald-600" aria-hidden="true" />
+            <span>Export Excel / CSV</span>
+          </button>
         </div>
       </div>
 
-      {/* KPI Summary Cards (All 9 Required Metrics: 5 Status KPIs + 4 PDCA Step Counters) */}
-      <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-5">
+      {/* 6 Minimal KPI Summary Cards */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         {kpiCards.map((card) => {
           const Icon = card.icon;
           return (
             <div
               key={card.id}
-              className="flex min-h-[132px] flex-col justify-between rounded-2xl border border-navy-200/80 bg-white px-5 py-5 shadow-2xs"
+              className="flex min-h-[116px] flex-col justify-between rounded-2xl border border-slate-200/90 bg-white px-4 py-4 shadow-2xs"
             >
               <div className="flex items-center justify-between gap-2">
                 <p className="text-xs font-semibold text-slate-600">{card.label}</p>
                 <div
-                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${card.iconBoxClass}`}
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${card.iconBoxClass}`}
                 >
-                  <Icon className="h-4.5 w-4.5" aria-hidden="true" />
+                  <Icon className="h-4 w-4" aria-hidden="true" />
                 </div>
               </div>
               <p className={`font-mono text-2xl font-bold leading-none tabular-nums ${card.valueClass}`}>

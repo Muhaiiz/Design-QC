@@ -1,7 +1,6 @@
 import {
   AlertCircle,
-  ArrowLeft,
-  CheckCircle2,
+  FileText,
   FileUp,
   Info,
   Loader2,
@@ -9,6 +8,7 @@ import {
   Save,
   Send,
   Sparkles,
+  Trash2,
 } from 'lucide-react';
 import { useEffect, useState, type ChangeEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -17,7 +17,7 @@ import {
   TeamMembersTableInput,
   createEmptyTeamMember,
 } from '../components/ui/TeamMembersTableInput';
-import { BTN, CARD_CLASS, INPUT_CLASS } from '../components/ui/uiTokens';
+import { BTN, CARD_CLASS, INPUT_CLASS, SELECT_CLASS } from '../components/ui/uiTokens';
 import { useLanguage } from '../context/LanguageContext';
 import { useQuality } from '../context/QualityContext';
 import {
@@ -27,6 +27,8 @@ import {
 } from '../services/aiAbstractService';
 import type { TeamMemberDetail } from '../types/quality';
 import {
+  HOSPITAL_DEPARTMENTS,
+  PROJECT_CATEGORIES,
   detectAbstractFileType,
   formatFileSize,
 } from '../utils/workflowEngine';
@@ -40,13 +42,12 @@ interface SelectedAbstractFile {
 
 export function UserSubmitAbstractPage() {
   const navigate = useNavigate();
-  const { saveOrSubmitAbstract } = useQuality();
+  const { saveOrSubmitAbstract, currentUser } = useQuality();
   const { t } = useLanguage();
 
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState('');
   const [department, setDepartment] = useState('');
-  const [projectLeader, setProjectLeader] = useState('');
   const [memberDetails, setMemberDetails] = useState<TeamMemberDetail[]>([
     createEmptyTeamMember(),
   ]);
@@ -64,6 +65,15 @@ export function UserSubmitAbstractPage() {
     tone: 'success' | 'warning';
     text: string;
   } | null>(null);
+
+  const categoryOptions: string[] =
+    category && !PROJECT_CATEGORIES.includes(category as (typeof PROJECT_CATEGORIES)[number])
+      ? [category, ...PROJECT_CATEGORIES]
+      : PROJECT_CATEGORIES;
+  const departmentOptions =
+    department && !HOSPITAL_DEPARTMENTS.includes(department)
+      ? [department, ...HOSPITAL_DEPARTMENTS]
+      : HOSPITAL_DEPARTMENTS;
 
   useEffect(() => {
     void fetchAiStatus().then(setAiStatus);
@@ -102,10 +112,6 @@ export function UserSubmitAbstractPage() {
     setDepartment(res.data.department || '');
     if (res.data.department) {
       filledLabels.push(t('หน่วยงาน / แผนก', 'Department'));
-    }
-    setProjectLeader(res.data.projectLeader || '');
-    if (res.data.projectLeader) {
-      filledLabels.push(t('ชื่อผู้รับผิดชอบโครงการ', 'Project Leader'));
     }
     setContactPhone(res.data.contactPhone || '');
     if (res.data.contactPhone) {
@@ -184,20 +190,31 @@ export function UserSubmitAbstractPage() {
 
   const handleSubmit = (submitMode: 'draft' | 'submit') => {
     setErrorMsg('');
-    if (submitMode === 'submit' && !aiConfirmed) {
-      setErrorMsg(
-        t(
-          'กรุณาตรวจสอบข้อมูลและติ๊กยืนยันความถูกต้องของข้อมูลที่ AI ดึงมาก่อนยืนยันการส่งแผนงาน',
-          'Please review and check the confirmation box before submitting your plan.',
-        ),
-      );
-      return;
+    if (submitMode === 'submit') {
+      if (!objectives.trim() || !expectedOutcomes.trim()) {
+        setErrorMsg(
+          t(
+            'กรุณากรอกวัตถุประสงค์และผลที่คาดว่าจะได้รับให้ครบถ้วนก่อนส่งแผนงาน',
+            'Please fill in both objectives and expected outcomes before submitting.',
+          ),
+        );
+        return;
+      }
+      if (!aiConfirmed) {
+        setErrorMsg(
+          t(
+            'กรุณาตรวจสอบข้อมูลและติ๊กยืนยันความถูกต้องของข้อมูลที่ AI ดึงมาก่อนยืนยันการส่งแผนงาน',
+            'Please review and check the confirmation box before submitting your plan.',
+          ),
+        );
+        return;
+      }
     }
     const result = saveOrSubmitAbstract({
       title,
       category,
       department,
-      projectLeader,
+      projectLeader: currentUser?.name ?? '',
       members: memberDetails.map((m) => m.fullName.trim()).filter(Boolean),
       memberDetails,
       contactPhone,
@@ -218,7 +235,7 @@ export function UserSubmitAbstractPage() {
   };
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
+    <div className="space-y-6">
       <PageBackTop />
 
       <div className="border-b border-navy-200/70 pb-5">
@@ -256,19 +273,16 @@ export function UserSubmitAbstractPage() {
         {/* Step 1: Upload File First for AI Auto-Fill */}
         <div className="space-y-3 border-b border-navy-100 pb-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <label htmlFor="abstractFileInput" className="flex items-center gap-2 text-sm font-bold text-navy-950">
-              <Sparkles className="h-4 w-4 text-crimson-600" aria-hidden="true" />
+            <label htmlFor="abstractFileInput" className="flex items-center gap-2 text-sm font-semibold text-slate-800">
+              <Sparkles className="h-4 w-4 text-navy-600" aria-hidden="true" />
               <span>
-                {t(
-                  'อัปโหลดไฟล์เอกสารบทคัดย่อ (PDF / Word) เพื่อให้ AI กรอกข้อมูลอัตโนมัติ',
-                  'Upload Abstract Document (PDF / Word) for AI Auto-Fill',
-                )}{' '}
+                {t('อัปโหลดไฟล์บทคัดย่อ', 'Upload Abstract Document')}{' '}
                 <span className="text-rose-600">*</span>
               </span>
             </label>
             {aiStatus && (
               <span
-                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
                   aiStatus.configured
                     ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/80'
                     : 'bg-amber-50 text-amber-800 ring-1 ring-amber-200/80'
@@ -286,77 +300,72 @@ export function UserSubmitAbstractPage() {
             )}
           </div>
 
-          <label
-            htmlFor="abstractFileInput"
-            className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed border-navy-300 bg-navy-50/55 px-6 py-7 text-center transition-all duration-150 hover:border-crimson-600 hover:bg-crimson-50/35"
-          >
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-navy-900 text-white">
-              {isExtracting ? (
-                <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
-              ) : (
-                <FileUp className="h-5 w-5" aria-hidden="true" />
-              )}
-            </div>
-            <p className="mt-3 text-sm font-bold text-navy-950">
-              {isExtracting
-                ? t('AI กำลังอ่านเอกสารและดึงข้อมูล...', 'AI is reading the document and extracting fields...')
-                : t('คลิกเพื่ออัปโหลดไฟล์เอกสารบทคัดย่อ (.pdf, .docx, .doc)', 'Click to upload abstract document (.pdf, .docx, .doc)')}
-            </p>
-            <p className="mt-1 text-xs text-slate-500">
-              {t(
-                'รองรับไฟล์ PDF และ Microsoft Word (.docx / .doc) เมื่ออัปโหลดแล้วระบบจะอ่านและเติมข้อมูลลงในฟอร์มให้อัตโนมัติ',
-                'Supports PDF and Microsoft Word (.docx / .doc). Uploaded files will be analyzed automatically to populate the form below.',
-              )}
-            </p>
-            <input
-              id="abstractFileInput"
-              type="file"
-              accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-              onChange={handleFileChange}
-              disabled={isExtracting}
-              className="sr-only"
-            />
-          </label>
+          <input
+            id="abstractFileInput"
+            type="file"
+            accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            onChange={handleFileChange}
+            disabled={isExtracting}
+            className="sr-only"
+          />
 
-          {selectedFile && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200/80 bg-emerald-50/60 p-3.5">
-              <div className="flex min-w-0 items-center gap-2.5">
-                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
+          {!selectedFile ? (
+            <label
+              htmlFor="abstractFileInput"
+              className="group flex cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-slate-50/50 px-6 py-8 text-center transition-all duration-150 hover:border-navy-500 hover:bg-navy-50/35"
+            >
+              <div className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-navy-700 shadow-xs ring-1 ring-slate-200/80 transition-colors duration-150 group-hover:bg-navy-900 group-hover:text-white group-hover:ring-navy-900">
+                {isExtracting ? (
+                  <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
+                ) : (
+                  <FileUp className="h-5 w-5" aria-hidden="true" />
+                )}
+              </div>
+              <p className="mt-3 text-sm font-semibold text-slate-800">
+                {isExtracting
+                  ? t('AI กำลังอ่านเอกสารและดึงข้อมูล...', 'AI is reading the document and extracting fields...')
+                  : t('คลิกเพื่อเลือกไฟล์บทคัดย่อ', 'Click to select an abstract document')}
+              </p>
+            </label>
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3.5 shadow-xs">
+              <div className="flex min-w-0 items-center gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-navy-800">
+                  {isExtracting ? (
+                    <Loader2 className="h-5 w-5 animate-spin text-navy-700" aria-hidden="true" />
+                  ) : (
+                    <FileText className="h-5 w-5" aria-hidden="true" />
+                  )}
+                </div>
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold text-slate-900">
                     {selectedFile.fileName}
                   </p>
-                  <p className="text-xs text-slate-600 tabular-nums">
-                    {selectedFile.fileType} · {formatFileSize(selectedFile.fileSizeBytes)}
+                  <p className="text-xs text-slate-500 tabular-nums">
+                    {isExtracting
+                      ? t('AI กำลังอ่านเอกสาร...', 'Reading document with AI...')
+                      : `${selectedFile.fileType} · ${formatFileSize(selectedFile.fileSizeBytes)}`}
                   </p>
                 </div>
               </div>
               <div className="flex shrink-0 items-center gap-2">
-                {selectedFile.blob && (
-                  <button
-                    type="button"
-                    disabled={isExtracting}
-                    onClick={() => {
-                      if (selectedFile.blob) void runAiExtraction(selectedFile.blob, true);
-                    }}
-                    className={BTN.secondarySm}
-                  >
-                    <RefreshCw
-                      className={`h-3.5 w-3.5 ${isExtracting ? 'animate-spin' : ''}`}
-                      aria-hidden="true"
-                    />
-                    <span>{t('ให้ AI อ่านใหม่', 'Re-extract with AI')}</span>
-                  </button>
-                )}
+                <label
+                  htmlFor="abstractFileInput"
+                  className={`${BTN.secondarySm} ${isExtracting ? 'pointer-events-none opacity-50' : ''}`}
+                >
+                  {t('เปลี่ยนไฟล์', 'Replace')}
+                </label>
                 <button
                   type="button"
+                  disabled={isExtracting}
                   onClick={() => {
                     setSelectedFile(null);
                     setAiMessage(null);
                   }}
-                  className={BTN.dangerSm}
+                  aria-label={t('ลบไฟล์แนบ', 'Remove File')}
+                  className="inline-flex h-[34px] w-[34px] cursor-pointer items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-400 transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 disabled:pointer-events-none disabled:opacity-50"
                 >
-                  {t('ลบไฟล์แนบ', 'Remove File')}
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
                 </button>
               </div>
             </div>
@@ -365,18 +374,36 @@ export function UserSubmitAbstractPage() {
           {aiMessage && (
             <div
               role="status"
-              className={`flex items-start gap-2.5 rounded-xl border p-3.5 text-xs leading-relaxed ${
+              className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-xs leading-relaxed ${
                 aiMessage.tone === 'success'
-                  ? 'border-emerald-200 bg-emerald-50/80 text-emerald-900'
-                  : 'border-amber-200 bg-amber-50/80 text-amber-900'
+                  ? 'border-emerald-200 bg-emerald-50/70 text-emerald-900'
+                  : 'border-amber-200 bg-amber-50/70 text-amber-900'
               }`}
             >
-              {aiMessage.tone === 'success' ? (
-                <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
-              ) : (
-                <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
+              <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                {aiMessage.tone === 'success' ? (
+                  <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
+                ) : (
+                  <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
+                )}
+                <span>{aiMessage.text}</span>
+              </div>
+              {selectedFile?.blob && (
+                <button
+                  type="button"
+                  disabled={isExtracting}
+                  onClick={() => {
+                    if (selectedFile.blob) void runAiExtraction(selectedFile.blob, true);
+                  }}
+                  className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-current/15 bg-white/80 px-2.5 py-1.5 text-xs font-semibold transition-colors hover:bg-white disabled:pointer-events-none disabled:opacity-50"
+                >
+                  <RefreshCw
+                    className={`h-3.5 w-3.5 ${isExtracting ? 'animate-spin' : ''}`}
+                    aria-hidden="true"
+                  />
+                  <span>{t('ให้ AI อ่านใหม่', 'Re-extract')}</span>
+                </button>
               )}
-              <span>{aiMessage.text}</span>
             </div>
           )}
         </div>
@@ -391,10 +418,7 @@ export function UserSubmitAbstractPage() {
             type="text"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder={t(
-              'เช่น โครงการลดระยะเวลารอคอยรับยาผู้ป่วยนอก',
-              'e.g., Reducing Outpatient Pharmacy Waiting Time',
-            )}
+            placeholder={t('โปรดระบุชื่อโครงการ...', 'Please enter project title...')}
             className={`mt-1.5 ${INPUT_CLASS}`}
           />
         </div>
@@ -404,46 +428,42 @@ export function UserSubmitAbstractPage() {
             <label htmlFor="projCategory" className="block text-sm font-medium text-slate-800">
               {t('ประเภทผลงาน', 'Category')} <span className="text-rose-600">*</span>
             </label>
-            <input
+            <select
               id="projCategory"
-              type="text"
               value={category}
               onChange={(e) => setCategory(e.target.value)}
-              placeholder={t('เช่น CQI, Kaizen, Lean, Innovation, R2R', 'e.g., CQI, Kaizen, Lean, Innovation, R2R')}
-              className={`mt-1.5 ${INPUT_CLASS}`}
-            />
+              className={`mt-1.5 block h-[42px] w-full ${SELECT_CLASS}`}
+            >
+              <option value="">{t('เลือกประเภทผลงาน...', 'Select category...')}</option>
+              {categoryOptions.map((cat) => (
+                <option key={cat} value={cat}>
+                  {cat}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div>
             <label htmlFor="projDepartment" className="block text-sm font-medium text-slate-800">
               {t('หน่วยงาน / แผนก', 'Department')} <span className="text-rose-600">*</span>
             </label>
-            <input
+            <select
               id="projDepartment"
-              type="text"
               value={department}
               onChange={(e) => setDepartment(e.target.value)}
-              placeholder={t('เช่น กลุ่มงานกายภาพบำบัด, แผนกผู้ป่วยนอก (OPD)', 'e.g., Physical Therapy, Outpatient Dept (OPD)')}
-              className={`mt-1.5 ${INPUT_CLASS}`}
-            />
+              className={`mt-1.5 block h-[42px] w-full ${SELECT_CLASS}`}
+            >
+              <option value="">{t('เลือกหน่วยงาน / แผนก...', 'Select department...')}</option>
+              {departmentOptions.map((dept) => (
+                <option key={dept} value={dept}>
+                  {dept}
+                </option>
+              ))}
+            </select>
           </div>
         </div>
 
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-          <div>
-            <label htmlFor="projLeader" className="block text-sm font-medium text-slate-800">
-              {t('ชื่อผู้รับผิดชอบโครงการ', 'Project Leader')} <span className="text-rose-600">*</span>
-            </label>
-            <input
-              id="projLeader"
-              type="text"
-              value={projectLeader}
-              onChange={(e) => setProjectLeader(e.target.value)}
-              placeholder={t('เช่น นางสาวสมหญิง ใจดี', 'e.g., Somying Jaidee')}
-              className={`mt-1.5 ${INPUT_CLASS}`}
-            />
-          </div>
-
           <div>
             <label htmlFor="projPhone" className="block text-sm font-medium text-slate-800">
               {t('เบอร์ติดต่อ', 'Contact Phone')} <span className="text-rose-600">*</span>
@@ -453,50 +473,41 @@ export function UserSubmitAbstractPage() {
               type="text"
               value={contactPhone}
               onChange={(e) => setContactPhone(e.target.value)}
-              placeholder={t(
-                '081-234-5678 หรือเบอร์ภายใน 4 หลัก',
-                '081-234-5678 or 4-digit internal ext.',
-              )}
+              placeholder={t('โปรดระบุเบอร์ติดต่อ...', 'Please enter contact phone...')}
               className={`mt-1.5 ${INPUT_CLASS}`}
             />
           </div>
         </div>
 
-        <TeamMembersTableInput members={memberDetails} onChange={setMemberDetails} />
-
         <div>
           <label htmlFor="projObjectives" className="block text-sm font-medium text-slate-800">
-            {t('วัตถุประสงค์', 'Objectives')}
+            {t('วัตถุประสงค์', 'Objectives')} <span className="text-rose-600">*</span>
           </label>
           <textarea
             id="projObjectives"
             rows={3}
             value={objectives}
             onChange={(e) => setObjectives(e.target.value)}
-            placeholder={t(
-              'ระบุวัตถุประสงค์ของโครงการ เช่น เพื่อลดระยะเวลารอคอยรับยาผู้ป่วยนอกลงร้อยละ 30',
-              'Specify the project objectives...',
-            )}
+            placeholder={t('โปรดระบุวัตถุประสงค์...', 'Please enter project objectives...')}
             className={`mt-1.5 ${INPUT_CLASS} leading-relaxed`}
           />
         </div>
 
         <div>
           <label htmlFor="projExpectedOutcomes" className="block text-sm font-medium text-slate-800">
-            {t('ผลที่คาดว่าจะได้รับ', 'Expected Outcomes')}
+            {t('ผลที่คาดว่าจะได้รับ', 'Expected Outcomes')} <span className="text-rose-600">*</span>
           </label>
           <textarea
             id="projExpectedOutcomes"
             rows={3}
             value={expectedOutcomes}
             onChange={(e) => setExpectedOutcomes(e.target.value)}
-            placeholder={t(
-              'ระบุผลที่คาดว่าจะได้รับ เช่น ผู้ป่วยได้รับความพึงพอใจเพิ่มขึ้นและลดความแออัดในพื้นที่รอรับยา',
-              'Specify the expected outcomes...',
-            )}
+            placeholder={t('โปรดระบุผลที่คาดว่าจะได้รับ...', 'Please enter expected outcomes...')}
             className={`mt-1.5 ${INPUT_CLASS} leading-relaxed`}
           />
         </div>
+
+        <TeamMembersTableInput members={memberDetails} onChange={setMemberDetails} />
 
         {/* Short AI Summary Card (stored in project for Admin & Judge) */}
         <div className="rounded-2xl border border-indigo-200/80 bg-indigo-50/40 p-4 space-y-2">
@@ -552,31 +563,19 @@ export function UserSubmitAbstractPage() {
           </div>
         </label>
 
-        <div className="flex flex-col-reverse gap-3 border-t border-slate-100 pt-6 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-wrap items-center justify-end gap-3 border-t border-slate-100 pt-6">
           <button
             type="button"
-            onClick={() => navigate('/user/dashboard')}
-            data-testid="page-back-bottom"
+            onClick={() => handleSubmit('draft')}
             className={BTN.secondaryLg}
           >
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            <span>{t('ย้อนกลับไปแดชบอร์ดผู้ส่งผลงาน', 'Back to Submitter Dashboard')}</span>
+            <Save className="h-4 w-4" aria-hidden="true" />
+            <span>{t('บันทึกแบบร่าง', 'Save Draft')}</span>
           </button>
-
-          <div className="flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              onClick={() => handleSubmit('draft')}
-              className={BTN.secondaryLg}
-            >
-              <Save className="h-4 w-4" aria-hidden="true" />
-              <span>{t('บันทึกเป็นแบบร่าง (Draft)', 'Save as Draft')}</span>
-            </button>
-            <button type="submit" className={BTN.primaryLg} disabled={isExtracting}>
-              <Send className="h-4 w-4" aria-hidden="true" />
-              <span>{t('ส่งบทคัดย่อ', 'Submit Abstract')}</span>
-            </button>
-          </div>
+          <button type="submit" className={BTN.primaryLg} disabled={isExtracting}>
+            <Send className="h-4 w-4" aria-hidden="true" />
+            <span>{t('ส่งบทคัดย่อ', 'Submit Abstract')}</span>
+          </button>
         </div>
       </form>
     </div>

@@ -7,7 +7,7 @@ import { useQuality } from '../context/QualityContext';
 import type { UserAccount, UserRole } from '../types/quality';
 import { HOSPITAL_DEPARTMENTS, formatThaiDateTime } from '../utils/workflowEngine';
 
-export function AdminUsersPage() {
+export function AdminUsersPage({ embedded = false }: { embedded?: boolean }) {
   const { currentUser, accounts, projects, createAccount, updateAccount, toggleAccountActive } =
     useQuality();
   const { lang, t } = useLanguage();
@@ -154,36 +154,50 @@ export function AdminUsersPage() {
 
   return (
     <div className="space-y-6">
-      <PageBackTop />
+      {!embedded ? (
+        <>
+          <PageBackTop />
 
-      <div className="flex flex-col gap-4 border-b border-navy-200/70 pb-5 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-xs font-bold text-crimson-600">
-            {t('ผู้ดูแลระบบ (Admin)', 'Administrator (Admin)')}
+          <div className="flex flex-col gap-4 border-b border-navy-200/70 pb-5 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <p className="text-xs font-bold text-crimson-600">
+                {t('ผู้ดูแลระบบ (Admin)', 'Administrator (Admin)')}
+              </p>
+              <h1 className="mt-1 text-2xl font-bold tracking-tight text-navy-950">
+                {t(
+                  `จัดการบัญชีผู้ใช้และบทบาท (${accounts.length} บัญชี)`,
+                  `Manage Accounts & Roles (${accounts.length})`,
+                )}
+              </h1>
+              <p className="mt-1 text-sm text-slate-600">
+                {t(
+                  'เพิ่ม แก้ไขหน่วยงาน เปลี่ยนบทบาท (User / Admin / Working Team) หรือระงับสิทธิ์การเข้าใช้งาน',
+                  'Add, edit departments, change roles (User / Admin / Working Team), or toggle access.',
+                )}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={openCreate}
+              className={BTN.primary}
+            >
+              <UserPlus className="h-4 w-4" aria-hidden="true" />
+              <span>{t('เพิ่มบัญชีผู้ใช้ใหม่', 'Add New User')}</span>
+            </button>
+          </div>
+        </>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm font-semibold text-navy-950">
+            {t(`บัญชีผู้ใช้ทั้งหมด (${accounts.length} บัญชี)`, `All Accounts (${accounts.length})`)}
           </p>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-navy-950">
-            {t(
-              `จัดการบัญชีผู้ใช้และบทบาท (${accounts.length} บัญชี)`,
-              `Manage Accounts & Roles (${accounts.length})`,
-            )}
-          </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            {t(
-              'เพิ่ม แก้ไขหน่วยงาน เปลี่ยนบทบาท (User / Admin / Judge) หรือระงับสิทธิ์การเข้าใช้งาน',
-              'Add, edit departments, change roles (User / Admin / Judge), or toggle access.',
-            )}
-          </p>
+          <button type="button" onClick={openCreate} className={BTN.primarySm}>
+            <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{t('เพิ่มบัญชีผู้ใช้ใหม่', 'Add New User')}</span>
+          </button>
         </div>
-
-        <button
-          type="button"
-          onClick={openCreate}
-          className={BTN.primary}
-        >
-          <UserPlus className="h-4 w-4" aria-hidden="true" />
-          <span>{t('เพิ่มบัญชีผู้ใช้ใหม่', 'Add New User')}</span>
-        </button>
-      </div>
+      )}
 
       {/* Role Filter Pills */}
       <div className="inline-flex flex-wrap gap-1.5 rounded-xl border border-navy-200/80 bg-navy-100/70 p-1">

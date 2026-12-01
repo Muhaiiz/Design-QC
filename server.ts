@@ -75,9 +75,10 @@ async function writeSharedStore(payload: SharedStorePayload): Promise<SharedStor
   return nextPayload;
 }
 const MAX_CACHE_ENTRIES = 50;
-const MAX_SELECTED_PDF_PAGES = 4;
+const MAX_SELECTED_PDF_PAGES = 6;
 const MAX_WORD_TEXT_CHARS = 8000;
-const AI_REQUEST_TIMEOUT_MS = 18_000;
+const AI_REQUEST_TIMEOUT_MS = 60_000;
+const LOCAL_AI_TIMEOUT_MS = 120_000;
 
 const DEFAULT_PRIMARY_MODEL = 'gemini-3.5-flash';
 const MODEL_FALLBACK_CHAIN = [
@@ -106,6 +107,8 @@ interface ExtractedData {
   department: string | null;
   contactPhone: string;
   members: ExtractedMember[];
+  objectives: string;
+  expectedOutcomes: string;
   summary: string;
 }
 
@@ -167,6 +170,14 @@ function getConfiguredApiKey(): string {
 function getConfiguredModel(): string {
   refreshEnv();
   return (process.env.GEMINI_MODEL ?? '').trim() || DEFAULT_PRIMARY_MODEL;
+}
+
+function getConfiguredLocalAi(): { baseUrl: string; model: string } | null {
+  refreshEnv();
+  const baseUrl = (process.env.LOCAL_AI_BASE_URL ?? '').trim().replace(/\/+$/, '');
+  const model = (process.env.LOCAL_AI_MODEL ?? '').trim();
+  if (!baseUrl || !model) return null;
+  return { baseUrl, model };
 }
 
 function getModelFallbackChain(primaryModel: string): string[] {
@@ -305,7 +316,7 @@ async function selectRelevantPdfPages(
     // Always include Page 1 (Title, Plan Form / Category, Department, Project Lead)
     const selectedSet = new Set<number>([1]);
     const memberOrContactPattern =
-      /รายชื่อสมาชิก|รหัสบุคลากร|รหัสพนักงาน|สมาชิกทีม|คณะผู้จัดทำ|ผู้จัดทำ|ที่ปรึกษากลุ่ม|ประธานกลุ่ม|เลขานุการ|เบอร์ติดต่อ|เบอร์โทรศัพท์|เบอร์โทร|6\.รายชื่อ/i;
+      /รายชื่อสมาชิก|รหัสบุคลากร|รหัสพนักงาน|สมาชิกทีม|คณะผู้จัดทำ|ผู้จัดทำ|ที่ปรึกษากลุ่ม|ประธานกลุ่ม|เลขานุการ|เบอร์ติดต่อ|เบอร์โทรศัพท์|เบอร์โทร|6\.รายชื่อ|วัตถุประสงค์|ผลที่คาดว่าจะได้รับ|ผลที่คาดว่าจะเกิด|ประโยชน์ที่คาดว่าจะได้รับ|ผลลัพธ์ที่คาดหวัง|Expected/i;
 
     try {
       const pdf = await getDocumentProxy(new Uint8Array(buffer));
@@ -434,10 +445,12 @@ function buildExtractionPrompt(): string {
     '   - ดึงเฉพาะแถวที่มี "ชื่อ-นามสกุล" จริงเท่านั้น (ข้ามแถวว่างที่ไม่มีชื่อคน แม้แถวนั้นจะมีคำว่า เลขานุการ/สมาชิก หรือหน่วยงาน)',
     '   - fullName: ชื่อ-นามสกุลตามในตาราง (ตัดเลขลำดับ "1." ข้างหน้าออก)',
     '   - employeeId: รหัสบุคลากร / รหัสพนักงาน ของคนนั้น (ถ้าไม่มีให้คืน "")',
-    '   - position: ตำแหน่งของคนนั้นตามคอลัมน์ตำแหน่ง (ถ้าไม่มีให้คืน "")',
+    '   - position: ตำแหน่งในโครงการของคนนั้น (เช่น หัวหน้าโครงการ, เลขานุการ, ผู้ร่วมโครงการ) ตามคอลัมน์ตำแหน่ง (ถ้าไม่มีให้คืน "")',
     '   - department: หน่วยงานของคนนั้นตามคอลัมน์หน่วยงาน (ถ้าไม่มีให้คืน "")',
     '   - หากมีตาราง "รายชื่อสมาชิก" แล้ว ไม่ต้องเพิ่ม "หัวหน้าโครงการ" จากหน้า 1 ซ้ำเข้าไปอีก (ใช้หัวหน้าโครงการจากหน้า 1 เฉพาะกรณีที่เอกสารไม่มีตารางรายชื่อสมาชิกเลย)',
-    '6. summary: สรุปเนื้อหาสำคัญของโครงการแบบสั้น 2-3 ประโยค (ครอบคลุมสภาพปัญหา เป้าหมาย และแนวทางพัฒนา) เป็นภาษาไทยกระชับ เพื่อให้ Admin และกรรมการอ่านภาพรวมได้ทันที หากไม่พบเนื้อหาให้คืน ""',
+    '6. objectives: วัตถุประสงค์ของโครงการตามที่ระบุในเอกสาร (จากหัวข้อ "วัตถุประสงค์" / "Objective") ให้ดึงมาให้ครบทุกข้อ/ทุกบรรทัดตามจริง ห้ามย่อหรือตัดทอน หากมีหลายข้อให้ขึ้นบรรทัดใหม่เรียงข้อให้อ่านง่าย หากไม่พบให้คืน ""',
+    '7. expectedOutcomes: ผลที่คาดว่าจะได้รับตามที่ระบุในเอกสาร (ตรวจจากหัวข้อ "ผลที่คาดว่าจะได้รับ" / "ประโยชน์ที่คาดว่าจะได้รับ" / "ผลลัพธ์ที่คาดหวัง" / "ผลที่คาดว่าจะเกิด" / "Expected Outcome") ให้ดึงมาให้ครบทุกข้อตามจริง หากไม่มีหัวข้อนี้โดยตรงในเอกสารจริง ๆ จึงค่อยคืน ""',
+    '8. summary: สรุปเนื้อหาสำคัญของโครงการแบบสั้น 2-3 ประโยค (ครอบคลุมสภาพปัญหา เป้าหมาย และแนวทางพัฒนา) เป็นภาษาไทยกระชับ เพื่อให้ Admin และกรรมการอ่านภาพรวมได้ทันที หากไม่พบเนื้อหาให้คืน ""',
     'กฎสำคัญ: อ่านให้ตรงตามคอลัมน์จริง ห้ามสลับคอลัมน์ ห้ามใส่ "-", "ไม่ระบุ", "N/A" และห้ามเดาหรือแต่งข้อมูลที่ไม่มีในเอกสารเด็ดขาด',
   ].join('\n');
 }
@@ -462,9 +475,11 @@ const RESPONSE_SCHEMA = {
         required: ['fullName', 'employeeId', 'position', 'department'],
       },
     },
+    objectives: { type: Type.STRING },
+    expectedOutcomes: { type: Type.STRING },
     summary: { type: Type.STRING },
   },
-  required: ['title', 'category', 'department', 'contactPhone', 'members', 'summary'],
+  required: ['title', 'category', 'department', 'contactPhone', 'members', 'objectives', 'expectedOutcomes', 'summary'],
 };
 
 async function callGeminiWithFallback(params: {
@@ -504,6 +519,112 @@ async function callGeminiWithFallback(params: {
   }
 
   throw lastError ?? new Error('All Gemini models failed');
+}
+
+async function extractPdfText(buffer: Buffer, pageNumbers: number[]): Promise<string> {
+  const pdf = await getDocumentProxy(new Uint8Array(buffer));
+  const pageTexts: string[] = [];
+  try {
+    const targets =
+      pageNumbers.length > 0
+        ? pageNumbers
+        : Array.from({ length: Math.min(pdf.numPages, MAX_SELECTED_PDF_PAGES) }, (_, i) => i + 1);
+
+    for (const pageNum of targets) {
+      if (pageNum < 1 || pageNum > pdf.numPages) continue;
+      const page = await pdf.getPage(pageNum);
+      try {
+        const textContent = await page.getTextContent();
+        let out = '';
+        for (const item of textContent.items) {
+          if (!('str' in item)) continue;
+          out += item.str;
+          out += 'hasEOL' in item && item.hasEOL ? '\n' : ' ';
+        }
+        const trimmed = out.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+        if (trimmed) {
+          pageTexts.push(`--- หน้า ${pageNum} ---\n${trimmed}`);
+        }
+      } finally {
+        page.cleanup();
+      }
+    }
+  } finally {
+    await pdf.cleanup();
+  }
+  return pageTexts.join('\n\n').slice(0, MAX_WORD_TEXT_CHARS);
+}
+
+function cleanJsonResponseText(raw: string): string {
+  let text = raw.trim();
+  text = text.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+  const fenceMatch = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fenceMatch && fenceMatch[1]) {
+    text = fenceMatch[1].trim();
+  }
+  const firstBrace = text.indexOf('{');
+  const lastBrace = text.lastIndexOf('}');
+  if (firstBrace !== -1 && lastBrace > firstBrace) {
+    text = text.slice(firstBrace, lastBrace + 1);
+  }
+  return text;
+}
+
+async function callLocalOpenAiCompatible(params: {
+  baseUrl: string;
+  model: string;
+  userPrompt: string;
+  timeoutMs: number;
+}): Promise<{ text: string; modelUsed: string }> {
+  const endpoint = `${params.baseUrl}/v1/chat/completions`;
+  const baseBody = {
+    model: params.model,
+    temperature: 0,
+    max_tokens: 1536,
+    messages: [
+      {
+        role: 'system',
+        content:
+          'You are a precise document data extraction assistant. Respond with a single valid JSON object only, without markdown fences or extra commentary.',
+      },
+      {
+        role: 'user',
+        content: params.userPrompt,
+      },
+    ],
+  };
+
+  let response = await fetch(endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    signal: AbortSignal.timeout(params.timeoutMs),
+    body: JSON.stringify({ ...baseBody, response_format: { type: 'json_object' } }),
+  });
+
+  // Fallback if the local server does not support response_format: json_object
+  if (response.status === 400) {
+    response = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(params.timeoutMs),
+      body: JSON.stringify(baseBody),
+    });
+  }
+
+  if (!response.ok) {
+    const errBody = await response.text().catch(() => '');
+    throw new Error(`Local AI HTTP ${response.status}: ${errBody.slice(0, 200)}`);
+  }
+
+  const payload = (await response.json()) as {
+    model?: string;
+    choices?: Array<{ message?: { content?: string } }>;
+  };
+  const content = payload.choices?.[0]?.message?.content ?? '';
+  return {
+    text: cleanJsonResponseText(content),
+    modelUsed: payload.model || params.model,
+  };
 }
 
 async function startServer() {
@@ -659,6 +780,14 @@ async function startServer() {
   });
 
   app.get('/api/ai/status', (_req, res) => {
+    const localAi = getConfiguredLocalAi();
+    if (localAi) {
+      res.json({
+        configured: true,
+        model: localAi.model,
+      });
+      return;
+    }
     const apiKey = getConfiguredApiKey();
     res.json({
       configured: Boolean(apiKey),
@@ -737,24 +866,26 @@ async function startServer() {
           }
         }
 
-        const apiKey = getConfiguredApiKey();
-        if (!apiKey) {
+        const localAi = getConfiguredLocalAi();
+        const apiKey = localAi ? '' : getConfiguredApiKey();
+        if (!localAi && !apiKey) {
           res.status(503).json({
             ok: false,
             code: 'AI_NOT_CONFIGURED',
             error:
-              'ระบบ AI ยังไม่ได้ตั้งค่า GEMINI_API_KEY ในไฟล์ .env (สามารถกรอกข้อมูลในฟอร์มด้วยตนเองได้ตามปกติ)',
+              'ระบบ AI ยังไม่ได้ตั้งค่า LOCAL_AI_BASE_URL หรือ GEMINI_API_KEY ในไฟล์ .env (สามารถกรอกข้อมูลในฟอร์มด้วยตนเองได้ตามปกติ)',
           });
           return;
         }
 
-        const primaryModel = getConfiguredModel();
+        const primaryModel = localAi ? localAi.model : getConfiguredModel();
         const prompt = buildExtractionPrompt();
 
         const parseStart = Date.now();
         let contents: Array<
           { text: string } | { inlineData: { mimeType: string; data: string } }
-        >;
+        > = [];
+        let localUserPrompt = '';
         let totalPages: number | null = null;
         let parsedPages: number | null = null;
         let selectedPagesLabel = '-';
@@ -768,16 +899,33 @@ async function startServer() {
           parsedPages = trimmed.selectedPages.length || trimmed.totalPages;
           selectedPagesLabel =
             trimmed.selectedPages.length > 0 ? trimmed.selectedPages.join(',') : '-';
-          sentBytes = trimmed.buffer.length;
-          contents = [
-            {
-              inlineData: {
-                mimeType: 'application/pdf',
-                data: trimmed.buffer.toString('base64'),
+
+          if (localAi) {
+            const pdfText = await extractPdfText(file.buffer, trimmed.selectedPages);
+            if (!pdfText) {
+              res.status(422).json({
+                ok: false,
+                code: 'EMPTY_DOCUMENT',
+                error:
+                  'ไม่พบข้อความในไฟล์ PDF นี้ (อาจเป็นไฟล์สแกนรูปภาพ) กรุณาตรวจสอบไฟล์หรือกรอกข้อมูลด้วยตนเอง',
+              });
+              return;
+            }
+            inputChars = pdfText.length;
+            sentBytes = Buffer.byteLength(pdfText, 'utf8');
+            localUserPrompt = `${prompt}\n\n--- เนื้อหาเอกสาร (${originalName}) ---\n${pdfText}`;
+          } else {
+            sentBytes = trimmed.buffer.length;
+            contents = [
+              {
+                inlineData: {
+                  mimeType: 'application/pdf',
+                  data: trimmed.buffer.toString('base64'),
+                },
               },
-            },
-            { text: prompt },
-          ];
+              { text: prompt },
+            ];
+          }
         } else {
           // Convert .docx to HTML first to preserve table columns cleanly as Markdown tables
           const htmlResult = await mammoth.convertToHtml({ buffer: file.buffer });
@@ -792,21 +940,29 @@ async function startServer() {
           }
           inputChars = structuredText.length;
           sentBytes = Buffer.byteLength(structuredText, 'utf8');
+          localUserPrompt = `${prompt}\n\n--- เนื้อหาเอกสาร (${originalName}) ---\n${structuredText}`;
           contents = [
             {
-              text: `${prompt}\n\n--- เนื้อหาเอกสาร (${originalName}) ---\n${structuredText}`,
+              text: localUserPrompt,
             },
           ];
         }
         const parseMs = Date.now() - parseStart;
 
         const aiStart = Date.now();
-        const { text: rawText, modelUsed } = await callGeminiWithFallback({
-          apiKey,
-          primaryModel,
-          contents,
-          timeoutMs: AI_REQUEST_TIMEOUT_MS,
-        });
+        const { text: rawText, modelUsed } = localAi
+          ? await callLocalOpenAiCompatible({
+              baseUrl: localAi.baseUrl,
+              model: localAi.model,
+              userPrompt: localUserPrompt,
+              timeoutMs: LOCAL_AI_TIMEOUT_MS,
+            })
+          : await callGeminiWithFallback({
+              apiKey,
+              primaryModel,
+              contents,
+              timeoutMs: AI_REQUEST_TIMEOUT_MS,
+            });
         const aiMs = Date.now() - aiStart;
 
         const parsed = rawText ? (JSON.parse(rawText) as Record<string, unknown>) : {};
@@ -816,6 +972,8 @@ async function startServer() {
           department: normalizeDepartment(parsed.department),
           contactPhone: sanitizeOptionalText(parsed.contactPhone),
           members: normalizeMembers(parsed.members),
+          objectives: sanitizeOptionalText(parsed.objectives),
+          expectedOutcomes: sanitizeOptionalText(parsed.expectedOutcomes),
           summary: sanitizeOptionalText(parsed.summary),
         };
         const missingFields = computeMissingFields(data);

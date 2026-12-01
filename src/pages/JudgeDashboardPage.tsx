@@ -113,10 +113,22 @@ export function JudgeDashboardPage() {
     return pendingQueue.filter((item) => item.kind === queueFilter);
   }, [pendingQueue, queueFilter]);
 
+  const pendingEvaluationCount = pendingFull.filter(
+    (p) => p.status === 'Judge Reviewing' || p.status === 'Pending Judge Detailed Review',
+  ).length;
+
   const kpiCards = [
     {
+      id: 'assigned',
+      label: t('งานที่ได้รับมอบหมาย', 'Assigned Tasks'),
+      value: assignedProjects.length,
+      icon: MessageSquareText,
+      iconBoxClass: 'bg-navy-50 text-navy-800',
+      valueClass: 'text-navy-950',
+    },
+    {
       id: 'abstracts',
-      label: t('แผนงานรอพิจารณา (PLAN)', 'Pending Plans (PLAN)'),
+      label: t('รอตรวจ PLAN', 'Pending PLAN'),
       value: pendingAbstracts.length,
       icon: CheckSquare,
       iconBoxClass: 'bg-crimson-50 text-crimson-700',
@@ -124,17 +136,25 @@ export function JudgeDashboardPage() {
     },
     {
       id: 'full',
-      label: t('ผลงานฉบับเต็มรอตรวจ (STUDY)', 'Pending Full Works (STUDY)'),
+      label: t('รอตรวจ STUDY', 'Pending STUDY'),
       value: pendingFull.length,
       icon: Award,
       iconBoxClass: 'bg-amber-50 text-amber-700',
       valueClass: 'text-amber-700',
     },
     {
+      id: 'eval',
+      label: t('รอประเมินคะแนน', 'Pending Evaluation'),
+      value: pendingEvaluationCount,
+      icon: Award,
+      iconBoxClass: 'bg-indigo-50 text-indigo-700',
+      valueClass: 'text-indigo-700',
+    },
+    {
       id: 'coached',
-      label: t('โครงการที่พิจารณาแล้ว', 'Reviewed Projects'),
+      label: t('ตรวจเสร็จแล้ว', 'Completed'),
       value: reviewedProjects.length,
-      icon: MessageSquareText,
+      icon: CheckCircle2,
       iconBoxClass: 'bg-emerald-50 text-emerald-700',
       valueClass: 'text-emerald-700',
     },
@@ -170,24 +190,31 @@ export function JudgeDashboardPage() {
               : ` · ${currentUser?.department}`}
           </p>
           <h1 className="mt-0.5 text-xl font-bold tracking-tight text-navy-950 sm:text-2xl">
-            {t('แดชบอร์ดกรรมการผู้พิจารณาผลงาน', 'Judge Review Dashboard')}
+            {t('แดชบอร์ด Working Team', 'Working Team Dashboard')}
           </h1>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            onClick={() => navigate('/judge/tasks')}
+            className={BTN.primary}
+          >
+            <span>{t('งานที่ได้รับมอบหมาย', 'Assigned Tasks')}</span>
+          </button>
+          <button
+            type="button"
             onClick={() => navigate('/judge/history')}
             className={BTN.secondary}
           >
             <History className="h-4 w-4" aria-hidden="true" />
-            <span>{t('ประวัติการพิจารณา', 'Review History')}</span>
+            <span>{t('ประวัติการตรวจ', 'Inspection History')}</span>
           </button>
         </div>
       </div>
 
-      {/* 3 Minimal KPI Summary Cards */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      {/* 5 Minimal KPI Summary Cards */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         {kpiCards.map((card) => {
           const Icon = card.icon;
           return (

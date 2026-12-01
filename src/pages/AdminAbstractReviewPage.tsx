@@ -25,7 +25,7 @@ import {
   sortQueueOldestFirst,
 } from '../utils/workflowEngine';
 
-export function AdminAbstractReviewPage() {
+export function AdminAbstractReviewPage({ embedded = false }: { embedded?: boolean }) {
   const navigate = useNavigate();
   const { projects, accounts, adminReviewAbstract } = useQuality();
   const { lang, t } = useLanguage();
@@ -33,12 +33,32 @@ export function AdminAbstractReviewPage() {
   const queue = sortQueueOldestFirst(projects.filter(canAdminReviewAbstract));
   const activeJudges = accounts.filter((a) => a.role === 'judge' && a.active);
   const [commentsById, setCommentsById] = useState<Record<string, string>>({});
-  const [judgeById, setJudgeById] = useState<Record<string, string>>({});
+  const [teamIdsById, setTeamIdsById] = useState<Record<string, string[]>>({});
   const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [previewTarget, setPreviewTarget] = useState<{
     project: QualityProject;
     file: UploadedFileMeta;
   } | null>(null);
+
+  const getSelectedTeamIds = (project: QualityProject): string[] =>
+    teamIdsById[project.id] ??
+    project.assignedWorkingTeamIds ??
+    (project.assignedJudgeId ? [project.assignedJudgeId] : []);
+
+  const handleAddTeamMember = (project: QualityProject, memberId: string) => {
+    if (!memberId) return;
+    const current = getSelectedTeamIds(project);
+    if (current.includes(memberId)) return;
+    setTeamIdsById((prev) => ({ ...prev, [project.id]: [...current, memberId] }));
+  };
+
+  const handleRemoveTeamMember = (project: QualityProject, memberId: string) => {
+    const current = getSelectedTeamIds(project);
+    setTeamIdsById((prev) => ({
+      ...prev,
+      [project.id]: current.filter((id) => id !== memberId),
+    }));
+  };
 
   const handleDecision = (
     project: QualityProject,
@@ -46,8 +66,8 @@ export function AdminAbstractReviewPage() {
   ) => {
     setNotice(null);
     const comment = commentsById[project.id] ?? '';
-    const assignedJudgeId = judgeById[project.id] ?? project.assignedJudgeId ?? '';
-    const res = adminReviewAbstract(project.id, decision, comment, assignedJudgeId);
+    const assignedTeamIds = getSelectedTeamIds(project);
+    const res = adminReviewAbstract(project.id, decision, comment, assignedTeamIds);
     if (!res.ok) {
       setNotice({ type: 'err', text: res.error || t('ดำเนินการไม่สำเร็จ', 'Action failed') });
       return;
@@ -57,8 +77,8 @@ export function AdminAbstractReviewPage() {
       text:
         decision === 'forwarded'
           ? t(
-              `มอบหมายแผนงาน ${project.projectCode} ให้ ${res.data?.assignedJudgeName ?? 'Judge'} พิจารณาเรียบร้อยแล้ว`,
-              `Plan ${project.projectCode} assigned to ${res.data?.assignedJudgeName ?? 'Judge'}.`,
+              `มอบหมายแผนงาน ${project.projectCode} ให้ Working Team (${res.data?.assignedWorkingTeamNames?.length ?? 3} คน) เรียบร้อยแล้ว`,
+              `Plan ${project.projectCode} assigned to Working Team (${res.data?.assignedWorkingTeamNames?.length ?? 3} members).`,
             )
           : t(
               `ส่งแผนงาน ${project.projectCode} กลับให้ผู้ส่งผลงานแก้ไขเรียบร้อยแล้ว`,
@@ -69,19 +89,23 @@ export function AdminAbstractReviewPage() {
 
   return (
     <div className="space-y-6">
-      <PageBackTop />
+      {!embedded && (
+        <>
+          <PageBackTop />
 
-      <div className="border-b border-slate-200/80 pb-4">
-        <p className="font-mono text-xs font-semibold text-slate-500">
-          Step 1: Plan · Admin Screening
-        </p>
-        <h1 className="mt-1 text-2xl font-bold tracking-tight text-navy-950">
-          {t(
-            `คิวตรวจสอบแผนงานและเลือกกรรมการ (${queue.length} โครงการ)`,
-            `Plan Screening & Judge Assignment (${queue.length})`,
-          )}
-        </h1>
-      </div>
+          <div className="border-b border-slate-200/80 pb-4">
+            <p className="font-mono text-xs font-semibold text-slate-500">
+              Step 1: Plan · Admin Screening
+            </p>
+            <h1 className="mt-1 text-2xl font-bold tracking-tight text-navy-950">
+              {t(
+                `คิวตรวจสอบแผนงานและเลือก Working Team (${queue.length} โครงการ)`,
+                `Plan Screening & Working Team Assignment (${queue.length})`,
+              )}
+            </h1>
+          </div>
+        </>
+      )}
 
       {notice && (
         <div
@@ -257,35 +281,75 @@ export function AdminAbstractReviewPage() {
                   <div className="flex flex-col justify-between space-y-4 bg-white p-6 lg:col-span-5">
                     <div className="space-y-4">
                       <div>
-                        <label
-                          htmlFor={`judge-${project.id}`}
-                          className="flex items-center gap-1.5 text-xs font-semibold text-navy-950"
-                        >
-                          <UserCheck className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
-                          <span>
-                            {t(
-                              'เลือกกรรมการผู้พิจารณา (Judge) *',
-                              'Assign Judge *',
-                            )}
+                        <div className="flex items-center justify-between gap-2">
+                          <label
+                            htmlFor={`judge-${project.id}`}
+                            className="flex items-center gap-1.5 text-xs font-semibold text-navy-950"
+                          >
+                            <UserCheck className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
+                            <span>
+                              {t(
+                                'เลือก Working Team (อย่างน้อย 3 คน) *',
+                                'Assign Working Team (min. 3) *',
+                              )}
+                            </span>
+                          </label>
+                          <span
+                            className={`rounded-full px-2 py-0.5 font-mono text-[11px] font-semibold ${
+                              getSelectedTeamIds(project).length >= 3
+                                ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
+                                : 'bg-amber-50 text-amber-800 ring-1 ring-amber-200'
+                            }`}
+                          >
+                            {getSelectedTeamIds(project).length} / 3+
                           </span>
-                        </label>
+                        </div>
+
+                        {getSelectedTeamIds(project).length > 0 && (
+                          <div className="mt-2 flex flex-wrap gap-1.5">
+                            {getSelectedTeamIds(project).map((memberId, idx) => {
+                              const member = activeJudges.find((j) => j.id === memberId);
+                              if (!member) return null;
+                              return (
+                                <span
+                                  key={memberId}
+                                  className="inline-flex items-center gap-1 rounded-full border border-navy-200 bg-slate-50 px-2.5 py-0.5 text-xs font-medium text-navy-900"
+                                >
+                                  <span className="font-mono text-[10px] text-slate-400">
+                                    {idx + 1}.
+                                  </span>
+                                  <span>{member.name}</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRemoveTeamMember(project, memberId)}
+                                    className="ml-0.5 cursor-pointer text-slate-400 hover:text-rose-600"
+                                    aria-label={t('นำออก', 'Remove')}
+                                  >
+                                    ×
+                                  </button>
+                                </span>
+                              );
+                            })}
+                          </div>
+                        )}
+
                         <select
                           id={`judge-${project.id}`}
-                          value={judgeById[project.id] ?? project.assignedJudgeId ?? ''}
-                          onChange={(e) =>
-                            setJudgeById((prev) => ({ ...prev, [project.id]: e.target.value }))
-                          }
-                          className={`mt-1.5 block w-full py-2 ${SELECT_CLASS}`}
+                          value=""
+                          onChange={(e) => handleAddTeamMember(project, e.target.value)}
+                          className={`mt-2 block w-full py-2 ${SELECT_CLASS}`}
                         >
                           <option value="">
-                            {t('-- เลือกกรรมการ (Judge) --', '-- Select a Judge --')}
+                            {t('+ เลือกเพิ่มสมาชิก Working Team...', '+ Add Working Team member...')}
                           </option>
-                          {activeJudges.map((judge) => (
-                            <option key={judge.id} value={judge.id}>
-                              {judge.name}
-                              {judge.specialty ? ` · ${judge.specialty}` : ` · ${judge.department}`}
-                            </option>
-                          ))}
+                          {activeJudges
+                            .filter((j) => !getSelectedTeamIds(project).includes(j.id))
+                            .map((judge) => (
+                              <option key={judge.id} value={judge.id}>
+                                {judge.name}
+                                {judge.specialty ? ` · ${judge.specialty}` : ` · ${judge.department}`}
+                              </option>
+                            ))}
                         </select>
                       </div>
 

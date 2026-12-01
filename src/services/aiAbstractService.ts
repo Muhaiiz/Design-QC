@@ -36,7 +36,7 @@ export interface AiStatusResponse {
   model: string;
 }
 
-const FRONTEND_EXTRACT_TIMEOUT_MS = 35_000;
+const FRONTEND_EXTRACT_TIMEOUT_MS = 130_000;
 let activeExtractController: AbortController | null = null;
 
 export async function fetchAiStatus(): Promise<AiStatusResponse> {

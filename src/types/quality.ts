@@ -182,6 +182,8 @@ export interface QualityProject {
   ownerName: string;
   assignedJudgeId?: string;
   assignedJudgeName?: string;
+  assignedWorkingTeamIds?: string[];
+  assignedWorkingTeamNames?: string[];
   aiDataConfirmedAt?: string;
   approvedWorkVersion?: string;
   finalFileStatus?: FinalFileStatus;

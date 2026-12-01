@@ -20,7 +20,7 @@ import {
   TeamMembersTableInput,
   createEmptyTeamMember,
 } from '../components/ui/TeamMembersTableInput';
-import { BTN, CARD_CLASS, INPUT_CLASS } from '../components/ui/uiTokens';
+import { BTN, CARD_CLASS, INPUT_CLASS, SELECT_CLASS } from '../components/ui/uiTokens';
 import { useLanguage } from '../context/LanguageContext';
 import { useQuality } from '../context/QualityContext';
 import {
@@ -31,6 +31,8 @@ import {
 import { downloadProjectDocument } from '../services/pdfDocumentService';
 import type { TeamMemberDetail } from '../types/quality';
 import {
+  HOSPITAL_DEPARTMENTS,
+  PROJECT_CATEGORIES,
   canUserEditAbstract,
   detectAbstractFileType,
   formatFileSize,
@@ -90,7 +92,7 @@ export function UserEditAbstractPage() {
 
   if (!project) {
     return (
-      <div className="mx-auto max-w-3xl space-y-6">
+      <div className="space-y-6">
         <PageBackTop />
         <div className={`${CARD_CLASS} p-8 text-center text-sm text-slate-600`}>
           {t('ไม่พบข้อมูลโครงการที่ต้องการแก้ไข', 'Project not found.')}
@@ -102,7 +104,7 @@ export function UserEditAbstractPage() {
 
   if (!canUserEditAbstract(project)) {
     return (
-      <div className="mx-auto max-w-3xl space-y-6">
+      <div className="space-y-6">
         <PageBackTop
           customTo={`/user/projects/${project.id}`}
           customLabel={t('ย้อนกลับไปรายละเอียดผลงาน', 'Back to Project Details')}
@@ -256,7 +258,7 @@ export function UserEditAbstractPage() {
   };
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
+    <div className="space-y-6">
       <PageBackTop />
 
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-navy-200/70 pb-5">
@@ -475,27 +477,43 @@ export function UserEditAbstractPage() {
             <label htmlFor="editCategory" className="block text-sm font-medium text-slate-800">
               {t('ประเภทผลงาน', 'Category')} <span className="text-rose-600">*</span>
             </label>
-            <input
+            <select
               id="editCategory"
-              type="text"
               value={category}
               onChange={(e) => setCategory(e.target.value)}
-              placeholder={t('เช่น CQI, Kaizen, Lean, Innovation, R2R', 'e.g., CQI, Kaizen, Lean, Innovation, R2R')}
-              className={`mt-1.5 ${INPUT_CLASS}`}
-            />
+              className={`mt-1.5 block h-[42px] w-full ${SELECT_CLASS}`}
+            >
+              <option value="">{t('เลือกประเภทผลงาน...', 'Select category...')}</option>
+              {(category && !PROJECT_CATEGORIES.includes(category as (typeof PROJECT_CATEGORIES)[number])
+                ? [category, ...PROJECT_CATEGORIES]
+                : PROJECT_CATEGORIES
+              ).map((cat) => (
+                <option key={cat} value={cat}>
+                  {cat}
+                </option>
+              ))}
+            </select>
           </div>
           <div>
             <label htmlFor="editDept" className="block text-sm font-medium text-slate-800">
               {t('หน่วยงาน / หอผู้ป่วย', 'Department / Ward')} <span className="text-rose-600">*</span>
             </label>
-            <input
+            <select
               id="editDept"
-              type="text"
               value={department}
               onChange={(e) => setDepartment(e.target.value)}
-              placeholder={t('เช่น กลุ่มงานกายภาพบำบัด, แผนกผู้ป่วยนอก (OPD)', 'e.g., Physical Therapy, Outpatient Dept (OPD)')}
-              className={`mt-1.5 ${INPUT_CLASS}`}
-            />
+              className={`mt-1.5 block h-[42px] w-full ${SELECT_CLASS}`}
+            >
+              <option value="">{t('เลือกหน่วยงาน / แผนก...', 'Select department...')}</option>
+              {(department && !HOSPITAL_DEPARTMENTS.includes(department)
+                ? [department, ...HOSPITAL_DEPARTMENTS]
+                : HOSPITAL_DEPARTMENTS
+              ).map((dept) => (
+                <option key={dept} value={dept}>
+                  {dept}
+                </option>
+              ))}
+            </select>
           </div>
         </div>
 

@@ -366,6 +366,9 @@ export function canUserStartStep2(_project: QualityProject): boolean {
 
 /** Judges only see projects assigned to them (legacy projects without assignment stay visible). */
 export function isProjectAssignedToJudge(project: QualityProject, judgeId: string): boolean {
+  if (project.assignedWorkingTeamIds && project.assignedWorkingTeamIds.length > 0) {
+    return project.assignedWorkingTeamIds.includes(judgeId);
+  }
   return !project.assignedJudgeId || project.assignedJudgeId === judgeId;
 }
 
