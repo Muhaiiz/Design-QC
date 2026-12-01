@@ -34,6 +34,7 @@ export function AdminAbstractReviewPage({ embedded = false }: { embedded?: boole
   const activeJudges = accounts.filter((a) => a.role === 'judge' && a.active);
   const [commentsById, setCommentsById] = useState<Record<string, string>>({});
   const [teamIdsById, setTeamIdsById] = useState<Record<string, string[]>>({});
+  const [expandedId, setExpandedId] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [previewTarget, setPreviewTarget] = useState<{
     project: QualityProject;
@@ -141,6 +142,7 @@ export function AdminAbstractReviewPage({ embedded = false }: { embedded?: boole
       ) : (
         <div className="space-y-5">
           {queue.map((project, index) => {
+            const isExpanded = expandedId === project.id;
             const summaryText = (project.aiSummary || project.abstractText || '').trim();
             const hasDistinctAbstract =
               Boolean(project.abstractText?.trim()) &&
@@ -151,13 +153,13 @@ export function AdminAbstractReviewPage({ embedded = false }: { embedded?: boole
             return (
               <article
                 key={project.id}
-                className="overflow-hidden rounded-2xl border border-slate-200/90 border-l-4 border-l-navy-900 bg-white shadow-2xs"
+                className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-2xs transition-colors hover:border-navy-300"
               >
-                {/* Clean Minimal Light Header */}
-                <div className="border-b border-slate-100 bg-slate-50/60 px-6 py-4 space-y-1.5">
+                {/* Compact Header (Always Visible) */}
+                <div className="px-6 py-4 space-y-1.5">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded-md border border-slate-200 bg-white px-2 py-0.5 font-mono font-bold text-navy-900 tabular-nums">
+                      <span className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono font-bold text-navy-900 tabular-nums">
                         {project.projectCode}
                       </span>
                       <span className="rounded-md bg-slate-100 px-2 py-0.5 font-medium text-slate-700">
@@ -172,8 +174,8 @@ export function AdminAbstractReviewPage({ embedded = false }: { embedded?: boole
                     </span>
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div>
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                    <div className="min-w-0 flex-1">
                       <h2 className="text-base font-bold text-navy-950 sm:text-lg">
                         {project.title}
                       </h2>
@@ -184,19 +186,33 @@ export function AdminAbstractReviewPage({ embedded = false }: { embedded?: boole
                       </p>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => navigate(`/admin/projects/${project.id}`)}
-                      className={BTN.secondarySm}
-                    >
-                      <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>{t('รายละเอียดโครงการ', 'Project Details')}</span>
-                    </button>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => navigate(`/admin/projects/${project.id}`)}
+                        className={BTN.secondarySm}
+                      >
+                        <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>{t('รายละเอียด', 'Details')}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setExpandedId(isExpanded ? null : project.id)}
+                        className={isExpanded ? BTN.secondarySm : BTN.primarySm}
+                      >
+                        <span>
+                          {isExpanded
+                            ? t('ย่อ', 'Collapse')
+                            : t('ตรวจสอบเอกสาร', 'Review')}
+                        </span>
+                      </button>
+                    </div>
                   </div>
                 </div>
 
-                {/* Clean 2-Column Body */}
-                <div className="grid grid-cols-1 divide-y divide-slate-100 lg:grid-cols-12 lg:divide-y-0 lg:divide-x">
+                {/* Expandable 2-Column Body */}
+                {isExpanded && (
+                <div className="grid grid-cols-1 divide-y divide-slate-100 border-t border-slate-100 lg:grid-cols-12 lg:divide-y-0 lg:divide-x">
                   {/* Left Column (7 cols): AI Summary & Plan File */}
                   <div className="space-y-4 p-6 lg:col-span-7">
                     {summaryText && (
@@ -393,12 +409,13 @@ export function AdminAbstractReviewPage({ embedded = false }: { embedded?: boole
                         onClick={() => handleDecision(project, 'forwarded')}
                         className={BTN.primary}
                       >
-                        <span>{t('มอบหมายให้ Judge', 'Assign to Judge')}</span>
+                        <span>{t('มอบหมาย Working Team', 'Assign Working Team')}</span>
                         <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
                     </div>
                   </div>
                 </div>
+                )}
               </article>
             );
           })}

@@ -84,8 +84,8 @@ const TRACKER_STAGES: MilestoneStage[] = [
   },
   {
     key: 'closed',
-    labelTh: 'ปิด Cycle',
-    labelEn: 'Cycle Closed',
+    labelTh: 'ปิดโครงการ',
+    labelEn: 'Completed',
     roleLabelTh: 'สำเร็จ',
     roleLabelEn: 'Done',
     icon: Award,
