@@ -26,6 +26,7 @@ import { LandingPage } from './pages/LandingPage';
 import { LoginPage } from './pages/LoginPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { ProjectRepositoryPage } from './pages/ProjectRepositoryPage';
+import { PublicDashboardPage } from './pages/PublicDashboardPage';
 import { PublicStatusPage } from './pages/PublicStatusPage';
 import { UserDashboardPage } from './pages/UserDashboardPage';
 import { UserEditAbstractPage } from './pages/UserEditAbstractPage';
@@ -85,6 +86,7 @@ export default function App() {
         <Routes>
           {/* Public Routes */}
           <Route path="/" element={<LandingPage />} />
+          <Route path="/dashboard" element={<PublicDashboardPage />} />
           <Route path="/status" element={<PublicStatusPage />} />
           <Route path="/repository" element={<ProjectRepositoryPage />} />
           <Route path="/login" element={<LoginPage />} />

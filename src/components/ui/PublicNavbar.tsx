@@ -6,7 +6,7 @@ import { BrandLogo } from './BrandLogo';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { BTN } from './uiTokens';
 
-export type PublicNavKey = 'home' | 'status' | 'repository';
+export type PublicNavKey = 'home' | 'dashboard' | 'status' | 'repository';
 
 export function PublicNavbar({ active }: { active: PublicNavKey }) {
   const navigate = useNavigate();
@@ -78,6 +78,10 @@ export function PublicNavbar({ active }: { active: PublicNavKey }) {
               {t('มาตรฐานการพิจารณา', 'Standards')}
             </Link>
           )}
+
+          <Link to="/dashboard" className={navLinkClass(active === 'dashboard')}>
+            {t('Dashboard', 'Dashboard')}
+          </Link>
         </nav>
 
         <div className="flex shrink-0 items-center gap-2.5">
