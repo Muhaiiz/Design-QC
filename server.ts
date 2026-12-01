@@ -236,6 +236,19 @@ function sanitizeOptionalText(value: unknown): string {
   return cleaned;
 }
 
+function sanitizeMultilineText(value: unknown): string {
+  if (typeof value !== 'string') return '';
+  const cleaned = value
+    .replace(/\r\n/g, '\n')
+    .split('\n')
+    .map((line) => line.replace(/[ \t]+/g, ' ').trim())
+    .filter(Boolean)
+    .join('\n');
+  if (!cleaned) return '';
+  if (EMPTY_PLACEHOLDERS.has(cleaned.toLowerCase())) return '';
+  return cleaned;
+}
+
 function normalizeCategory(value: unknown): string | null {
   const cleaned = sanitizeOptionalText(value);
   if (!cleaned) return null;
@@ -316,7 +329,7 @@ async function selectRelevantPdfPages(
     // Always include Page 1 (Title, Plan Form / Category, Department, Project Lead)
     const selectedSet = new Set<number>([1]);
     const memberOrContactPattern =
-      /รายชื่อสมาชิก|รหัสบุคลากร|รหัสพนักงาน|สมาชิกทีม|คณะผู้จัดทำ|ผู้จัดทำ|ที่ปรึกษากลุ่ม|ประธานกลุ่ม|เลขานุการ|เบอร์ติดต่อ|เบอร์โทรศัพท์|เบอร์โทร|6\.รายชื่อ|วัตถุประสงค์|ผลที่คาดว่าจะได้รับ|ผลที่คาดว่าจะเกิด|ประโยชน์ที่คาดว่าจะได้รับ|ผลลัพธ์ที่คาดหวัง|Expected/i;
+      /รายชื่อสมาชิก|รหัสบุคลากร|รหัสพนักงาน|สมาชิกทีม|คณะผู้จัดทำ|ผู้จัดทำ|ที่ปรึกษากลุ่ม|ประธานกลุ่ม|เลขานุการ|เบอร์ติดต่อ|เบอร์โทรศัพท์|เบอร์โทร|6\.รายชื่อ|วัตถุประสงค์|ความมุ่งหมาย|เป้าหมาย|ตัวชี้วัด|ผลที่คาดว่าจะได้รับ|ผลที่คาดว่าจะเกิด|ประโยชน์ที่คาดว่าจะได้รับ|ประโยชน์ที่ได้รับ|ผลลัพธ์ที่คาดหวัง|Expected/i;
 
     try {
       const pdf = await getDocumentProxy(new Uint8Array(buffer));
@@ -448,8 +461,8 @@ function buildExtractionPrompt(): string {
     '   - position: ตำแหน่งในโครงการของคนนั้น (เช่น หัวหน้าโครงการ, เลขานุการ, ผู้ร่วมโครงการ) ตามคอลัมน์ตำแหน่ง (ถ้าไม่มีให้คืน "")',
     '   - department: หน่วยงานของคนนั้นตามคอลัมน์หน่วยงาน (ถ้าไม่มีให้คืน "")',
     '   - หากมีตาราง "รายชื่อสมาชิก" แล้ว ไม่ต้องเพิ่ม "หัวหน้าโครงการ" จากหน้า 1 ซ้ำเข้าไปอีก (ใช้หัวหน้าโครงการจากหน้า 1 เฉพาะกรณีที่เอกสารไม่มีตารางรายชื่อสมาชิกเลย)',
-    '6. objectives: วัตถุประสงค์ของโครงการตามที่ระบุในเอกสาร (จากหัวข้อ "วัตถุประสงค์" / "Objective") ให้ดึงมาให้ครบทุกข้อ/ทุกบรรทัดตามจริง ห้ามย่อหรือตัดทอน หากมีหลายข้อให้ขึ้นบรรทัดใหม่เรียงข้อให้อ่านง่าย หากไม่พบให้คืน ""',
-    '7. expectedOutcomes: ผลที่คาดว่าจะได้รับตามที่ระบุในเอกสาร (ตรวจจากหัวข้อ "ผลที่คาดว่าจะได้รับ" / "ประโยชน์ที่คาดว่าจะได้รับ" / "ผลลัพธ์ที่คาดหวัง" / "ผลที่คาดว่าจะเกิด" / "Expected Outcome") ให้ดึงมาให้ครบทุกข้อตามจริง หากไม่มีหัวข้อนี้โดยตรงในเอกสารจริง ๆ จึงค่อยคืน ""',
+    '6. objectives: วัตถุประสงค์ของโครงการตามที่ระบุในเอกสาร (ตรวจจากหัวข้อ "วัตถุประสงค์", "ความมุ่งหมาย", "เป้าหมาย", หรือ "Objective") ให้คัดลอกมาให้ครบถ้วนทุกข้อ ทุกบรรทัด และทุกตัวเลข/ร้อยละตามจริง ห้ามย่อหรือตัดทอน หากมีหลายข้อให้ขึ้นบรรทัดใหม่เรียงข้อให้อ่านง่าย หากไม่พบให้คืน ""',
+    '7. expectedOutcomes: ผลที่คาดว่าจะได้รับตามที่ระบุในเอกสาร (ตรวจจากหัวข้อ "ผลที่คาดว่าจะได้รับ", "ประโยชน์ที่คาดว่าจะได้รับ", "ประโยชน์ที่ได้รับ", "ผลลัพธ์ที่คาดหวัง", "ผลที่คาดว่าจะเกิด", "ผลกระทบที่คาดว่าจะเกิด", หรือ "ตัวชี้วัด/เป้าหมายผลลัพธ์" / "Expected Outcome") ให้คัดลอกมาให้ครบทุกข้อตามจริง หากมีหลายข้อให้ขึ้นบรรทัดใหม่ หากไม่มีเลยจริง ๆ จึงค่อยคืน ""',
     '8. summary: สรุปเนื้อหาสำคัญของโครงการแบบสั้น 2-3 ประโยค (ครอบคลุมสภาพปัญหา เป้าหมาย และแนวทางพัฒนา) เป็นภาษาไทยกระชับ เพื่อให้ Admin และกรรมการอ่านภาพรวมได้ทันที หากไม่พบเนื้อหาให้คืน ""',
     'กฎสำคัญ: อ่านให้ตรงตามคอลัมน์จริง ห้ามสลับคอลัมน์ ห้ามใส่ "-", "ไม่ระบุ", "N/A" และห้ามเดาหรือแต่งข้อมูลที่ไม่มีในเอกสารเด็ดขาด',
   ].join('\n');
@@ -501,7 +514,7 @@ async function callGeminiWithFallback(params: {
         config: {
           abortSignal: AbortSignal.timeout(params.timeoutMs),
           temperature: 0,
-          maxOutputTokens: 1536,
+          maxOutputTokens: 2560,
           ...(thinkingConfig ? { thinkingConfig } : {}),
           responseMimeType: 'application/json',
           responseSchema: RESPONSE_SCHEMA,
@@ -580,7 +593,7 @@ async function callLocalOpenAiCompatible(params: {
   const baseBody = {
     model: params.model,
     temperature: 0,
-    max_tokens: 1536,
+    max_tokens: 2560,
     messages: [
       {
         role: 'system',
@@ -972,9 +985,9 @@ async function startServer() {
           department: normalizeDepartment(parsed.department),
           contactPhone: sanitizeOptionalText(parsed.contactPhone),
           members: normalizeMembers(parsed.members),
-          objectives: sanitizeOptionalText(parsed.objectives),
-          expectedOutcomes: sanitizeOptionalText(parsed.expectedOutcomes),
-          summary: sanitizeOptionalText(parsed.summary),
+          objectives: sanitizeMultilineText(parsed.objectives),
+          expectedOutcomes: sanitizeMultilineText(parsed.expectedOutcomes),
+          summary: sanitizeMultilineText(parsed.summary),
         };
         const missingFields = computeMissingFields(data);
         const totalMs = Date.now() - startedAt;

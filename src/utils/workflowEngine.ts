@@ -73,7 +73,7 @@ export const WORKFLOW_STATUS_LIST: WorkflowStatusMeta[] = [
   },
   {
     status: 'Pending Admin Abstract',
-    thaiLabel: 'รอ Admin ตรวจสอบ & มอบหมาย Judge',
+    thaiLabel: 'รอ Admin ตรวจสอบ & มอบหมาย Working Team',
     step: 1,
     stepLabel: 'Step 1: Plan',
     tone: 'amber',

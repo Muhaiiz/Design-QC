@@ -34,6 +34,7 @@ export function AdminFullReviewPage({ embedded = false }: { embedded?: boolean }
 
   const queue = sortQueueOldestFirst(projects.filter(canAdminReviewFinal));
   const [commentsById, setCommentsById] = useState<Record<string, string>>({});
+  const [expandedId, setExpandedId] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [previewTarget, setPreviewTarget] = useState<{
     project: QualityProject;
@@ -129,6 +130,7 @@ export function AdminFullReviewPage({ embedded = false }: { embedded?: boolean }
       ) : (
         <div className="space-y-5">
           {queue.map((project) => {
+            const isExpanded = expandedId === project.id;
             const finalFiles = getFinalDeliverableFiles(project);
             const verLabel =
               project.finalFileStatus === 'Confirmed Original'
@@ -136,9 +138,9 @@ export function AdminFullReviewPage({ embedded = false }: { embedded?: boolean }
                 : (getLatestStepVersionLabel(project, 4) ?? project.approvedWorkVersion ?? 'Final v1');
 
             return (
-              <article key={project.id} className={`${CARD_CLASS} space-y-4 p-6`}>
-                <div className="flex flex-wrap items-start justify-between gap-4 border-b border-navy-100 pb-4">
-                  <div>
+              <article key={project.id} className={`${CARD_CLASS} p-5`}>
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <p className="font-mono text-xs font-bold text-crimson-600 tabular-nums">
                         {project.projectCode} · {project.category} · {project.department}
@@ -146,32 +148,44 @@ export function AdminFullReviewPage({ embedded = false }: { embedded?: boolean }
                       <span className="rounded bg-navy-900 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
                         {verLabel}
                       </span>
-                      {project.finalFileStatus && (
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                            project.finalFileStatus === 'Confirmed Original'
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : 'bg-indigo-100 text-indigo-800'
-                          }`}
-                        >
-                          {project.finalFileStatus === 'Confirmed Original'
-                            ? t('ยืนยันใช้ไฟล์เดิมจาก STUDY', 'Confirmed Original STUDY File')
-                            : t('อัปโหลดไฟล์ฉบับแก้ไขใหม่', 'Uploaded Replaced Final File')}
-                        </span>
-                      )}
+                      <StatusBadge status={project.status} />
                     </div>
-                    <h2 className="mt-1 text-lg font-bold text-navy-950">{project.title}</h2>
-                    <p className="mt-1 text-xs text-slate-600 tabular-nums">
+                    <h2 className="mt-1 text-base font-bold text-navy-950 sm:text-lg">
+                      {project.title}
+                    </h2>
+                    <p className="mt-0.5 text-xs text-slate-600 tabular-nums">
                       {t('ผู้รับผิดชอบ', 'Owner')}: {project.ownerName}
                       {project.assignedJudgeName
-                        ? ` · Judge: ${project.assignedJudgeName}`
+                        ? ` · Working Team: ${project.assignedJudgeName}`
                         : ''}{' '}
                       · {t('ยืนยันเมื่อ', 'Confirmed')}{' '}
                       {formatThaiDateTime(project.finalConfirmedAt ?? project.updatedAt, lang)}
                     </p>
                   </div>
-                  <StatusBadge status={project.status} />
+
+                  <div className="flex shrink-0 items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/admin/projects/${project.id}`)}
+                      className={BTN.secondarySm}
+                    >
+                      <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{t('รายละเอียด', 'Details')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setExpandedId(isExpanded ? null : project.id)}
+                      className={isExpanded ? BTN.secondarySm : BTN.primarySm}
+                    >
+                      <span>
+                        {isExpanded ? t('ย่อ', 'Collapse') : t('ตรวจสอบเอกสาร', 'Review')}
+                      </span>
+                    </button>
+                  </div>
                 </div>
+
+                {isExpanded && (
+                <div className="mt-4 space-y-4 border-t border-navy-100 pt-4">
 
                 {project.finalAbstractText && (
                   <div className="rounded-xl border border-navy-200/70 bg-navy-50/50 p-4 text-sm leading-relaxed text-slate-800">
@@ -280,11 +294,13 @@ export function AdminFullReviewPage({ embedded = false }: { embedded?: boolean }
                       onClick={() => handleDecision(project.id, project.projectCode, 'approved')}
                       className={BTN.emerald}
                     >
-                      <span>{t('เอกสารครบถ้วน · พร้อมนัดนำเสนอรอบสุดท้าย', 'Complete · Ready for Final Schedule')}</span>
+                      <span>{t('เอกสารครบถ้วน · พร้อมปิด Cycle', 'Complete · Ready to Close Cycle')}</span>
                       <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
                   </div>
                 </div>
+                </div>
+                )}
               </article>
             );
           })}

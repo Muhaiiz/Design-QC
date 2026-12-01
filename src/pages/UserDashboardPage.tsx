@@ -1,7 +1,6 @@
 import {
   AlertCircle,
   ArrowRight,
-  Calendar,
   CheckCircle2,
   Clock,
   Eye,
@@ -24,7 +23,6 @@ import {
   canUserSubmitFinal,
   canUserSubmitFull,
   computeDashboardAnalytics,
-  formatThaiDate,
   formatThaiDateTime,
   getProjectQueuePosition,
   sortQueueOldestFirst,
@@ -42,14 +40,6 @@ export function UserDashboardPage() {
 
   const activeQueueProjects = useMemo(
     () => sortQueueOldestFirst(scopedProjects.filter((p) => p.status !== 'Closed')),
-    [scopedProjects],
-  );
-
-  const resultProjects = useMemo(
-    () =>
-      [...scopedProjects.filter((p) => p.status === 'Closed')].sort(
-        (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
-      ),
     [scopedProjects],
   );
 
@@ -129,7 +119,7 @@ export function UserDashboardPage() {
     },
     {
       id: 'closed',
-      label: t('ปิด Cycle แล้ว', 'Closed Cycles'),
+      label: t('เสร็จสิ้น', 'Completed'),
       value: analytics.closedCount,
       icon: CheckCircle2,
       iconBoxClass: 'bg-emerald-50 text-emerald-700',
@@ -240,13 +230,13 @@ export function UserDashboardPage() {
         <ProjectTimelineTracker projects={scopedProjects} viewerRole="user" />
       )}
 
-      {/* Box 1 (Top): Active Queue & In-Progress Projects */}
+      {/* Box 1 (Top): Active / In-Progress Projects */}
       <div className={`overflow-hidden ${CARD_CLASS}`}>
         <div className="flex items-center justify-between border-b border-navy-100 px-5 py-3.5">
           <div className="flex items-center gap-2">
             <Clock className="h-4 w-4 text-navy-700" aria-hidden="true" />
             <h2 className="text-sm font-bold text-navy-950">
-              {t('คิวดำเนินการและรอตรวจสอบ', 'Active Queue & In Progress')}
+              {t('โครงการที่กำลังดำเนินการ', 'In-Progress Projects')}
             </h2>
             <span className="rounded-full bg-navy-50 px-2 py-0.5 font-mono text-xs font-semibold text-navy-700 tabular-nums">
               {activeQueueProjects.length}
@@ -268,7 +258,7 @@ export function UserDashboardPage() {
         {activeQueueProjects.length === 0 ? (
           <div className="px-6 py-9 text-center">
             <p className="text-sm font-semibold text-navy-950">
-              {t('ไม่มีโครงการที่ค้างอยู่ในคิวดำเนินการ', 'No active projects in queue')}
+              {t('ไม่มีโครงการที่กำลังดำเนินการ', 'No projects currently in progress')}
             </p>
             <p className="mt-1 text-xs text-slate-500">
               {t(
@@ -281,6 +271,13 @@ export function UserDashboardPage() {
           <div className="divide-y divide-navy-100">
             {activeQueueProjects.map((project) => {
               const action = getPrimaryAction(project);
+              const currentCycle =
+                (project as QualityProject & { cycleNumber?: number }).cycleNumber ?? 1;
+              const isRevision =
+                project.status === 'Abstract Revision Required' ||
+                project.status === 'Full Submission Revision Required' ||
+                project.status === 'Detailed Revision Required' ||
+                project.status === 'Final Revision Required';
               return (
                 <div
                   key={project.id}
@@ -288,8 +285,13 @@ export function UserDashboardPage() {
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      {action && (
+                      {isRevision && (
                         <span className="inline-flex items-center rounded-md bg-crimson-600 px-2 py-0.5 text-[11px] font-bold text-white">
+                          {t('ต้องปรับปรุง', 'Needs Revision')}
+                        </span>
+                      )}
+                      {!isRevision && action && (
+                        <span className="inline-flex items-center rounded-md bg-navy-900 px-2 py-0.5 text-[11px] font-bold text-white">
                           {t('รอคุณดำเนินการ', 'Action Needed')}
                         </span>
                       )}
@@ -298,6 +300,9 @@ export function UserDashboardPage() {
                       </span>
                       <span className="rounded bg-navy-50 px-1.5 py-0.5 text-[11px] font-semibold text-navy-800">
                         {project.category}
+                      </span>
+                      <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700 tabular-nums">
+                        Cycle {currentCycle}
                       </span>
                       <StepTextLabel step={project.currentStep} />
                       <StatusBadge status={project.status} />
@@ -312,7 +317,9 @@ export function UserDashboardPage() {
                       <p className="truncate text-sm font-bold text-navy-950">{project.title}</p>
                       <p className="mt-0.5 text-xs text-slate-500">
                         {project.department}
-                        {project.assignedJudgeName ? ` · Judge: ${project.assignedJudgeName}` : ''}
+                        {project.assignedJudgeName
+                          ? ` · Working Team: ${project.assignedJudgeName}`
+                          : ''}
                       </p>
                     </div>
 
@@ -340,91 +347,6 @@ export function UserDashboardPage() {
                 </div>
               );
             })}
-          </div>
-        )}
-      </div>
-
-      {/* Box 2 (Bottom): Results & Closed Projects */}
-      <div className={`overflow-hidden ${CARD_CLASS}`}>
-        <div className="flex items-center justify-between border-b border-navy-100 px-5 py-3.5">
-          <div className="flex items-center gap-2">
-            <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-hidden="true" />
-            <h2 className="text-sm font-bold text-navy-950">
-              {t('ผลการพิจารณาและโครงการที่ปิดแล้ว', 'Results & Closed Projects')}
-            </h2>
-            <span className="rounded-full bg-emerald-50 px-2 py-0.5 font-mono text-xs font-semibold text-emerald-700 tabular-nums">
-              {resultProjects.length}
-            </span>
-          </div>
-        </div>
-
-        {resultProjects.length === 0 ? (
-          <div className="px-6 py-8 text-center">
-            <p className="text-xs text-slate-500">
-              {t(
-                'ยังไม่มีโครงการที่ปิดโครงการแล้ว (จะแสดงเมื่อโครงการผ่านครบทุกขั้นตอนและนัดนำเสนอเรียบร้อย)',
-                'No closed projects yet. Completed projects will appear here.',
-              )}
-            </p>
-          </div>
-        ) : (
-          <div className="divide-y divide-navy-100">
-            {resultProjects.map((project) => (
-              <div
-                key={project.id}
-                className="space-y-2.5 px-5 py-4 transition-colors hover:bg-navy-50/40"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-md bg-crimson-50 px-2 py-0.5 font-mono text-xs font-bold text-crimson-700 ring-1 ring-crimson-200/70 tabular-nums">
-                      {project.projectCode}
-                    </span>
-                    <span className="rounded bg-navy-50 px-1.5 py-0.5 text-[11px] font-semibold text-navy-800">
-                      {project.category}
-                    </span>
-                    <StepTextLabel step={project.currentStep} />
-                    <StatusBadge status={project.status} />
-                  </div>
-                  <span className="text-xs text-slate-400 tabular-nums">
-                    {formatThaiDateTime(project.updatedAt, lang)}
-                  </span>
-                </div>
-
-                <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-bold text-navy-950">{project.title}</p>
-                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
-                      <span>
-                        {project.department}
-                        {project.assignedJudgeName ? ` · Judge: ${project.assignedJudgeName}` : ''}
-                      </span>
-                      {project.finalAppointment && (
-                        <span className="inline-flex items-center gap-1 font-medium text-emerald-700">
-                          <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>
-                            {t('นัดนำเสนอ:', 'Presentation:')}{' '}
-                            {formatThaiDate(project.finalAppointment.date, lang)} (
-                            {project.finalAppointment.timeSlot} ·{' '}
-                            {project.finalAppointment.location})
-                          </span>
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="flex shrink-0 items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => navigate(`/user/projects/${project.id}`)}
-                      className={BTN.secondarySm}
-                    >
-                      <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>{t('รายละเอียด', 'Details')}</span>
-                    </button>
-                  </div>
-                </div>
-              </div>
-            ))}
           </div>
         )}
       </div>
