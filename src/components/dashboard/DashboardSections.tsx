@@ -35,7 +35,7 @@ export function DashboardOverviewCards({
   columnsClass?: string;
 }) {
   return (
-    <section aria-label="Dashboard Overview" className={`grid gap-3.5 ${columnsClass}`}>
+    <section aria-label="Dashboard Overview" className={`grid gap-3 ${columnsClass}`}>
       {cards.map((card) => {
         const Icon = card.icon;
         const interactive = Boolean(card.onClick);
@@ -45,29 +45,29 @@ export function DashboardOverviewCards({
             type="button"
             onClick={card.onClick}
             disabled={!interactive}
-            className={`group flex min-h-[122px] flex-col justify-between rounded-2xl border border-navy-200/80 bg-white p-5 text-left shadow-[0_2px_10px_-4px_rgba(15,23,42,0.05)] transition-all duration-150 ${
+            className={`group flex min-h-[88px] flex-col justify-between rounded-xl border border-navy-200/80 bg-white px-4 py-3 text-left shadow-[0_1px_2px_rgba(9,24,48,0.03)] transition-all duration-150 ${
               interactive
-                ? 'cursor-pointer hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-[0_10px_24px_-12px_rgba(79,70,229,0.22)]'
+                ? 'cursor-pointer hover:-translate-y-0.5 hover:border-navy-400 hover:shadow-[0_10px_24px_-12px_rgba(9,24,48,0.18)]'
                 : 'cursor-default'
             }`}
           >
-            <div className="flex w-full items-start justify-between gap-2">
+            <div className="flex w-full items-center justify-between gap-2">
               <p className="text-xs font-semibold leading-snug text-slate-500">{card.label}</p>
               <div
-                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-transform duration-150 group-hover:scale-105 ${card.iconBoxClass}`}
+                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-transform duration-150 group-hover:scale-105 ${card.iconBoxClass}`}
               >
-                <Icon className="h-4.5 w-4.5" aria-hidden="true" />
+                <Icon className="h-3.5 w-3.5" aria-hidden="true" />
               </div>
             </div>
 
-            <div className="mt-3 flex items-end justify-between gap-2">
+            <div className="mt-2 flex items-baseline justify-between gap-2">
               <p
-                className={`font-mono text-3xl font-bold leading-none tabular-nums ${card.valueClass}`}
+                className={`font-mono text-2xl font-bold leading-none tabular-nums ${card.valueClass}`}
               >
                 {card.value}
               </p>
               {card.sublabel && (
-                <span className="truncate text-[11px] font-semibold text-slate-400">
+                <span className="truncate text-[11px] font-medium text-slate-400">
                   {card.sublabel}
                 </span>
               )}
@@ -201,6 +201,7 @@ export function ProjectManagementTable({
   getDetailPath,
   getPrimaryAction,
   title,
+  closedOnly = false,
 }: {
   projects: QualityProject[];
   searchQuery: string;
@@ -214,6 +215,7 @@ export function ProjectManagementTable({
     project: QualityProject,
   ) => { label: string; onClick: () => void } | null;
   title?: string;
+  closedOnly?: boolean;
 }) {
   const navigate = useNavigate();
   const { lang, t } = useLanguage();
@@ -222,8 +224,9 @@ export function ProjectManagementTable({
     const q = searchQuery.trim().toLowerCase();
     return [...projects]
       .filter((p) => {
-        if (stepFilter !== 'all' && p.currentStep !== stepFilter) return false;
-        if (statusFilter !== 'all' && p.status !== statusFilter) return false;
+        if (closedOnly && p.status !== 'Closed') return false;
+        if (!closedOnly && stepFilter !== 'all' && p.currentStep !== stepFilter) return false;
+        if (!closedOnly && statusFilter !== 'all' && p.status !== statusFilter) return false;
         if (!q) return true;
         return (
           p.projectCode.toLowerCase().includes(q) ||
@@ -234,27 +237,29 @@ export function ProjectManagementTable({
         );
       })
       .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
-  }, [projects, searchQuery, statusFilter, stepFilter]);
+  }, [projects, searchQuery, statusFilter, stepFilter, closedOnly]);
 
   const availableStatuses = useMemo(() => {
     const set = new Set<WorkflowStatus>(projects.map((p) => p.status));
     return WORKFLOW_STATUS_LIST.filter((m) => set.has(m.status));
   }, [projects]);
 
-  const hasFilter = searchQuery.trim() !== '' || statusFilter !== 'all' || stepFilter !== 'all';
+  const hasFilter = closedOnly
+    ? searchQuery.trim() !== ''
+    : searchQuery.trim() !== '' || statusFilter !== 'all' || stepFilter !== 'all';
 
   return (
     <section
       id="dashboard-project-table"
-      className={`overflow-hidden ${CARD_CLASS} shadow-[0_2px_10px_-4px_rgba(15,23,42,0.05)]`}
+      className={`overflow-hidden ${CARD_CLASS}`}
     >
-      <div className="flex flex-col gap-3 border-b border-navy-100 bg-slate-50/60 px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
+      <div className="flex flex-col gap-3 border-b border-navy-100 bg-navy-50/35 px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex items-center gap-2">
-          <CheckCircle2 className="h-4 w-4 text-indigo-600" aria-hidden="true" />
+          <CheckCircle2 className="h-4 w-4 text-crimson-600" aria-hidden="true" />
           <h2 className="text-sm font-bold text-navy-950">
             {title ?? t('รายการโครงการที่ติดตาม', 'Project Management')}
           </h2>
-          <span className="rounded-full bg-indigo-50 px-2 py-0.5 font-mono text-xs font-semibold text-indigo-700 tabular-nums">
+          <span className="rounded-full bg-navy-100/70 px-2 py-0.5 font-mono text-xs font-semibold text-navy-800 tabular-nums">
             {filtered.length}
           </span>
         </div>
@@ -274,39 +279,41 @@ export function ProjectManagementTable({
             />
           </div>
 
-          <div className="flex items-center gap-1.5">
-            <Filter className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
-            <select
-              value={stepFilter === 'all' ? 'all' : String(stepFilter)}
-              onChange={(e) =>
-                onStepFilterChange(
-                  e.target.value === 'all' ? 'all' : (Number(e.target.value) as PdcaStep),
-                )
-              }
-              aria-label={t('กรองตามขั้นตอน PDCA', 'Filter by PDCA stage')}
-              className={`${SELECT_CLASS} py-1.5 text-xs`}
-            >
-              <option value="all">{t('ทุกขั้นตอน PDCA', 'All PDCA')}</option>
-              <option value="1">PLAN</option>
-              <option value="2">DO</option>
-              <option value="3">STUDY</option>
-              <option value="4">CLOSED</option>
-            </select>
+          {!closedOnly && (
+            <div className="flex items-center gap-1.5">
+              <Filter className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+              <select
+                value={stepFilter === 'all' ? 'all' : String(stepFilter)}
+                onChange={(e) =>
+                  onStepFilterChange(
+                    e.target.value === 'all' ? 'all' : (Number(e.target.value) as PdcaStep),
+                  )
+                }
+                aria-label={t('กรองตามขั้นตอน PDCA', 'Filter by PDCA stage')}
+                className={`${SELECT_CLASS} py-1.5 text-xs`}
+              >
+                <option value="all">{t('ทุกขั้นตอน PDCA', 'All PDCA')}</option>
+                <option value="1">PLAN</option>
+                <option value="2">DO</option>
+                <option value="3">STUDY</option>
+                <option value="4">CLOSED</option>
+              </select>
 
-            <select
-              value={statusFilter}
-              onChange={(e) => onStatusFilterChange(e.target.value)}
-              aria-label={t('กรองตามสถานะ', 'Filter by status')}
-              className={`${SELECT_CLASS} max-w-[190px] py-1.5 text-xs`}
-            >
-              <option value="all">{t('ทุกสถานะ', 'All Statuses')}</option>
-              {availableStatuses.map((s) => (
-                <option key={s.status} value={s.status}>
-                  {lang === 'en' ? s.status : s.thaiLabel}
-                </option>
-              ))}
-            </select>
-          </div>
+              <select
+                value={statusFilter}
+                onChange={(e) => onStatusFilterChange(e.target.value)}
+                aria-label={t('กรองตามสถานะ', 'Filter by status')}
+                className={`${SELECT_CLASS} max-w-[190px] py-1.5 text-xs`}
+              >
+                <option value="all">{t('ทุกสถานะ', 'All Statuses')}</option>
+                {availableStatuses.map((s) => (
+                  <option key={s.status} value={s.status}>
+                    {lang === 'en' ? s.status : s.thaiLabel}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           {hasFilter && (
             <button
@@ -336,11 +343,11 @@ export function ProjectManagementTable({
         </div>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-navy-200/80 bg-slate-50/80 text-xs font-bold text-navy-900">
+          <table className="min-w-[1040px] w-full text-left text-sm">
+            <thead className="border-b border-navy-200/80 bg-navy-50/75 text-xs font-bold text-navy-900">
               <tr>
                 <th className="px-4 py-3 whitespace-nowrap">{t('รหัสโครงการ', 'Code')}</th>
-                <th className="px-4 py-3">{t('ชื่อโครงการ', 'Project Title')}</th>
+                <th className="min-w-[280px] px-4 py-3 whitespace-nowrap">{t('ชื่อโครงการ', 'Project Title')}</th>
                 <th className="px-4 py-3 whitespace-nowrap">{t('ประเภทผลงาน', 'Category')}</th>
                 <th className="px-4 py-3 whitespace-nowrap">{t('หน่วยงาน', 'Department')}</th>
                 <th className="px-4 py-3 whitespace-nowrap">{t('ผู้รับผิดชอบ', 'Responsible')}</th>
@@ -356,24 +363,24 @@ export function ProjectManagementTable({
               {filtered.map((project) => {
                 const action = getPrimaryAction?.(project);
                 return (
-                  <tr key={project.id} className="transition-colors hover:bg-indigo-50/25">
+                  <tr key={project.id} className="transition-colors hover:bg-navy-50/45">
                     <td className="px-4 py-3.5 whitespace-nowrap">
-                      <span className="rounded-md bg-indigo-50 px-2 py-0.5 font-mono text-xs font-bold text-indigo-800 ring-1 ring-indigo-200/70 tabular-nums">
+                      <span className="rounded-md bg-crimson-50 px-2 py-0.5 font-mono text-xs font-bold text-crimson-700 ring-1 ring-crimson-200/70 tabular-nums">
                         {project.projectCode}
                       </span>
                     </td>
-                    <td className="max-w-[240px] px-4 py-3.5">
-                      <p className="line-clamp-1 font-semibold text-navy-950">{project.title}</p>
+                    <td className="min-w-[280px] max-w-[360px] px-4 py-3.5 align-top">
+                      <p className="font-semibold leading-snug text-navy-950">{project.title}</p>
                     </td>
                     <td className="px-4 py-3.5 whitespace-nowrap">
                       <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
                         {project.category}
                       </span>
                     </td>
-                    <td className="max-w-[160px] truncate px-4 py-3.5 text-xs text-slate-600">
+                    <td className="min-w-[140px] px-4 py-3.5 text-xs text-slate-600">
                       {project.department}
                     </td>
-                    <td className="max-w-[150px] truncate px-4 py-3.5 text-xs font-medium text-navy-900">
+                    <td className="min-w-[140px] px-4 py-3.5 text-xs font-medium text-navy-900 whitespace-nowrap">
                       {project.projectLeader || project.ownerName}
                     </td>
                     <td className="px-4 py-3.5 whitespace-nowrap">

@@ -1,6 +1,7 @@
 import {
   ArrowRight,
   Award,
+  BarChart3,
   Building2,
   CheckCircle2,
   ClipboardCheck,
@@ -22,6 +23,7 @@ import {
   type DashboardKpiCard,
 } from '../components/dashboard/DashboardSections';
 import { PublicNavbar } from '../components/ui/PublicNavbar';
+import { BTN, CARD_CLASS, SELECT_CLASS } from '../components/ui/uiTokens';
 import { useLanguage } from '../context/LanguageContext';
 import { useQuality } from '../context/QualityContext';
 import type { PdcaStep, QualityProject } from '../types/quality';
@@ -37,14 +39,21 @@ import {
   isProjectAssignedToJudge,
 } from '../utils/workflowEngine';
 
-type PeriodFilter = 'all' | '30d' | '90d';
+type FiscalYearFilter = 'all' | '2569' | '2568' | '2567';
+
+function matchesFiscalYear(project: QualityProject, fiscalYear: FiscalYearFilter): boolean {
+  if (fiscalYear === 'all') return true;
+  if (project.projectCode.includes(`-${fiscalYear}-`)) return true;
+  const createdYearBe = String(new Date(project.createdAt).getFullYear() + 543);
+  return createdYearBe === fiscalYear;
+}
 
 export function PublicDashboardPage() {
   const navigate = useNavigate();
   const { lang, t } = useLanguage();
   const { currentUser, projects } = useQuality();
 
-  const [periodFilter, setPeriodFilter] = useState<PeriodFilter>('all');
+  const [fiscalYearFilter, setFiscalYearFilter] = useState<FiscalYearFilter>('2569');
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [stepFilter, setStepFilter] = useState<'all' | PdcaStep>('all');
@@ -62,18 +71,17 @@ export function PublicDashboardPage() {
     return projects.filter((p) => p.ownerUserId === currentUser.id);
   }, [currentUser, projects]);
 
-  const periodFilteredProjects = useMemo(() => {
-    if (periodFilter === 'all') return roleScopedProjects;
-    const days = periodFilter === '30d' ? 30 : 90;
-    const cutoff = Date.now() - days * 24 * 60 * 60 * 1000;
-    return roleScopedProjects.filter(
-      (p) => new Date(p.updatedAt).getTime() >= cutoff,
-    );
-  }, [roleScopedProjects, periodFilter]);
+  const periodFilteredProjects = useMemo(
+    () => roleScopedProjects.filter((p) => matchesFiscalYear(p, fiscalYearFilter)),
+    [roleScopedProjects, fiscalYearFilter],
+  );
 
   const metricSourceProjects = useMemo(
-    () => (currentUser ? periodFilteredProjects : projects),
-    [currentUser, periodFilteredProjects, projects],
+    () =>
+      currentUser
+        ? periodFilteredProjects
+        : projects.filter((p) => matchesFiscalYear(p, fiscalYearFilter)),
+    [currentUser, periodFilteredProjects, projects, fiscalYearFilter],
   );
 
   const analytics = useMemo(
@@ -93,6 +101,23 @@ export function PublicDashboardPage() {
     if (analytics.total === 0) return 0;
     return Number(((analytics.closedCount / analytics.total) * 100).toFixed(1));
   }, [analytics.total, analytics.closedCount]);
+
+  // Yearly comparison across fiscal years (2567, 2568, 2569) from real project data
+  const yearlyComparison = useMemo(() => {
+    const source = currentUser ? roleScopedProjects : projects;
+    const years: Array<'2567' | '2568' | '2569'> = ['2567', '2568', '2569'];
+    const rows = years.map((year) => {
+      const items = source.filter((p) => matchesFiscalYear(p, year));
+      const closed = items.filter((p) => p.status === 'Closed').length;
+      return {
+        year,
+        total: items.length,
+        closed,
+      };
+    });
+    const maxTotal = Math.max(1, ...rows.map((r) => r.total));
+    return { rows, maxTotal };
+  }, [currentUser, roleScopedProjects, projects]);
 
   const trendSeries = useMemo(() => {
     const now = new Date();
@@ -157,7 +182,7 @@ export function PublicDashboardPage() {
   };
 
   const getDetailPath = (project: QualityProject) => {
-    if (!currentUser) return `/status?code=${encodeURIComponent(project.projectCode)}`;
+    if (!currentUser) return `/projects/${project.id}`;
     if (currentUser.role === 'admin') return `/admin/projects/${project.id}`;
     if (currentUser.role === 'judge') {
       return project.currentStep >= 3
@@ -222,7 +247,7 @@ export function PublicDashboardPage() {
           value: analytics.total,
           sublabel: t('ทั้งหมดในสิทธิ์', 'In scope'),
           icon: FolderKanban,
-          iconBoxClass: 'bg-indigo-50 text-indigo-600',
+          iconBoxClass: 'bg-navy-50 text-navy-800',
           valueClass: 'text-navy-950',
           onClick: () => {
             setStepFilter('all');
@@ -272,7 +297,7 @@ export function PublicDashboardPage() {
           value: analytics.total,
           sublabel: t('ดูทั้งหมด', 'View all'),
           icon: FolderKanban,
-          iconBoxClass: 'bg-indigo-50 text-indigo-600',
+          iconBoxClass: 'bg-navy-50 text-navy-800',
           valueClass: 'text-navy-950',
           onClick: () => navigate('/admin/projects'),
         },
@@ -325,7 +350,7 @@ export function PublicDashboardPage() {
         value: analytics.total,
         sublabel: currentUser ? t('ดูทั้งหมด', 'View all') : t('เช็คสถานะ', 'Check status'),
         icon: FolderKanban,
-        iconBoxClass: 'bg-indigo-50 text-indigo-600',
+        iconBoxClass: 'bg-navy-50 text-navy-800',
         valueClass: 'text-navy-950',
         onClick: () => navigate(currentUser ? '/user/projects' : '/status'),
       },
@@ -413,8 +438,6 @@ export function PublicDashboardPage() {
     };
   }, [currentUser, navigate, t]);
 
-  const PrimaryCtaIcon = primaryCta.icon;
-
   const gaugeRadius = 74;
   const gaugeCircumference = Math.PI * gaugeRadius;
   const gaugeOffset = gaugeCircumference * (1 - completionPct / 100);
@@ -462,52 +485,39 @@ export function PublicDashboardPage() {
 
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
         <div className="space-y-6">
-          {/* Top Dashboard Header (matching the reference screenshot) */}
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          {/* Website-Aligned Minimal Healthcare Dashboard Header */}
+          <div className="flex flex-col gap-4 border-b border-navy-200/70 pb-5 sm:flex-row sm:items-end sm:justify-between">
             <div className="flex items-center gap-3.5">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-600 to-blue-600 text-white shadow-[0_8px_18px_-6px_rgba(79,70,229,0.55)]">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-navy-900 text-white shadow-[0_6px_16px_-6px_rgba(9,24,48,0.45)]">
                 <Home className="h-5 w-5" aria-hidden="true" />
               </div>
               <div>
-                <h1 className="text-xl font-bold tracking-tight text-navy-950 sm:text-2xl">
-                  Dashboard
-                </h1>
-                <p className="text-xs text-slate-500">
-                  {currentUser
-                    ? `${currentUser.name} · ${currentUser.department}`
-                    : t(
-                        'ภาพรวมระบบบริหารจัดการผลงานพัฒนาคุณภาพ Quality Center',
-                        'Hospital Quality Center PDCA Overview',
-                      )}
+                <p className="text-xs font-semibold text-crimson-600">
+                  {t('ศูนย์พัฒนาคุณภาพโรงพยาบาล · PDCA Quality Center', 'Hospital Quality Center · PDCA Overview')}
                 </p>
+                <h1 className="mt-0.5 text-xl font-bold tracking-tight text-navy-950 sm:text-2xl">
+                  {t('แดชบอร์ดภาพรวมผลงานคุณภาพ', 'Quality Center Dashboard')}
+                </h1>
               </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5">
               <select
-                value={periodFilter}
-                onChange={(e) => setPeriodFilter(e.target.value as PeriodFilter)}
-                aria-label={t('เลือกช่วงเวลา', 'Select time period')}
-                className="h-10 cursor-pointer rounded-xl border border-navy-200/80 bg-white px-3.5 text-xs font-semibold text-navy-900 shadow-2xs focus:border-indigo-500 focus:outline-none"
+                value={fiscalYearFilter}
+                onChange={(e) => setFiscalYearFilter(e.target.value as FiscalYearFilter)}
+                aria-label={t('เลือกปีงบประมาณ', 'Select fiscal year')}
+                className={`${SELECT_CLASS} h-10 py-1.5 text-xs font-semibold`}
               >
-                <option value="all">{t('ทั้งหมด (ปีงบ 2569)', 'All Time (2026)')}</option>
-                <option value="30d">{t('30 วันล่าสุด', 'Last 30 Days')}</option>
-                <option value="90d">{t('90 วันล่าสุด', 'Last 90 Days')}</option>
+                <option value="2569">{t('ปีงบประมาณ 2569', 'FY 2569 (2026)')}</option>
+                <option value="2568">{t('ปีงบประมาณ 2568', 'FY 2568 (2025)')}</option>
+                <option value="2567">{t('ปีงบประมาณ 2567', 'FY 2567 (2024)')}</option>
+                <option value="all">{t('ทุกปีงบประมาณ', 'All Fiscal Years')}</option>
               </select>
-
-              <button
-                type="button"
-                onClick={primaryCta.onClick}
-                className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl bg-emerald-500 px-4 text-xs font-bold text-white shadow-[0_8px_18px_-6px_rgba(16,185,129,0.55)] transition-all hover:bg-emerald-600 active:scale-[0.985]"
-              >
-                <PrimaryCtaIcon className="h-4 w-4" aria-hidden="true" />
-                <span>{primaryCta.label}</span>
-              </button>
             </div>
           </div>
 
-          {/* Soft Gray Dashboard Canvas */}
-          <div className="space-y-5 rounded-3xl border border-navy-200/70 bg-[#EEF2F7]/75 p-4 sm:p-6">
+          {/* Main Dashboard Content */}
+          <div className="space-y-6">
             {/* Section 1: Summary KPI Cards */}
             <DashboardOverviewCards
               cards={kpiCards}
@@ -517,7 +527,7 @@ export function PublicDashboardPage() {
             {/* Section 2: Middle 2-Column Layout */}
             <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
               {/* Left: PDCA Status & Smooth Trend Chart */}
-              <section className="flex flex-col justify-between rounded-2xl border border-navy-200/70 bg-white p-5 shadow-[0_2px_10px_-4px_rgba(15,23,42,0.06)] lg:col-span-7">
+              <section className={`flex flex-col justify-between ${CARD_CLASS} p-5 lg:col-span-7`}>
                 <div>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
@@ -535,7 +545,7 @@ export function PublicDashboardPage() {
                     <button
                       type="button"
                       onClick={scrollToTable}
-                      className="cursor-pointer rounded-xl border border-navy-200 bg-white px-3 py-1.5 text-xs font-semibold text-navy-800 transition-colors hover:bg-navy-50"
+                      className={BTN.secondarySm}
                     >
                       {t('ดูรายการทั้งหมด', 'View Table')}
                     </button>
@@ -543,7 +553,7 @@ export function PublicDashboardPage() {
 
                   <div className="mt-4 flex flex-wrap items-center gap-6">
                     <div className="flex items-center gap-3">
-                      <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+                      <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-navy-50 text-navy-800">
                         <TrendingUp className="h-5 w-5" aria-hidden="true" />
                       </div>
                       <div>
@@ -557,10 +567,10 @@ export function PublicDashboardPage() {
                     </div>
 
                     <div className="flex items-center gap-4 text-xs font-semibold tabular-nums">
-                      <span className="text-emerald-600">
+                      <span className="text-emerald-700">
                         ↑ {t('ปิดแล้ว', 'Closed')} {analytics.closedCount}
                       </span>
-                      <span className="text-amber-600">
+                      <span className="text-amber-700">
                         • {t('รอพิจารณา', 'Pending')} {analytics.pendingReviewCount}
                       </span>
                     </div>
@@ -575,8 +585,8 @@ export function PublicDashboardPage() {
                     >
                       <defs>
                         <linearGradient id="qcTrendFill" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stopColor="#4F46E5" stopOpacity="0.22" />
-                          <stop offset="100%" stopColor="#4F46E5" stopOpacity="0.0" />
+                          <stop offset="0%" stopColor="#1A3664" stopOpacity="0.18" />
+                          <stop offset="100%" stopColor="#1A3664" stopOpacity="0.0" />
                         </linearGradient>
                       </defs>
                       {[0.25, 0.5, 0.75].map((ratio) => (
@@ -586,7 +596,7 @@ export function PublicDashboardPage() {
                           x2={chartGeometry.width - 20}
                           y1={chartGeometry.height * ratio}
                           y2={chartGeometry.height * ratio}
-                          stroke="#E2E8F0"
+                          stroke="#E6EEF8"
                           strokeDasharray="4 4"
                         />
                       ))}
@@ -597,7 +607,7 @@ export function PublicDashboardPage() {
                         <path
                           d={chartGeometry.linePath}
                           fill="none"
-                          stroke="#4F46E5"
+                          stroke="#0F2547"
                           strokeWidth="2.8"
                           strokeLinecap="round"
                         />
@@ -609,7 +619,7 @@ export function PublicDashboardPage() {
                           cy={pt.y}
                           r="4"
                           fill="#FFFFFF"
-                          stroke="#4F46E5"
+                          stroke="#DC2626"
                           strokeWidth="2.5"
                         />
                       ))}
@@ -621,7 +631,7 @@ export function PublicDashboardPage() {
                           key={m.key}
                           className={`rounded-full px-2.5 py-0.5 ${
                             idx === trendSeries.length - 1
-                              ? 'bg-indigo-600 text-white shadow-xs'
+                              ? 'bg-navy-900 text-white shadow-xs'
                               : ''
                           }`}
                         >
@@ -632,7 +642,7 @@ export function PublicDashboardPage() {
                   </div>
                 </div>
 
-                <div className="mt-5 grid grid-cols-2 gap-2.5 border-t border-slate-100 pt-4 sm:grid-cols-4">
+                <div className="mt-5 grid grid-cols-2 gap-2.5 border-t border-navy-100 pt-4 sm:grid-cols-4">
                   {pdcaQuickTiles.map((tile) => {
                     const active = stepFilter === tile.step;
                     return (
@@ -645,8 +655,8 @@ export function PublicDashboardPage() {
                         }}
                         className={`cursor-pointer rounded-xl border p-2.5 text-left transition-all ${
                           active
-                            ? 'border-indigo-600 bg-indigo-50/70'
-                            : 'border-slate-200/80 bg-slate-50/60 hover:border-indigo-300 hover:bg-white'
+                            ? 'border-navy-800 bg-navy-50/90'
+                            : 'border-navy-200/70 bg-navy-50/35 hover:border-navy-400 hover:bg-white'
                         }`}
                       >
                         <div className="flex items-center justify-between">
@@ -665,16 +675,16 @@ export function PublicDashboardPage() {
                 </div>
               </section>
 
-              {/* Right Column: Gradient CTA Banner + Semi-Circle Gauge */}
+              {/* Right Column: Navy-Crimson Banner + Semi-Circle Gauge */}
               <div className="flex flex-col gap-5 lg:col-span-5">
-                <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-indigo-600 via-blue-600 to-indigo-700 p-6 text-white shadow-[0_14px_28px_-12px_rgba(67,56,202,0.55)]">
+                <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-navy-950 via-navy-900 to-[#132E59] p-6 text-white shadow-[0_14px_28px_-14px_rgba(9,24,48,0.55)]">
                   <div
                     aria-hidden="true"
-                    className="pointer-events-none absolute -top-10 -right-10 h-36 w-36 rounded-full bg-white/15 blur-2xl"
+                    className="pointer-events-none absolute -top-10 -right-10 h-36 w-36 rounded-full bg-crimson-600/20 blur-2xl"
                   />
                   <div className="relative">
-                    <div className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-semibold text-blue-50">
-                      <Sparkles className="h-3 w-3" aria-hidden="true" />
+                    <div className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-2.5 py-0.5 text-[11px] font-semibold text-navy-100">
+                      <Sparkles className="h-3 w-3 text-crimson-400" aria-hidden="true" />
                       <span>PDCA Quality Center</span>
                     </div>
                     <h2 className="mt-2.5 text-lg font-bold leading-snug">
@@ -682,7 +692,7 @@ export function PublicDashboardPage() {
                         ? t('พร้อมดำเนินการขั้นตอนถัดไป', 'Ready for Your Next Step?')
                         : t('ส่งผลงานพัฒนาคุณภาพออนไลน์', 'Submit Quality Projects Online')}
                     </h2>
-                    <p className="mt-1 text-xs leading-relaxed text-blue-100/90">
+                    <p className="mt-1 text-xs leading-relaxed text-navy-100/85">
                       {currentUser
                         ? t(
                             'เข้าสู่พื้นที่ทำงานเพื่อจัดการเอกสาร ตรวจสอบสถานะ และรับข้อเสนอแนะแบบ Coaching',
@@ -698,15 +708,15 @@ export function PublicDashboardPage() {
                       <button
                         type="button"
                         onClick={primaryCta.onClick}
-                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-emerald-400 px-4 py-2 text-xs font-bold text-navy-950 shadow-sm transition-all hover:bg-emerald-300"
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-bold text-navy-950 shadow-sm transition-all hover:bg-navy-50"
                       >
                         <span>{primaryCta.label}</span>
-                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                        <ArrowRight className="h-3.5 w-3.5 text-crimson-600" aria-hidden="true" />
                       </button>
                       <button
                         type="button"
                         onClick={() => navigate('/status')}
-                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-4 py-2 text-xs font-semibold text-white transition-all hover:bg-white/20"
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-4 py-2 text-xs font-semibold text-white transition-all hover:bg-white/20"
                       >
                         <span>{t('เช็คสถานะผลงาน', 'Check Status')}</span>
                       </button>
@@ -714,12 +724,12 @@ export function PublicDashboardPage() {
                   </div>
                 </div>
 
-                <section className="flex flex-1 flex-col justify-between rounded-2xl border border-navy-200/70 bg-white p-5 shadow-[0_2px_10px_-4px_rgba(15,23,42,0.06)]">
+                <section className={`flex flex-1 flex-col justify-between ${CARD_CLASS} p-5`}>
                   <div className="flex items-center justify-between">
                     <h2 className="text-sm font-bold text-navy-950">
                       {t('อัตราปิดโครงการสำเร็จ', 'Project Completion Rate')}
                     </h2>
-                    <span className="rounded-md bg-indigo-50 px-2 py-0.5 font-mono text-[11px] font-bold text-indigo-700">
+                    <span className="rounded-md bg-emerald-50 px-2 py-0.5 font-mono text-[11px] font-bold text-emerald-700 ring-1 ring-emerald-200/70">
                       CLOSED
                     </span>
                   </div>
@@ -729,14 +739,14 @@ export function PublicDashboardPage() {
                       <svg width="190" height="108" viewBox="0 0 190 108" aria-hidden="true">
                         <defs>
                           <linearGradient id="qcGaugeGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-                            <stop offset="0%" stopColor="#6366F1" />
-                            <stop offset="100%" stopColor="#2563EB" />
+                            <stop offset="0%" stopColor="#0F2547" />
+                            <stop offset="100%" stopColor="#DC2626" />
                           </linearGradient>
                         </defs>
                         <path
                           d="M 21 94 A 74 74 0 0 1 169 94"
                           fill="none"
-                          stroke="#EEF2F6"
+                          stroke="#E6EEF8"
                           strokeWidth="18"
                           strokeLinecap="round"
                         />
@@ -754,21 +764,21 @@ export function PublicDashboardPage() {
                         <p className="font-mono text-2xl font-bold text-navy-950 tabular-nums">
                           {completionPct}%
                         </p>
-                        <p className="text-[11px] font-semibold text-emerald-600">
+                        <p className="text-[11px] font-semibold text-emerald-700">
                           {analytics.closedCount} / {analytics.total} {t('โครงการ', 'projects')}
                         </p>
                       </div>
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-3 border-t border-slate-100 pt-3 text-xs">
-                    <div className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2">
-                      <span className="text-slate-500">{t('กำลังดำเนินการ', 'Active')}</span>
+                  <div className="grid grid-cols-2 gap-3 border-t border-navy-100 pt-3 text-xs">
+                    <div className="flex items-center justify-between rounded-xl bg-navy-50/70 px-3 py-2">
+                      <span className="text-slate-600">{t('กำลังดำเนินการ', 'Active')}</span>
                       <span className="font-mono font-bold text-navy-950 tabular-nums">
                         {activeInProgressCount}
                       </span>
                     </div>
-                    <div className="flex items-center justify-between rounded-xl bg-emerald-50/70 px-3 py-2">
+                    <div className="flex items-center justify-between rounded-xl bg-emerald-50/80 px-3 py-2">
                       <span className="text-emerald-800">{t('ปิดแล้ว', 'Closed')}</span>
                       <span className="font-mono font-bold text-emerald-700 tabular-nums">
                         {analytics.closedCount}
@@ -782,15 +792,15 @@ export function PublicDashboardPage() {
             {/* Department & Category Breakdowns */}
             <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
               {/* By Department */}
-              <section className="rounded-2xl border border-navy-200/70 bg-white p-5 shadow-[0_2px_10px_-4px_rgba(15,23,42,0.05)]">
+              <section className={`${CARD_CLASS} p-5`}>
                 <div className="flex items-center justify-between gap-2 border-b border-navy-100 pb-3">
                   <div className="flex items-center gap-2">
-                    <Building2 className="h-4 w-4 text-indigo-600" aria-hidden="true" />
+                    <Building2 className="h-4 w-4 text-navy-800" aria-hidden="true" />
                     <h2 className="text-sm font-bold text-navy-950">
                       {t('แยกผลงานตามแผนก / หน่วยงาน', 'Projects by Department')}
                     </h2>
                   </div>
-                  <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-indigo-700 tabular-nums">
+                  <span className="rounded-full bg-navy-50 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-navy-800 tabular-nums">
                     {analytics.byDepartment.length}
                   </span>
                 </div>
@@ -815,7 +825,7 @@ export function PublicDashboardPage() {
                           className="group block w-full cursor-pointer text-left"
                         >
                           <div className="flex items-center justify-between gap-2 text-xs">
-                            <span className="truncate font-semibold text-navy-900 group-hover:text-indigo-700">
+                            <span className="truncate font-semibold text-navy-900 group-hover:text-crimson-600">
                               {item.department}
                             </span>
                             <span className="shrink-0 font-mono text-xs font-bold text-navy-950 tabular-nums">
@@ -823,10 +833,10 @@ export function PublicDashboardPage() {
                               <span className="font-normal text-slate-400">({pct}%)</span>
                             </span>
                           </div>
-                          <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                          <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-navy-50">
                             <div
                               style={{ width: `${Math.max(pct, 4)}%` }}
-                              className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-blue-600 transition-all duration-300"
+                              className="h-full rounded-full bg-gradient-to-r from-navy-900 to-navy-600 transition-all duration-300"
                             />
                           </div>
                         </button>
@@ -837,15 +847,15 @@ export function PublicDashboardPage() {
               </section>
 
               {/* By Project Category */}
-              <section className="rounded-2xl border border-navy-200/70 bg-white p-5 shadow-[0_2px_10px_-4px_rgba(15,23,42,0.05)]">
+              <section className={`${CARD_CLASS} p-5`}>
                 <div className="flex items-center justify-between gap-2 border-b border-navy-100 pb-3">
                   <div className="flex items-center gap-2">
-                    <Layers className="h-4 w-4 text-blue-600" aria-hidden="true" />
+                    <Layers className="h-4 w-4 text-crimson-600" aria-hidden="true" />
                     <h2 className="text-sm font-bold text-navy-950">
                       {t('แยกผลงานตามประเภทงาน', 'Projects by Category')}
                     </h2>
                   </div>
-                  <span className="rounded-full bg-blue-50 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-blue-700 tabular-nums">
+                  <span className="rounded-full bg-crimson-50 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-crimson-700 tabular-nums">
                     {analytics.byCategory.filter((c) => c.count > 0).length}
                   </span>
                 </div>
@@ -860,11 +870,11 @@ export function PublicDashboardPage() {
                       const pct =
                         analytics.total > 0 ? Math.round((item.count / analytics.total) * 100) : 0;
                       const barColors = [
-                        'bg-indigo-600',
-                        'bg-blue-600',
-                        'bg-emerald-500',
+                        'bg-navy-900',
+                        'bg-crimson-600',
+                        'bg-emerald-600',
                         'bg-amber-500',
-                        'bg-rose-500',
+                        'bg-navy-600',
                       ];
                       const barColor = barColors[idx % barColors.length];
                       return (
@@ -875,7 +885,7 @@ export function PublicDashboardPage() {
                             setSearchQuery(item.category);
                             scrollToTable();
                           }}
-                          className="flex cursor-pointer flex-col justify-between rounded-xl border border-slate-200/80 bg-slate-50/50 p-3.5 text-left transition-all hover:border-indigo-300 hover:bg-white"
+                          className="flex cursor-pointer flex-col justify-between rounded-xl border border-navy-200/75 bg-navy-50/35 p-3.5 text-left transition-all hover:border-navy-400 hover:bg-white"
                         >
                           <div className="flex items-center justify-between gap-2">
                             <span className="truncate text-xs font-bold text-navy-950">
@@ -886,7 +896,7 @@ export function PublicDashboardPage() {
                             </span>
                           </div>
                           <div className="mt-2.5 flex items-center gap-2">
-                            <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-200/80">
+                            <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-navy-100">
                               <div
                                 style={{ width: `${item.count > 0 ? Math.max(pct, 6) : 0}%` }}
                                 className={`h-full rounded-full ${barColor}`}
@@ -904,6 +914,99 @@ export function PublicDashboardPage() {
               </section>
             </div>
 
+            {/* Yearly Comparison Bar Chart */}
+            <section className={`${CARD_CLASS} p-5`} aria-label="Yearly Comparison Chart">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-navy-100 pb-3">
+                <div className="flex items-center gap-2">
+                  <BarChart3 className="h-4 w-4 text-navy-800" aria-hidden="true" />
+                  <div>
+                    <h2 className="text-sm font-bold text-navy-950">
+                      {t(
+                        'เปรียบเทียบจำนวนโครงการที่ส่งในแต่ละปีงบประมาณ',
+                        'Yearly Project Submissions Comparison',
+                      )}
+                    </h2>
+                    <p className="text-[11px] text-slate-500">
+                      {t(
+                        'เปรียบเทียบยอดส่งทั้งหมดและโครงการที่ปิดแล้วรายปี (คลิกแท่งกราฟเพื่อเลือกดูปีนั้น)',
+                        'Compare total submitted vs. closed projects by fiscal year (click a bar to filter)',
+                      )}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-3 text-[11px] font-semibold">
+                  <span className="inline-flex items-center gap-1.5 text-navy-900">
+                    <span className="h-2.5 w-2.5 rounded-xs bg-navy-900" />
+                    {t('ส่งทั้งหมด', 'Total Submitted')}
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 text-emerald-700">
+                    <span className="h-2.5 w-2.5 rounded-xs bg-emerald-600" />
+                    {t('ปิดโครงการแล้ว', 'Closed')}
+                  </span>
+                </div>
+              </div>
+
+              <div className="mt-5 grid grid-cols-3 gap-4 sm:gap-8">
+                {yearlyComparison.rows.map((row) => {
+                  const totalHeightPct =
+                    row.total > 0 ? Math.max(12, Math.round((row.total / yearlyComparison.maxTotal) * 100)) : 4;
+                  const closedHeightPct =
+                    row.closed > 0 ? Math.max(10, Math.round((row.closed / yearlyComparison.maxTotal) * 100)) : 4;
+                  const isSelected = fiscalYearFilter === row.year;
+                  return (
+                    <button
+                      key={row.year}
+                      type="button"
+                      onClick={() =>
+                        setFiscalYearFilter(isSelected ? 'all' : row.year)
+                      }
+                      className={`group flex cursor-pointer flex-col items-center rounded-2xl border p-4 transition-all ${
+                        isSelected
+                          ? 'border-navy-800 bg-navy-50/75 ring-2 ring-navy-900/10'
+                          : 'border-navy-200/70 bg-navy-50/25 hover:border-navy-400 hover:bg-white'
+                      }`}
+                    >
+                      <div className="flex h-36 w-full items-end justify-center gap-3 sm:gap-4">
+                        <div className="flex h-full flex-col items-center justify-end gap-1">
+                          <span className="font-mono text-xs font-bold text-navy-950 tabular-nums">
+                            {row.total}
+                          </span>
+                          <div
+                            style={{ height: `${totalHeightPct}%` }}
+                            className={`w-7 sm:w-9 rounded-t-lg transition-all duration-300 ${
+                              row.total > 0 ? 'bg-navy-900 group-hover:bg-navy-800' : 'bg-navy-100'
+                            }`}
+                          />
+                        </div>
+
+                        <div className="flex h-full flex-col items-center justify-end gap-1">
+                          <span className="font-mono text-xs font-bold text-emerald-700 tabular-nums">
+                            {row.closed}
+                          </span>
+                          <div
+                            style={{ height: `${closedHeightPct}%` }}
+                            className={`w-7 sm:w-9 rounded-t-lg transition-all duration-300 ${
+                              row.closed > 0 ? 'bg-emerald-600 group-hover:bg-emerald-500' : 'bg-emerald-100'
+                            }`}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="mt-3 w-full border-t border-navy-100 pt-2.5 text-center">
+                        <p className="text-xs font-bold text-navy-950">
+                          {t(`ปีงบประมาณ ${row.year}`, `FY ${row.year}`)}
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
+                          {t(`ส่ง ${row.total} โครงการ`, `${row.total} submitted`)}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
             {/* Section 3: Project Management Table */}
             <ProjectManagementTable
               projects={periodFilteredProjects}
@@ -915,11 +1018,8 @@ export function PublicDashboardPage() {
               onStepFilterChange={setStepFilter}
               getDetailPath={getDetailPath}
               getPrimaryAction={getPrimaryAction}
-              title={
-                currentUser
-                  ? t('ตารางโครงการที่ติดตาม', 'Project Management')
-                  : t('ผลงานคุณภาพที่ปิดโครงการแล้ว (สาธารณะ)', 'Published Closed Projects')
-              }
+              closedOnly
+              title={t('ผลงานคุณภาพที่ปิดโครงการแล้ว (Closed)', 'Closed Quality Projects')}
             />
           </div>
         </div>
