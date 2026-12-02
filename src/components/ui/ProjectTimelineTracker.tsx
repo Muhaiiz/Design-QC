@@ -30,6 +30,8 @@ interface MilestoneStage {
   labelEn: string;
   roleLabelTh: string;
   roleLabelEn: string;
+  descriptionTh: string;
+  descriptionEn: string;
   icon: typeof FileText;
 }
 
@@ -40,54 +42,68 @@ const TRACKER_STAGES: MilestoneStage[] = [
     labelEn: 'Submit Plan',
     roleLabelTh: 'User',
     roleLabelEn: 'User',
+    descriptionTh: 'User ส่งแผนงานและยืนยันข้อมูลจาก AI',
+    descriptionEn: 'User submits plan and confirms AI-extracted details',
     icon: FileText,
   },
   {
     key: 'admin_screen',
-    labelTh: 'ตรวจแผนงาน',
-    labelEn: 'Screen Plan',
+    labelTh: 'ตรวจสอบเอกสาร',
+    labelEn: 'Verify Documents',
     roleLabelTh: 'Admin',
     roleLabelEn: 'Admin',
+    descriptionTh: 'Admin ตรวจสอบและมอบหมาย Working Team',
+    descriptionEn: 'Admin verifies documents and assigns Working Team',
     icon: ClipboardCheck,
   },
   {
     key: 'judge_plan',
-    labelTh: 'พิจารณาแผน',
-    labelEn: 'Working Team Plan',
+    labelTh: 'พิจารณาแผนงาน',
+    labelEn: 'Review Plan',
     roleLabelTh: 'Working Team',
     roleLabelEn: 'Working Team',
+    descriptionTh: 'Working Team ตรวจสอบแผนงาน',
+    descriptionEn: 'Working Team reviews the project plan',
     icon: Gavel,
   },
   {
     key: 'plan_sched_do',
-    labelTh: 'ดำเนินงาน & ส่งฉบับเต็ม',
-    labelEn: 'Execute & Upload (DO)',
+    labelTh: 'ดำเนินงานและส่งผลงานฉบับเต็ม',
+    labelEn: 'Execute & Full Submission',
     roleLabelTh: 'User',
     roleLabelEn: 'User',
+    descriptionTh: 'User ดำเนินโครงการและส่งผลงาน',
+    descriptionEn: 'User executes the project and submits full report',
     icon: CalendarCheck,
   },
   {
     key: 'judge_study',
-    labelTh: 'ตรวจ & ประเมิน (STUDY)',
-    labelEn: 'Study & Score',
+    labelTh: 'ตรวจสอบและประเมินผลงาน (STUDY)',
+    labelEn: 'Review & Score (STUDY)',
     roleLabelTh: 'Working Team',
     roleLabelEn: 'Working Team',
+    descriptionTh: 'Working Team ตรวจสอบและประเมินคะแนน',
+    descriptionEn: 'Working Team reviews and scores the submission',
     icon: FileCheck2,
   },
   {
     key: 'admin_closed',
-    labelTh: 'ตรวจความครบถ้วน (CLOSED)',
-    labelEn: 'Final Verification',
-    roleLabelTh: 'User → Admin',
-    roleLabelEn: 'User → Admin',
+    labelTh: 'ตรวจสอบความครบถ้วน (CLOSED)',
+    labelEn: 'Completeness Check (CLOSED)',
+    roleLabelTh: 'AI → Admin',
+    roleLabelEn: 'AI → Admin',
+    descriptionTh: 'AI ช่วยตรวจสอบและ Admin ตรวจเอกสาร',
+    descriptionEn: 'AI assists verification and Admin reviews documents',
     icon: Send,
   },
   {
     key: 'closed',
-    labelTh: 'ปิดโครงการ',
-    labelEn: 'Completed',
-    roleLabelTh: 'สำเร็จ',
-    roleLabelEn: 'Done',
+    labelTh: 'ปิด Cycle',
+    labelEn: 'Close Cycle',
+    roleLabelTh: 'Admin',
+    roleLabelEn: 'Admin',
+    descriptionTh: 'Admin ปิด Cycle และจัดเก็บประวัติผลงาน',
+    descriptionEn: 'Admin closes the cycle and archives project history',
     icon: Award,
   },
 ];
@@ -367,8 +383,15 @@ export function ProjectTimelineTracker({
                     ? 'border-emerald-500 bg-white text-emerald-600'
                     : 'border-slate-300 bg-white text-slate-400';
 
+              const stageDescription =
+                lang === 'en' ? stage.descriptionEn : stage.descriptionTh;
+
               return (
-                <div key={stage.key} className="relative flex flex-col items-center text-center">
+                <div
+                  key={stage.key}
+                  title={stageDescription}
+                  className="relative flex flex-col items-center text-center"
+                >
                   {/* Connecting Line + Circle Row */}
                   <div className="relative flex w-full items-center justify-center">
                     {/* Left Connector */}
@@ -456,6 +479,21 @@ export function ProjectTimelineTracker({
           </div>
         </div>
       </div>
+
+      {/* Active Stage Description */}
+      {(() => {
+        const activeStage = TRACKER_STAGES[activeStageIndex];
+        if (!activeStage) return null;
+        return (
+          <div className="flex flex-wrap items-center gap-1.5 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
+            <span className="font-semibold text-navy-900">
+              {activeStageIndex + 1}. {lang === 'en' ? activeStage.labelEn : activeStage.labelTh}
+            </span>
+            <span className="text-slate-400">—</span>
+            <span>{lang === 'en' ? activeStage.descriptionEn : activeStage.descriptionTh}</span>
+          </div>
+        );
+      })()}
     </section>
   );
 }
