@@ -18,7 +18,10 @@ function enrichFileMeta(
     projectId: file.projectId ?? projectId,
     storagePath: file.storagePath ?? `/api/files/${encodeURIComponent(file.id)}`,
     version,
-    versionLabel: file.versionLabel ?? formatVersionLabel(step, version),
+    versionLabel:
+      step === 2 && (!file.versionLabel || /^Work\s+v\d+$/i.test(file.versionLabel))
+        ? formatVersionLabel(step, version)
+        : file.versionLabel ?? formatVersionLabel(step, version),
   };
 }
 

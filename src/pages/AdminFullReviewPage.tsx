@@ -133,7 +133,7 @@ export function AdminFullReviewPage({ embedded = false }: { embedded?: boolean }
             const finalFiles = getFinalDeliverableFiles(project);
             const verLabel =
               project.finalFileStatus === 'Confirmed Original'
-                ? (project.approvedWorkVersion ?? 'Work v1')
+                ? (project.approvedWorkVersion ?? 'Result v1')
                 : (getLatestStepVersionLabel(project, 4) ?? project.approvedWorkVersion ?? 'Final v1');
 
             return (

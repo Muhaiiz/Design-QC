@@ -71,7 +71,7 @@ export function buildProjectExportRows(projects: QualityProject[]): ExportRow[] 
       บทสรุปAI: p.aiSummary || p.abstractText || '-',
       ไฟล์แผนงาน_PLAN: p.abstractFile ? p.abstractFile.fileName : '-',
       ไฟล์ผลงาน_DO: p.fullSubmissionFile
-        ? `${p.fullSubmissionFile.fileName} (${getLatestStepVersionLabel(p, 2) || 'Work v1'})`
+        ? `${p.fullSubmissionFile.fileName} (${getLatestStepVersionLabel(p, 2) || 'Result v1'})`
         : '-',
       Versionที่อนุมัติ_STUDY: p.approvedWorkVersion || '-',
       สถานะไฟล์ฉบับสุดท้าย_CLOSED: finalStatusText,

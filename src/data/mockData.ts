@@ -765,7 +765,7 @@ export const MOCK_PROJECTS: QualityProject[] = [
       mockUrl: 'https://quality-center.hospital.local/files/OR_PreOp_Checklist_Full_v1.pptx',
       step: 2,
       version: 1,
-      versionLabel: 'Work v1',
+      versionLabel: 'Result v1',
     },
     finalSubmissionFile: {
       id: 'file-1006-final',
@@ -802,7 +802,7 @@ export const MOCK_PROJECTS: QualityProject[] = [
         mockUrl: 'https://quality-center.hospital.local/files/OR_PreOp_Checklist_Full_v1.pptx',
         step: 2,
         version: 1,
-        versionLabel: 'Work v1',
+        versionLabel: 'Result v1',
       },
       {
         id: 'file-1006-final',
@@ -836,14 +836,14 @@ export const MOCK_PROJECTS: QualityProject[] = [
         step: 3,
         decision: 'approved',
         comment: 'กระบวนการ Checklist ใช้งานได้จริงและลดอัตราเลื่อนผ่าตัดชัดเจน อนุมัติเข้าสู่ขั้น CLOSED',
-        fileVersion: 'Work v1',
+        fileVersion: 'Result v1',
         createdAt: '2026-11-15T14:20:00.000Z',
       },
     ],
     history: [
       {
         id: 'his-1006-1',
-        action: 'User อัปโหลดผลงานฉบับเต็ม (Work v1) ส่งตรงให้ Judge พิจารณา',
+        action: 'User อัปโหลดผลงานฉบับเต็ม (Result v1) ส่งตรงให้ Judge พิจารณา',
         fromStatus: 'In Progress',
         toStatus: 'Pending Judge Detailed Review',
         actorName: 'พญ.ศิริพร รักษาดี',
@@ -852,7 +852,7 @@ export const MOCK_PROJECTS: QualityProject[] = [
       },
       {
         id: 'his-1006-2',
-        action: 'Judge พิจารณาผ่าน (Work v1) · ส่งต่อขั้นตอน CLOSED',
+        action: 'Judge พิจารณาผ่าน (Result v1) · ส่งต่อขั้นตอน CLOSED',
         fromStatus: 'Pending Judge Detailed Review',
         toStatus: 'Final Submission',
         actorName: 'พญ.อารยา วิทยาคุณ',
@@ -1338,7 +1338,7 @@ export function createInitialMockStore(): QualityStoreState {
       finalAppointment,
       assignedJudgeId: p.assignedJudgeId ?? assigned?.id,
       assignedJudgeName: p.assignedJudgeName ?? assigned?.name,
-      approvedWorkVersion: isStep4OrClosed ? (p.approvedWorkVersion ?? 'Work v1') : p.approvedWorkVersion,
+      approvedWorkVersion: isStep4OrClosed ? (p.approvedWorkVersion ?? 'Result v1') : p.approvedWorkVersion,
       finalFileStatus: p.finalFileStatus ?? finalFileStatus,
       presentationCompletedAt:
         status === 'Closed' ? (p.presentationCompletedAt ?? p.updatedAt) : p.presentationCompletedAt,
@@ -1359,7 +1359,7 @@ export function createInitialMockStore(): QualityStoreState {
             projectId: p.id,
             storagePath: `/api/files/${encodeURIComponent(p.fullSubmissionFile.id)}`,
             version: p.fullSubmissionFile.version ?? 1,
-            versionLabel: p.fullSubmissionFile.versionLabel ?? 'Work v1',
+            versionLabel: p.fullSubmissionFile.versionLabel ?? 'Result v1',
             isApprovedStudyFile: isStep4OrClosed,
             reviewStatus: isStep4OrClosed
               ? ('approved' as const)
@@ -1386,7 +1386,7 @@ export function createInitialMockStore(): QualityStoreState {
         version: f.version ?? 1,
         versionLabel:
           f.versionLabel ??
-          (f.step === 1 ? 'Plan v1' : f.step === 2 ? 'Work v1' : 'Final v1'),
+          (f.step === 1 ? 'Plan v1' : f.step === 2 ? 'Result v1' : 'Final v1'),
         isApprovedStudyFile: f.step === 2 && isStep4OrClosed ? true : f.isApprovedStudyFile,
         isFinalDeliverable: f.step === 4 ? true : f.isFinalDeliverable,
       })),
@@ -1437,7 +1437,7 @@ export function createInitialMockStore(): QualityStoreState {
         recipientRole: 'judge',
         recipientUserId: 'jdg-demo-1',
         title: 'User ส่งผลงานฉบับเต็ม',
-        message: 'QC-2569-004 ส่งผลงานฉบับเต็ม (Work v1) รอ Judge ตรวจสอบในขั้น STUDY',
+        message: 'QC-2569-004 ส่งผลงานฉบับเต็ม (Result v1) รอ Judge ตรวจสอบในขั้น STUDY',
         channel: 'Gmail / Outlook (จำลองสำหรับเดโม่)',
         hasIcs: false,
         createdAt: '2026-11-16T09:10:00.000Z',
