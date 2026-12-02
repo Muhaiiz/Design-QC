@@ -518,7 +518,7 @@ test('Initial Mock Store migrates all 12 projects cleanly with zero numeric scor
   assert.equal(detectAllowedPresentationFileType('report.pdf'), 'PDF');
   assert.equal(detectAbstractFileType('plan.pdf'), 'PDF');
   assert.equal(detectPdfOnlyFileType('abstract-plan.pdf'), 'PDF');
-  assert.equal(formatVersionLabel(2, 3), 'Work v3');
+  assert.equal(formatVersionLabel(2, 3), 'Result v3');
   assert.equal(getBackDestination('admin', '/admin/projects/1').to, '/admin/dashboard');
   assert.equal(searchPublicProjects(initial.projects, 'qc-2569-001').length, 1);
 });

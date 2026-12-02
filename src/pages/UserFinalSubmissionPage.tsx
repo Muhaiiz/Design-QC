@@ -280,8 +280,8 @@ export function UserFinalSubmissionPage() {
             <div>
               <h2 className="text-base font-bold text-navy-950">
                 {t(
-                  `ไฟล์ผลงานล่าสุดที่ Judge อนุมัติจากขั้น STUDY (${approvedGroup?.versionLabel ?? 'Work v1'})`,
-                  `Latest Judge-Approved File from STUDY (${approvedGroup?.versionLabel ?? 'Work v1'})`,
+                  `ไฟล์ผลงานล่าสุดที่ Judge อนุมัติจากขั้น STUDY (${approvedGroup?.versionLabel ?? 'Result v1'})`,
+                  `Latest Judge-Approved File from STUDY (${approvedGroup?.versionLabel ?? 'Result v1'})`,
                 )}
               </h2>
               <p className="text-xs text-slate-600">

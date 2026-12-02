@@ -177,7 +177,7 @@ export function UserDashboardPage() {
 
       {/* Action Required Strip */}
       {actionRequiredProjects.length > 0 && (
-        <div className="rounded-2xl border border-amber-200/80 bg-amber-50/45 p-4">
+        <div className="rounded-2xl border border-amber-200/80 bg-gradient-to-r from-amber-50/70 via-white to-white p-4 shadow-2xs sm:p-5">
           <div className="flex items-center justify-between gap-2">
             <p className="flex items-center gap-2 text-xs font-bold text-amber-900">
               <AlertCircle className="h-4 w-4 text-amber-600" aria-hidden="true" />
@@ -189,34 +189,44 @@ export function UserDashboardPage() {
               </span>
             </p>
           </div>
-          <div className="mt-3 space-y-2">
+
+          <div className="mt-3 space-y-2.5">
             {actionRequiredProjects.slice(0, 3).map((project) => {
               const primaryAction = getPrimaryAction(project);
               return (
                 <div
                   key={project.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-white px-4 py-2.5"
+                  className="flex flex-col justify-between gap-3 rounded-xl border border-navy-200/70 bg-white px-4 py-3 shadow-2xs sm:flex-row sm:items-center"
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-xs font-bold text-crimson-600">
+                      <span className="rounded-md bg-crimson-50 px-2 py-0.5 font-mono text-[11px] font-bold text-crimson-700 ring-1 ring-crimson-200/70">
                         {project.projectCode}
                       </span>
-                      <StatusBadge status={project.status} />
+                      <StepTextLabel step={project.currentStep} />
                     </div>
-                    <p className="mt-0.5 truncate text-sm font-semibold text-navy-950">
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/user/projects/${project.id}`)}
+                      className="mt-1.5 block cursor-pointer text-left text-sm font-bold text-navy-950 hover:text-crimson-600 hover:underline"
+                    >
                       {project.title}
+                    </button>
+                    <p className="mt-0.5 text-xs text-slate-500">
+                      {project.category} · {project.department}
                     </p>
                   </div>
                   {primaryAction && (
-                    <button
-                      type="button"
-                      onClick={primaryAction.onClick}
-                      className={BTN.primarySm}
-                    >
-                      {primaryAction.icon}
-                      <span>{primaryAction.label}</span>
-                    </button>
+                    <div className="flex shrink-0 items-center">
+                      <button
+                        type="button"
+                        onClick={primaryAction.onClick}
+                        className={BTN.primarySm}
+                      >
+                        {primaryAction.icon}
+                        <span>{primaryAction.label}</span>
+                      </button>
+                    </div>
                   )}
                 </div>
               );
@@ -323,17 +333,7 @@ export function UserDashboardPage() {
                       </p>
                     </div>
 
-                    <div className="flex shrink-0 items-center gap-2">
-                      {action && (
-                        <button
-                          type="button"
-                          onClick={action.onClick}
-                          className={BTN.actionBlueSm}
-                        >
-                          {action.icon}
-                          <span>{action.label}</span>
-                        </button>
-                      )}
+                    <div className="flex shrink-0 items-center">
                       <button
                         type="button"
                         onClick={() => navigate(`/user/projects/${project.id}`)}

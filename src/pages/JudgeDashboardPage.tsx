@@ -1,10 +1,10 @@
 import {
   ArrowRight,
-  Award,
   CheckCircle2,
   CheckSquare,
+  FileCheck2,
+  FolderKanban,
   History,
-  MessageSquareText,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -113,16 +113,12 @@ export function JudgeDashboardPage() {
     return pendingQueue.filter((item) => item.kind === queueFilter);
   }, [pendingQueue, queueFilter]);
 
-  const pendingEvaluationCount = pendingFull.filter(
-    (p) => p.status === 'Judge Reviewing' || p.status === 'Pending Judge Detailed Review',
-  ).length;
-
   const kpiCards = [
     {
       id: 'assigned',
       label: t('งานที่ได้รับมอบหมาย', 'Assigned Tasks'),
       value: assignedProjects.length,
-      icon: MessageSquareText,
+      icon: FolderKanban,
       iconBoxClass: 'bg-navy-50 text-navy-800',
       valueClass: 'text-navy-950',
     },
@@ -138,17 +134,9 @@ export function JudgeDashboardPage() {
       id: 'full',
       label: t('รอตรวจ STUDY', 'Pending STUDY'),
       value: pendingFull.length,
-      icon: Award,
+      icon: FileCheck2,
       iconBoxClass: 'bg-amber-50 text-amber-700',
       valueClass: 'text-amber-700',
-    },
-    {
-      id: 'eval',
-      label: t('รอประเมินคะแนน', 'Pending Evaluation'),
-      value: pendingEvaluationCount,
-      icon: Award,
-      iconBoxClass: 'bg-indigo-50 text-indigo-700',
-      valueClass: 'text-indigo-700',
     },
     {
       id: 'coached',
@@ -213,21 +201,21 @@ export function JudgeDashboardPage() {
         </div>
       </div>
 
-      {/* 5 Minimal KPI Summary Cards */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+      {/* 4 Minimal KPI Summary Cards */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {kpiCards.map((card) => {
           const Icon = card.icon;
           return (
             <div
               key={card.id}
-              className="flex min-h-[132px] flex-col justify-between rounded-2xl border border-navy-200/80 bg-white px-5 py-5 shadow-2xs"
+              className="flex min-h-[116px] flex-col justify-between rounded-2xl border border-slate-200/90 bg-white px-4 py-4 shadow-2xs"
             >
               <div className="flex items-center justify-between gap-2">
-                <p className="text-sm font-semibold text-slate-600">{card.label}</p>
+                <p className="text-xs font-semibold text-slate-600">{card.label}</p>
                 <div
-                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${card.iconBoxClass}`}
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${card.iconBoxClass}`}
                 >
-                  <Icon className="h-5 w-5" aria-hidden="true" />
+                  <Icon className="h-4 w-4" aria-hidden="true" />
                 </div>
               </div>
               <p className={`font-mono text-2xl font-bold leading-none tabular-nums ${card.valueClass}`}>

@@ -1007,7 +1007,7 @@ export function QualityProvider({ children }: { children: ReactNode }) {
         ...p.history,
         {
           id: `his-${Date.now()}`,
-          action: `Judge เริ่มตรวจสอบผลงานฉบับเต็ม (${getLatestStepVersionLabel(p, 2) ?? 'Work v1'})`,
+          action: `Judge เริ่มตรวจสอบผลงานฉบับเต็ม (${getLatestStepVersionLabel(p, 2) ?? 'Result v1'})`,
           fromStatus: p.status,
           toStatus: 'Judge Reviewing',
           actorName: currentUser.name,
@@ -1058,7 +1058,7 @@ export function QualityProvider({ children }: { children: ReactNode }) {
     }
 
     const now = new Date().toISOString();
-    const currentWorkVersion = getLatestStepVersionLabel(target, 2) ?? 'Work v1';
+    const currentWorkVersion = getLatestStepVersionLabel(target, 2) ?? 'Result v1';
     const nextStatus: WorkflowStatus =
       decision === 'approved' ? 'Final Submission' : 'Detailed Revision Required';
     const nextStep: PdcaStep = decision === 'approved' ? 4 : 2;
@@ -1507,7 +1507,7 @@ export function QualityProvider({ children }: { children: ReactNode }) {
     const nextStatus: WorkflowStatus =
       decision === 'approved' ? 'Final Approved' : 'Final Revision Required';
     const currentFinalVer =
-      getLatestStepVersionLabel(target, 4) ?? target.approvedWorkVersion ?? 'Work v1';
+      getLatestStepVersionLabel(target, 4) ?? target.approvedWorkVersion ?? 'Result v1';
 
     const updated = updateProjectWithNotifications(
       projectId,

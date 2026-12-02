@@ -1,5 +1,7 @@
 import {
   AlertCircle,
+  ArrowLeft,
+  ArrowRight,
   BookOpen,
   CheckCircle2,
   Download,
@@ -53,6 +55,7 @@ export function JudgeFullReviewPage() {
   ]);
   const [errorMsg, setErrorMsg] = useState('');
   const [previewFile, setPreviewFile] = useState<UploadedFileMeta | null>(null);
+  const [studyPhase, setStudyPhase] = useState<'review' | 'evaluate'>('review');
 
   // STUDY Step 2: 5-Dimension Evaluation & Program Level (UI state, ready for backend persistence)
   const [scores, setScores] = useState<Record<string, { score: number; note: string }>>({
@@ -115,6 +118,20 @@ export function JudgeFullReviewPage() {
         ? next
         : [{ id: `ref-${Date.now()}`, targetType: 'page', number: '', note: '' }];
     });
+  };
+
+  const handleProceedToEvaluate = () => {
+    setErrorMsg('');
+    if (!comment.trim()) {
+      setErrorMsg(
+        t(
+          'กรุณาระบุความเห็นหรือข้อเสนอแนะภาพรวมก่อนเข้าสู่แบบประเมิน 5 ด้าน',
+          'Please enter overall review feedback before proceeding to the 5-dimension evaluation.',
+        ),
+      );
+      return;
+    }
+    setStudyPhase('evaluate');
   };
 
   const handleStudyDecision = (decision: 'approved' | 'revision_required') => {
@@ -499,7 +516,9 @@ export function JudgeFullReviewPage() {
             </div>
           )}
 
-          {/* Page / Slide Reference Builder */}
+          {studyPhase === 'review' ? (
+            <>
+              {/* Page / Slide Reference Builder */}
           <div className="rounded-xl border border-navy-200 bg-white p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="flex items-center gap-1.5 text-xs font-bold text-navy-950">
@@ -530,7 +549,7 @@ export function JudgeFullReviewPage() {
                         handleUpdateRef(idx, 'targetType', e.target.value as 'page' | 'slide')
                       }
                       aria-label={t('ประเภทเอกสาร', 'Target document type')}
-                      className={`block w-full py-2 text-xs ${SELECT_CLASS}`}
+                      className={`block h-[40px] w-full text-xs ${SELECT_CLASS}`}
                     >
                       <option value="page">{t('PDF หน้า', 'PDF Page')}</option>
                       <option value="slide">{t('PPT สไลด์', 'PPT Slide')}</option>
@@ -543,7 +562,7 @@ export function JudgeFullReviewPage() {
                       onChange={(e) => handleUpdateRef(idx, 'number', e.target.value)}
                       placeholder={t('เลขที่ เช่น 4', 'No. e.g. 4')}
                       aria-label={t('เลขหน้าหรือสไลด์', 'Page or slide number')}
-                      className={`py-2 font-mono text-xs tabular-nums ${INPUT_CLASS}`}
+                      className={`h-[40px] font-mono text-xs tabular-nums ${INPUT_CLASS}`}
                     />
                   </div>
                   <div className="sm:col-span-6">
@@ -556,7 +575,7 @@ export function JudgeFullReviewPage() {
                         'Describe what needs to be revised on this page/slide...',
                       )}
                       aria-label={t('รายละเอียดที่ต้องแก้ไข', 'Revision details')}
-                      className={`py-2 text-xs ${INPUT_CLASS}`}
+                      className={`h-[40px] text-xs ${INPUT_CLASS}`}
                     />
                   </div>
                   <div className="flex justify-end sm:col-span-1">
@@ -641,142 +660,159 @@ export function JudgeFullReviewPage() {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-end gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
             <button
               type="button"
               onClick={() => handleStudyDecision('revision_required')}
               className={BTN.dangerSoft}
             >
               <RotateCcw className="h-4 w-4" aria-hidden="true" />
-              <span>{t('ต้องปรับปรุง · ส่งกลับขั้น DO', 'Request Revision · Return to DO')}</span>
+              <span>{t('ส่งกลับแก้ไข', 'Request Revision')}</span>
             </button>
 
             <button
               type="button"
-              onClick={() => handleStudyDecision('approved')}
-              className={BTN.emerald}
+              onClick={handleProceedToEvaluate}
+              className={BTN.primary}
             >
-              <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-              <span>
-                {t(
-                  `ผ่านการพิจารณา (อนุมัติ ${latestWorkGroup?.versionLabel ?? 'Work v1'}) · เข้าสู่ขั้น CLOSED`,
-                  `Approve (${latestWorkGroup?.versionLabel ?? 'Work v1'}) · Advance to CLOSED`,
-                )}
-              </span>
+              <span>{t('ผ่าน · ประเมินคะแนนต่อ', 'Pass & Evaluate')}</span>
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
-
-          {/* STUDY Step 2: 5-Dimension Evaluation & Program Level */}
-          <div className="mt-6 space-y-4 border-t border-slate-200 pt-6">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 className="text-sm font-bold text-navy-950">
-                  {t(
-                    'แบบประเมินผลงาน 5 ด้าน และระดับโครงการ (STUDY - ประเมินคะแนน)',
-                    '5-Dimension Evaluation & Program Level (STUDY Scoring)',
-                  )}
-                </h3>
-                <p className="mt-0.5 text-xs text-slate-500">
-                  {t(
-                    'เกณฑ์ผ่านส่งประกวด: สมาชิก Working Team อย่างน้อย 2 ใน 3 คนเลือกระดับ CQI_INTERMEDIATE ขึ้นไป (ระบบจะยังไม่แสดงผลรวมจนกว่าสมาชิกประเมินครบ)',
-                    'Contest eligibility requires at least 2 of 3 Working Team members selecting CQI_INTERMEDIATE or higher.',
-                  )}
-                </p>
-              </div>
-              {evalSubmitted && (
-                <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200">
-                  {t('บันทึกผลประเมินแล้ว · รอสมาชิกท่านอื่น', 'Evaluated · Awaiting other members')}
-                </span>
-              )}
-            </div>
-
-            <div className="grid grid-cols-1 gap-3">
-              {[
-                { key: 'Value', desc: t('คุณค่าและผลกระทบต่อคุณภาพบริการ', 'Value & service impact') },
-                { key: 'Acceptable', desc: t('การยอมรับจากผู้เกี่ยวข้องและมาตรฐานวิชาชีพ', 'Stakeholder acceptance') },
-                { key: 'Suitable', desc: t('ความเหมาะสมกับบริบทหน่วยงาน', 'Context suitability') },
-                { key: 'Feasible', desc: t('ความเป็นไปได้ในการนำไปปฏิบัติจริง', 'Practical feasibility') },
-                { key: 'Enduring', desc: t('ความยั่งยืนและการขยายผล', 'Sustainability & scalability') },
-              ].map((dim) => (
-                <div
-                  key={dim.key}
-                  className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200/80 bg-slate-50/50 p-3.5 sm:grid-cols-12 sm:items-center"
-                >
-                  <div className="sm:col-span-4">
-                    <p className="text-xs font-bold text-navy-950">{dim.key}</p>
-                    <p className="text-[11px] text-slate-500">{dim.desc}</p>
-                  </div>
-                  <div className="sm:col-span-2">
-                    <input
-                      type="number"
-                      min={0}
-                      max={20}
-                      disabled={evalSubmitted}
-                      value={scores[dim.key]?.score ?? 0}
-                      onChange={(e) =>
-                        setScores((prev) => ({
-                          ...prev,
-                          [dim.key]: {
-                            ...prev[dim.key],
-                            score: Math.min(20, Math.max(0, Number(e.target.value) || 0)),
-                          },
-                        }))
-                      }
-                      aria-label={`${dim.key} score`}
-                      className={`${INPUT_CLASS} py-1.5 text-center font-mono text-xs`}
-                      placeholder="0-20"
-                    />
-                  </div>
-                  <div className="sm:col-span-6">
-                    <input
-                      type="text"
-                      disabled={evalSubmitted}
-                      value={scores[dim.key]?.note ?? ''}
-                      onChange={(e) =>
-                        setScores((prev) => ({
-                          ...prev,
-                          [dim.key]: { ...prev[dim.key], note: e.target.value },
-                        }))
-                      }
-                      placeholder={t(`ข้อเสนอแนะด้าน ${dim.key}...`, `Comment for ${dim.key}...`)}
-                      className={`${INPUT_CLASS} py-1.5 text-xs`}
-                    />
-                  </div>
+            </>
+          ) : (
+            /* STUDY Step 2: 5-Dimension Evaluation & Program Level (only shown after passing) */
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-3">
+                <div className="flex items-center gap-2 text-xs font-bold text-emerald-900">
+                  <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-hidden="true" />
+                  <span>
+                    {t(
+                      `ผ่านการพิจารณา (${latestWorkGroup?.versionLabel ?? 'Result v1'}) · ขั้นตอนประเมินคะแนน 5 ด้าน`,
+                      `Passed (${latestWorkGroup?.versionLabel ?? 'Result v1'}) · 5-Dimension Evaluation`,
+                    )}
+                  </span>
                 </div>
-              ))}
-            </div>
-
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex flex-wrap items-center gap-2">
-                <label htmlFor="programLevelSelect" className="text-xs font-semibold text-navy-900">
-                  {t('ระดับโครงการ (Program Level):', 'Program Level:')}
-                </label>
-                <select
-                  id="programLevelSelect"
-                  disabled={evalSubmitted}
-                  value={programLevel}
-                  onChange={(e) => setProgramLevel(e.target.value as typeof programLevel)}
-                  className={`${SELECT_CLASS} h-9 text-xs`}
+                <button
+                  type="button"
+                  onClick={() => setStudyPhase('review')}
+                  className={BTN.secondarySm}
                 >
-                  <option value="">{t('เลือกระดับโครงการ...', 'Select Program Level...')}</option>
-                  <option value="SIMPLE_INNOVATIVE">SIMPLE_INNOVATIVE</option>
-                  <option value="CQI_INTERMEDIATE">CQI_INTERMEDIATE</option>
-                  <option value="CQI_STRONGER">CQI_STRONGER</option>
-                  <option value="R2R_RESEARCH">R2R_RESEARCH</option>
-                </select>
+                  <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{t('ย้อนกลับแก้ไขความเห็น', 'Back to Review')}</span>
+                </button>
               </div>
 
-              <button
-                type="button"
-                disabled={evalSubmitted || !programLevel}
-                onClick={() => setConfirmEvalOpen(true)}
-                className={BTN.primary}
-              >
-                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                <span>{t('ส่งผลประเมิน', 'Submit Evaluation')}</span>
-              </button>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-bold text-navy-950">
+                    {t(
+                      'แบบประเมินผลงาน 5 ด้าน และระดับโครงการ (STUDY - ประเมินคะแนน)',
+                      '5-Dimension Evaluation & Program Level (STUDY Scoring)',
+                    )}
+                  </h3>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    {t(
+                      'เกณฑ์ผ่านส่งประกวด: สมาชิก Working Team อย่างน้อย 2 ใน 3 คนเลือกระดับ CQI_INTERMEDIATE ขึ้นไป (ระบบจะยังไม่แสดงผลรวมจนกว่าสมาชิกประเมินครบ)',
+                      'Contest eligibility requires at least 2 of 3 Working Team members selecting CQI_INTERMEDIATE or higher.',
+                    )}
+                  </p>
+                </div>
+                {evalSubmitted && (
+                  <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200">
+                    {t('บันทึกผลประเมินแล้ว · รอสมาชิกท่านอื่น', 'Evaluated · Awaiting other members')}
+                  </span>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 gap-3">
+                {[
+                  { key: 'Value', desc: t('คุณค่าและผลกระทบต่อคุณภาพบริการ', 'Value & service impact') },
+                  { key: 'Acceptable', desc: t('การยอมรับจากผู้เกี่ยวข้องและมาตรฐานวิชาชีพ', 'Stakeholder acceptance') },
+                  { key: 'Suitable', desc: t('ความเหมาะสมกับบริบทหน่วยงาน', 'Context suitability') },
+                  { key: 'Feasible', desc: t('ความเป็นไปได้ในการนำไปปฏิบัติจริง', 'Practical feasibility') },
+                  { key: 'Enduring', desc: t('ความยั่งยืนและการขยายผล', 'Sustainability & scalability') },
+                ].map((dim) => (
+                  <div
+                    key={dim.key}
+                    className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200/80 bg-white p-3.5 sm:grid-cols-12 sm:items-center"
+                  >
+                    <div className="sm:col-span-4">
+                      <p className="text-xs font-bold text-navy-950">{dim.key}</p>
+                      <p className="text-[11px] text-slate-500">{dim.desc}</p>
+                    </div>
+                    <div className="sm:col-span-2">
+                      <input
+                        type="number"
+                        min={0}
+                        max={20}
+                        disabled={evalSubmitted}
+                        value={scores[dim.key]?.score ?? 0}
+                        onChange={(e) =>
+                          setScores((prev) => ({
+                            ...prev,
+                            [dim.key]: {
+                              ...prev[dim.key],
+                              score: Math.min(20, Math.max(0, Number(e.target.value) || 0)),
+                            },
+                          }))
+                        }
+                        aria-label={`${dim.key} score`}
+                        className={`${INPUT_CLASS} h-9 text-center font-mono text-xs`}
+                        placeholder="0-20"
+                      />
+                    </div>
+                    <div className="sm:col-span-6">
+                      <input
+                        type="text"
+                        disabled={evalSubmitted}
+                        value={scores[dim.key]?.note ?? ''}
+                        onChange={(e) =>
+                          setScores((prev) => ({
+                            ...prev,
+                            [dim.key]: { ...prev[dim.key], note: e.target.value },
+                          }))
+                        }
+                        placeholder={t(`ข้อเสนอแนะด้าน ${dim.key}...`, `Comment for ${dim.key}...`)}
+                        className={`${INPUT_CLASS} h-9 text-xs`}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-wrap items-center gap-2">
+                  <label htmlFor="programLevelSelect" className="text-xs font-semibold text-navy-900">
+                    {t('ระดับโครงการ (Program Level):', 'Program Level:')}
+                  </label>
+                  <select
+                    id="programLevelSelect"
+                    disabled={evalSubmitted}
+                    value={programLevel}
+                    onChange={(e) => setProgramLevel(e.target.value as typeof programLevel)}
+                    className={`${SELECT_CLASS} h-9 text-xs`}
+                  >
+                    <option value="">{t('เลือกระดับโครงการ...', 'Select Program Level...')}</option>
+                    <option value="SIMPLE_INNOVATIVE">SIMPLE_INNOVATIVE</option>
+                    <option value="CQI_INTERMEDIATE">CQI_INTERMEDIATE</option>
+                    <option value="CQI_STRONGER">CQI_STRONGER</option>
+                    <option value="R2R_RESEARCH">R2R_RESEARCH</option>
+                  </select>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={evalSubmitted || !programLevel}
+                  onClick={() => setConfirmEvalOpen(true)}
+                  className={BTN.primary}
+                >
+                  <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                  <span>{t('บันทึกผลประเมิน', 'Submit Evaluation')}</span>
+                </button>
+              </div>
             </div>
-          </div>
+          )}
         </div>
       ) : (
         <div className="rounded-2xl border border-amber-200/80 bg-amber-50/70 p-5 text-sm text-amber-900">
@@ -808,6 +844,7 @@ export function JudgeFullReviewPage() {
         onConfirm={() => {
           setConfirmEvalOpen(false);
           setEvalSubmitted(true);
+          handleStudyDecision('approved');
         }}
         onCancel={() => setConfirmEvalOpen(false)}
       />

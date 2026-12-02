@@ -364,12 +364,12 @@ export function canUserStartStep2(_project: QualityProject): boolean {
   return false;
 }
 
-/** Judges only see projects assigned to them (legacy projects without assignment stay visible). */
+/** Judges only see projects explicitly assigned to them. */
 export function isProjectAssignedToJudge(project: QualityProject, judgeId: string): boolean {
   if (project.assignedWorkingTeamIds && project.assignedWorkingTeamIds.length > 0) {
     return project.assignedWorkingTeamIds.includes(judgeId);
   }
-  return !project.assignedJudgeId || project.assignedJudgeId === judgeId;
+  return project.assignedJudgeId === judgeId;
 }
 
 export interface Step1ApprovalProgress {
@@ -486,7 +486,7 @@ export function canAdminCloseProject(project: QualityProject): boolean {
 // ======================================================
 
 export function formatVersionLabel(step: 1 | 2 | 4, version: number): string {
-  const prefix = step === 1 ? 'Plan' : step === 2 ? 'Work' : 'Final';
+  const prefix = step === 1 ? 'Plan' : step === 2 ? 'Result' : 'Final';
   return `${prefix} v${version}`;
 }
 
@@ -542,7 +542,10 @@ export function getStepFileVersions(
       }
       ver = Math.max(1, autoVersion);
     }
-    const label = file.versionLabel || formatVersionLabel(step, ver);
+    const label =
+      step === 2 && (!file.versionLabel || /^Work\s+v\d+$/i.test(file.versionLabel))
+        ? formatVersionLabel(step, ver)
+        : file.versionLabel || formatVersionLabel(step, ver);
     const enriched: UploadedFileMeta = { ...file, version: ver, versionLabel: label };
 
     const existing = byVersion.get(ver);
@@ -581,7 +584,10 @@ export function getApprovedWorkGroup(project: QualityProject): FileVersionGroup 
   const versions = getStepFileVersions(project, 2);
   if (versions.length === 0) return null;
   if (project.approvedWorkVersion) {
-    const match = versions.find((v) => v.versionLabel === project.approvedWorkVersion);
+    const normalized = project.approvedWorkVersion.replace(/^Work\s+v/i, 'Result v');
+    const match = versions.find(
+      (v) => v.versionLabel === normalized || v.versionLabel === project.approvedWorkVersion,
+    );
     if (match) return match;
   }
   return versions[0];

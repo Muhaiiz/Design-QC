@@ -2,7 +2,6 @@ import { ArrowRight, CheckCircle2, FileText } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { PageBackTop } from '../components/ui/PageBackNav';
-import { StatusBadge } from '../components/ui/StatusBadge';
 import { BTN, CARD_CLASS } from '../components/ui/uiTokens';
 import { useLanguage } from '../context/LanguageContext';
 import { useQuality } from '../context/QualityContext';
@@ -12,6 +11,7 @@ import {
   canJudgeReviewFull,
   formatFileSize,
   formatThaiDateTime,
+  getStep1PlanApprovalProgress,
   isProjectAssignedToJudge,
   sortQueueOldestFirst,
 } from '../utils/workflowEngine';
@@ -115,45 +115,78 @@ export function JudgeAssignedTasksPage() {
           </p>
         </div>
       ) : (
-        <div className="space-y-4">
-          {visiblePlan.map((project) => (
-            <div
-              key={project.id}
-              className={`flex flex-col justify-between gap-4 ${CARD_CLASS} p-6 transition-all duration-150 hover:border-crimson-400 sm:flex-row sm:items-center`}
-            >
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="rounded-md bg-indigo-50 px-2 py-0.5 font-mono text-[11px] font-bold text-indigo-700 ring-1 ring-indigo-200/80">
-                    PLAN
-                  </span>
-                  <span className="font-mono text-xs font-bold text-crimson-600 tabular-nums">
-                    {project.projectCode} · {project.category} · {project.department}
-                  </span>
-                  <StatusBadge status={project.status} />
-                </div>
-                <h2 className="mt-1.5 text-lg font-bold text-navy-950">{project.title}</h2>
-                <p className="mt-1 line-clamp-2 text-sm text-slate-600">
-                  {project.aiSummary || project.abstractText}
-                </p>
-                <p className="mt-2 text-xs text-slate-500 tabular-nums">
-                  {t('ผู้รับผิดชอบ', 'Owner')}: {project.ownerName}
-                  {project.assignedJudgeName
-                    ? ` · ${t('มอบหมายให้', 'Assigned to')}: ${project.assignedJudgeName}`
-                    : ''}{' '}
-                  · {t('ส่งต่อเมื่อ', 'Forwarded')} {formatThaiDateTime(project.updatedAt, lang)}
-                </p>
-              </div>
+        <div className="space-y-3">
+          {visiblePlan.map((project) => {
+            const approval = getStep1PlanApprovalProgress(project);
+            const hasApproved = Boolean(
+              currentUser && approval.approvedJudgeIds.includes(currentUser.id),
+            );
 
-              <button
-                type="button"
-                onClick={() => navigate(`/judge/abstracts/${project.id}`)}
-                className={BTN.primary}
+            return (
+              <div
+                key={project.id}
+                className={`flex flex-col justify-between gap-4 ${CARD_CLASS} p-5 transition-all duration-150 hover:border-navy-300 sm:flex-row sm:items-center`}
               >
-                <span>{t('ตรวจ PLAN และให้ข้อเสนอแนะ', 'Review PLAN')}</span>
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </button>
-            </div>
-          ))}
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="rounded-md bg-crimson-50 px-2 py-0.5 font-mono text-[11px] font-bold text-crimson-700 ring-1 ring-crimson-200/70">
+                      {project.projectCode}
+                    </span>
+                    <span className="rounded-md bg-indigo-50 px-2 py-0.5 font-mono text-[11px] font-bold text-indigo-700 ring-1 ring-indigo-200/80">
+                      PLAN
+                    </span>
+                    <span className="text-xs font-medium text-slate-600">
+                      {project.category} · {project.department}
+                    </span>
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums ${
+                        hasApproved
+                          ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
+                          : 'bg-slate-100 text-slate-600'
+                      }`}
+                    >
+                      {hasApproved && (
+                        <CheckCircle2 className="h-3 w-3 text-emerald-600" aria-hidden="true" />
+                      )}
+                      {hasApproved
+                        ? t(
+                            `คุณอนุมัติแล้ว (${approval.approvedCount}/${approval.requiredCount})`,
+                            `Approved (${approval.approvedCount}/${approval.requiredCount})`,
+                          )
+                        : t(
+                            `อนุมัติแล้ว ${approval.approvedCount}/${approval.requiredCount} คน`,
+                            `${approval.approvedCount}/${approval.requiredCount} approved`,
+                          )}
+                    </span>
+                  </div>
+
+                  <h2 className="mt-2 text-base font-bold text-navy-950">{project.title}</h2>
+                  {(project.aiSummary || project.abstractText) && (
+                    <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-slate-600">
+                      {project.aiSummary || project.abstractText}
+                    </p>
+                  )}
+                  <p className="mt-2 text-xs text-slate-500 tabular-nums">
+                    {t('ผู้รับผิดชอบ', 'Owner')}: {project.ownerName} ·{' '}
+                    {t('ส่งต่อเมื่อ', 'Forwarded')} {formatThaiDateTime(project.updatedAt, lang)}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => navigate(`/judge/abstracts/${project.id}`)}
+                  className={hasApproved ? BTN.secondarySm : BTN.primarySm}
+                >
+                  <span>
+                    {hasApproved
+                      ? t('ดูความคืบหน้า', 'View Progress')
+                      : t('พิจารณาแผนงาน', 'Review PLAN')}
+                  </span>
+                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            );
+          })}
 
           {visibleStudy.map((project) => {
             const isFinalChange = canJudgeReviewFinalChange(project);
@@ -164,24 +197,26 @@ export function JudgeAssignedTasksPage() {
             return (
               <div
                 key={project.id}
-                className={`flex flex-col justify-between gap-4 ${CARD_CLASS} p-6 transition-all duration-150 hover:border-crimson-400 sm:flex-row sm:items-center`}
+                className={`flex flex-col justify-between gap-4 ${CARD_CLASS} p-5 transition-all duration-150 hover:border-navy-300 sm:flex-row sm:items-center`}
               >
                 <div className="min-w-0 flex-1 space-y-2">
                   <div className="flex flex-wrap items-center gap-2">
+                    <span className="rounded-md bg-crimson-50 px-2 py-0.5 font-mono text-[11px] font-bold text-crimson-700 ring-1 ring-crimson-200/70">
+                      {project.projectCode}
+                    </span>
                     <span className="rounded-md bg-amber-50 px-2 py-0.5 font-mono text-[11px] font-bold text-amber-800 ring-1 ring-amber-200/80">
                       STUDY
                     </span>
-                    <span className="font-mono text-xs font-bold text-crimson-600 tabular-nums">
-                      {project.projectCode} · {project.category} · {project.department}
+                    <span className="text-xs font-medium text-slate-600">
+                      {project.category} · {project.department}
                     </span>
-                    <StatusBadge status={project.status} />
                   </div>
-                  <h2 className="text-lg font-bold text-navy-950">{project.title}</h2>
+                  <h2 className="text-base font-bold text-navy-950">{project.title}</h2>
                   {activeFile && (
                     <div className="inline-flex flex-wrap items-center gap-2 rounded-xl border border-navy-200 bg-navy-50/70 px-3 py-1.5 text-xs text-navy-900">
                       <FileText className="h-3.5 w-3.5 text-crimson-600" aria-hidden="true" />
                       <span className="rounded bg-navy-900 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
-                        {activeFile.versionLabel ?? 'Work v1'}
+                        {activeFile.versionLabel ?? 'Result v1'}
                       </span>
                       <span className="font-semibold">{activeFile.fileName}</span>
                       <span className="text-slate-500 tabular-nums">
@@ -204,14 +239,14 @@ export function JudgeAssignedTasksPage() {
                 <button
                   type="button"
                   onClick={() => navigate(`/judge/full-reviews/${project.id}`)}
-                  className={BTN.primary}
+                  className={BTN.primarySm}
                 >
                   <span>
                     {isFinalChange
                       ? t('พิจารณาการเปลี่ยนแปลง', 'Review Final Change')
                       : t('ตรวจ STUDY และให้ข้อเสนอแนะ', 'Review STUDY & Coach')}
                   </span>
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
               </div>
             );

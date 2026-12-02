@@ -87,7 +87,7 @@ export function JudgeFullListPage() {
                     <div className="inline-flex flex-wrap items-center gap-2 rounded-xl border border-navy-200 bg-navy-50/70 px-3 py-1.5 text-xs text-navy-900">
                       <FileText className="h-3.5 w-3.5 text-crimson-600" aria-hidden="true" />
                       <span className="rounded bg-navy-900 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
-                        {activeFile.versionLabel ?? 'Work v1'}
+                        {activeFile.versionLabel ?? 'Result v1'}
                       </span>
                       <span className="font-semibold">{activeFile.fileName}</span>
                       <span className="text-slate-500 tabular-nums">
