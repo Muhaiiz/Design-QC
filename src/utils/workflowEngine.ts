@@ -372,6 +372,56 @@ export function isProjectAssignedToJudge(project: QualityProject, judgeId: strin
   return !project.assignedJudgeId || project.assignedJudgeId === judgeId;
 }
 
+export interface Step1ApprovalProgress {
+  currentPlanVer: string;
+  teamIds: string[];
+  approvedJudgeIds: string[];
+  requiredCount: number;
+  approvedCount: number;
+  allApproved: boolean;
+}
+
+/** Tracks per-member Working Team approvals for the latest Step 1 Plan version (unanimous required). */
+export function getStep1PlanApprovalProgress(project: QualityProject): Step1ApprovalProgress {
+  const currentPlanVer = getLatestStepVersionLabel(project, 1) ?? 'Plan v1';
+  const teamIds =
+    project.assignedWorkingTeamIds && project.assignedWorkingTeamIds.length > 0
+      ? project.assignedWorkingTeamIds
+      : project.assignedJudgeId
+        ? [project.assignedJudgeId]
+        : [];
+
+  const approvedSet = new Set<string>();
+  for (const c of project.comments ?? []) {
+    if (
+      c.authorRole === 'judge' &&
+      c.step === 1 &&
+      c.decision === 'approved' &&
+      (c.fileVersion ?? 'Plan v1') === currentPlanVer &&
+      (teamIds.length === 0 || teamIds.includes(c.authorId))
+    ) {
+      approvedSet.add(c.authorId);
+    }
+  }
+
+  const approvedJudgeIds = Array.from(approvedSet);
+  const requiredCount = Math.max(1, teamIds.length);
+  const approvedCount = approvedJudgeIds.length;
+  const allApproved =
+    teamIds.length > 0
+      ? teamIds.every((id) => approvedSet.has(id))
+      : approvedCount >= 1;
+
+  return {
+    currentPlanVer,
+    teamIds,
+    approvedJudgeIds,
+    requiredCount,
+    approvedCount,
+    allApproved,
+  };
+}
+
 /** Role-based file access check: Closed projects are public in Repository; active ones require owner/Admin/assigned Judge. */
 export function canAccessProjectFiles(
   project: QualityProject,

@@ -36,6 +36,7 @@ import {
   getApprovedWorkGroup,
   getLatestStepVersionLabel,
   getNextStepVersionNumber,
+  getStep1PlanApprovalProgress,
   isProjectAssignedToJudge,
 } from '../utils/workflowEngine';
 
@@ -757,12 +758,40 @@ export function QualityProvider({ children }: { children: ReactNode }) {
       return { ok: false, error: 'กรุณาระบุข้อเสนอแนะหรือเหตุผลประกอบการพิจารณา' };
     }
 
+    const progress = getStep1PlanApprovalProgress(target);
+    if (decision === 'approved' && progress.approvedJudgeIds.includes(currentUser.id)) {
+      return {
+        ok: false,
+        error: 'คุณได้อนุมัติแผนงานเวอร์ชันนี้แล้ว (รอสมาชิก Working Team ท่านอื่นพิจารณา)',
+      };
+    }
+
     const now = new Date().toISOString();
+    const currentPlanVer = progress.currentPlanVer;
+    const willAllApprove =
+      decision === 'approved' &&
+      (progress.teamIds.length === 0 ||
+        progress.teamIds.every(
+          (id) => id === currentUser.id || progress.approvedJudgeIds.includes(id),
+        ));
+    const nextApprovedCount =
+      decision === 'approved'
+        ? Math.min(progress.requiredCount, progress.approvedCount + 1)
+        : progress.approvedCount;
+
     const nextStatus: WorkflowStatus =
-      decision === 'approved' ? 'In Progress' : 'Abstract Revision Required';
-    const nextStep: PdcaStep = decision === 'approved' ? 2 : 1;
-    const currentPlanVer = getLatestStepVersionLabel(target, 1) ?? 'Plan v1';
-    const reviewStatus = decision === 'approved' ? ('approved' as const) : ('revision_requested' as const);
+      decision === 'approved'
+        ? willAllApprove
+          ? 'In Progress'
+          : 'Pending Judge Abstract'
+        : 'Abstract Revision Required';
+    const nextStep: PdcaStep = willAllApprove ? 2 : 1;
+    const reviewStatus =
+      decision === 'approved'
+        ? willAllApprove
+          ? ('approved' as const)
+          : ('pending' as const)
+        : ('revision_requested' as const);
     const eventSuffix = `${currentPlanVer}-${target.history.length + 1}`;
     const attachmentMeta: UploadedFileMeta | undefined = attachmentFile
       ? {
@@ -814,8 +843,10 @@ export function QualityProvider({ children }: { children: ReactNode }) {
             id: `his-${Date.now()}`,
             action:
               decision === 'approved'
-                ? 'Judge อนุมัติแผนงาน · เปลี่ยนสถานะเข้าสู่ขั้นตอน DO อัตโนมัติ'
-                : 'Judge ไม่อนุมัติแผนงาน · ส่งกลับให้ User แก้ไขและส่งใหม่',
+                ? willAllApprove
+                  ? 'Working Team อนุมัติแผนงานครบทุกคน · เปลี่ยนสถานะเข้าสู่ขั้นตอน DO อัตโนมัติ'
+                  : `${currentUser.name} อนุมัติแผนงาน (${nextApprovedCount}/${progress.requiredCount} คน) · รอสมาชิก Working Team ท่านอื่น`
+                : 'Working Team ส่งแผนงานกลับให้ User แก้ไขและส่งใหม่',
             fromStatus: p.status,
             toStatus: nextStatus,
             actorName: currentUser.name,
@@ -825,11 +856,13 @@ export function QualityProvider({ children }: { children: ReactNode }) {
           },
         ],
       }),
-      {
-        type: decision === 'approved' ? 'plan_approved' : 'plan_rejected',
-        suffix: eventSuffix,
-        nowIso: now,
-      },
+      decision === 'revision_required' || willAllApprove
+        ? {
+            type: decision === 'approved' ? 'plan_approved' : 'plan_rejected',
+            suffix: eventSuffix,
+            nowIso: now,
+          }
+        : undefined,
     );
 
     return updated ? { ok: true, data: updated } : { ok: false, error: 'บันทึกผลพิจารณาไม่สำเร็จ' };

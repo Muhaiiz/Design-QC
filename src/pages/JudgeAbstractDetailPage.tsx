@@ -22,6 +22,7 @@ import type { UploadedFileMeta } from '../types/quality';
 import {
   canJudgeReviewAbstract,
   formatFileSize,
+  getStep1PlanApprovalProgress,
   isProjectAssignedToJudge,
 } from '../utils/workflowEngine';
 
@@ -29,7 +30,7 @@ export function JudgeAbstractDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { t } = useLanguage();
-  const { projects, currentUser, judgeReviewAbstract } = useQuality();
+  const { projects, accounts, currentUser, judgeReviewAbstract } = useQuality();
 
   const project = projects.find((p) => p.id === id);
   const [comment, setComment] = useState('');
@@ -51,6 +52,10 @@ export function JudgeAbstractDetailPage() {
 
   const assignedToMe = !currentUser || isProjectAssignedToJudge(project, currentUser.id);
   const allowed = canJudgeReviewAbstract(project) && assignedToMe;
+  const planApproval = getStep1PlanApprovalProgress(project);
+  const hasAlreadyApproved = Boolean(
+    currentUser && planApproval.approvedJudgeIds.includes(currentUser.id),
+  );
 
   const handleDecision = (decision: 'approved' | 'revision_required') => {
     setErrorMsg('');
@@ -93,11 +98,48 @@ export function JudgeAbstractDetailPage() {
             </h1>
             <p className="mt-1 text-xs text-slate-600">
               {t(
-                'หากผ่านการพิจารณา ระบบจะบันทึกผลการอนุมัติ แจ้งเตือน User และเปลี่ยนสถานะเข้าสู่ขั้นตอน DO โดยอัตโนมัติ (ไม่มีการจัดคิวนำเสนอในขั้น PLAN)',
-                'If approved, the project automatically advances directly to Step 2 (DO) and notifies the User.',
+                `ต้องได้รับการอนุมัติจากสมาชิก Working Team ครบทุกคน (${planApproval.requiredCount} คน) จึงจะเข้าสู่ขั้นตอน DO โดยอัตโนมัติ`,
+                `All ${planApproval.requiredCount} Working Team members must approve before advancing automatically to Step 2 (DO).`,
               )}
             </p>
           </div>
+
+          {planApproval.teamIds.length > 0 && (
+            <div className="rounded-xl border border-navy-200/80 bg-white p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-bold text-navy-900">
+                  {t(
+                    `ความคืบหน้าการอนุมัติ (${planApproval.currentPlanVer})`,
+                    `Approval Progress (${planApproval.currentPlanVer})`,
+                  )}
+                </p>
+                <span className="font-mono text-xs font-semibold text-navy-700 tabular-nums">
+                  {planApproval.approvedCount} / {planApproval.requiredCount} {t('คน', 'approved')}
+                </span>
+              </div>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {planApproval.teamIds.map((memberId) => {
+                  const member = accounts.find((a) => a.id === memberId);
+                  const isApproved = planApproval.approvedJudgeIds.includes(memberId);
+                  return (
+                    <span
+                      key={memberId}
+                      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${
+                        isApproved
+                          ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200'
+                          : 'bg-slate-50 text-slate-600 ring-1 ring-slate-200'
+                      }`}
+                    >
+                      {isApproved && (
+                        <CheckCircle2 className="h-3 w-3 text-emerald-600" aria-hidden="true" />
+                      )}
+                      <span>{member?.name ?? memberId}</span>
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* Quick Side-by-Side AI Summary & Real Plan File */}
           <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
@@ -174,93 +216,109 @@ export function JudgeAbstractDetailPage() {
             </div>
           )}
 
-          <div>
-            <label htmlFor="judgeAbsComment" className="block text-xs font-semibold text-slate-800">
-              {t('ความเห็น / ข้อเสนอแนะเชิงพัฒนา (Comment / Coaching)', 'Developmental Feedback (Comment / Coaching)')}{' '}
-              <span className="text-rose-600">*</span>
-            </label>
-            <textarea
-              id="judgeAbsComment"
-              rows={4}
-              value={comment}
-              onChange={(e) => setComment(e.target.value)}
-              placeholder={t(
-                'เช่น วัตถุประสงค์และตัวชี้วัดมีความชัดเจน แนะนำให้ระบุเกณฑ์การวัดผล Baseline ก่อนเริ่มดำเนินการ...',
-                'e.g., Objectives and KPIs are clear. Recommend defining baseline metrics before implementation...',
-              )}
-              className={`mt-1.5 leading-relaxed ${INPUT_CLASS}`}
-            />
-          </div>
-
-          <div className="rounded-xl border border-slate-200 bg-white p-3.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs font-semibold text-slate-700">
-                <Upload className="h-3.5 w-3.5 text-navy-700" aria-hidden="true" />
-                <span>
-                  {t(
-                    'แนบไฟล์ PDF ประกอบการตีกลับ / ข้อเสนอแนะ (ไม่บังคับ)',
-                    'Attach Annotated Feedback PDF (Optional)',
+          {hasAlreadyApproved ? (
+            <div className="flex items-start gap-2.5 rounded-xl border border-emerald-200/80 bg-emerald-50/70 p-4 text-sm text-emerald-900">
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
+              <span>
+                {t(
+                  `คุณได้อนุมัติแผนงาน (${planApproval.currentPlanVer}) เรียบร้อยแล้ว · กำลังรอสมาชิก Working Team ท่านอื่นพิจารณาให้ครบทุกคน`,
+                  `You have already approved ${planApproval.currentPlanVer}. Waiting for remaining Working Team members.`,
+                )}
+              </span>
+            </div>
+          ) : (
+            <>
+              <div>
+                <label htmlFor="judgeAbsComment" className="block text-xs font-semibold text-slate-800">
+                  {t('ความเห็น / ข้อเสนอแนะเชิงพัฒนา (Comment / Coaching)', 'Developmental Feedback (Comment / Coaching)')}{' '}
+                  <span className="text-rose-600">*</span>
+                </label>
+                <textarea
+                  id="judgeAbsComment"
+                  rows={4}
+                  value={comment}
+                  onChange={(e) => setComment(e.target.value)}
+                  placeholder={t(
+                    'เช่น วัตถุประสงค์และตัวชี้วัดมีความชัดเจน แนะนำให้ระบุเกณฑ์การวัดผล Baseline ก่อนเริ่มดำเนินการ...',
+                    'e.g., Objectives and KPIs are clear. Recommend defining baseline metrics before implementation...',
                   )}
-                </span>
+                  className={`mt-1.5 leading-relaxed ${INPUT_CLASS}`}
+                />
               </div>
 
-              {attachmentFile ? (
-                <div className="flex items-center gap-2">
-                  <span className="max-w-[240px] truncate rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-navy-900">
-                    {attachmentFile.name} ({formatFileSize(attachmentFile.size)})
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setAttachmentFile(null)}
-                    className="inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold text-rose-600 hover:bg-rose-50"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{t('ลบ', 'Remove')}</span>
-                  </button>
+              <div className="rounded-xl border border-slate-200 bg-white p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-slate-700">
+                    <Upload className="h-3.5 w-3.5 text-navy-700" aria-hidden="true" />
+                    <span>
+                      {t(
+                        'แนบไฟล์ PDF ประกอบการตีกลับ / ข้อเสนอแนะ (ไม่บังคับ)',
+                        'Attach Annotated Feedback PDF (Optional)',
+                      )}
+                    </span>
+                  </div>
+
+                  {attachmentFile ? (
+                    <div className="flex items-center gap-2">
+                      <span className="max-w-[240px] truncate rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-navy-900">
+                        {attachmentFile.name} ({formatFileSize(attachmentFile.size)})
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setAttachmentFile(null)}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold text-rose-600 hover:bg-rose-50"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>{t('ลบ', 'Remove')}</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-navy-200 bg-navy-50 px-3 py-1.5 text-xs font-semibold text-navy-900 transition-colors hover:bg-navy-100">
+                      <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{t('เลือกไฟล์ PDF', 'Choose PDF')}</span>
+                      <input
+                        type="file"
+                        accept="application/pdf,.pdf"
+                        className="hidden"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0] ?? null;
+                          if (file && !file.name.toLowerCase().endsWith('.pdf')) {
+                            setErrorMsg(t('รองรับเฉพาะไฟล์ PDF เท่านั้น', 'Only PDF files are supported.'));
+                            return;
+                          }
+                          setErrorMsg('');
+                          setAttachmentFile(file);
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+                  )}
                 </div>
-              ) : (
-                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-navy-200 bg-navy-50 px-3 py-1.5 text-xs font-semibold text-navy-900 transition-colors hover:bg-navy-100">
-                  <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{t('เลือกไฟล์ PDF', 'Choose PDF')}</span>
-                  <input
-                    type="file"
-                    accept="application/pdf,.pdf"
-                    className="hidden"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0] ?? null;
-                      if (file && !file.name.toLowerCase().endsWith('.pdf')) {
-                        setErrorMsg(t('รองรับเฉพาะไฟล์ PDF เท่านั้น', 'Only PDF files are supported.'));
-                        return;
-                      }
-                      setErrorMsg('');
-                      setAttachmentFile(file);
-                      e.target.value = '';
-                    }}
-                  />
-                </label>
-              )}
-            </div>
-          </div>
+              </div>
 
-          <div className="flex flex-wrap items-center justify-end gap-3">
-            <button
-              type="button"
-              onClick={() => handleDecision('revision_required')}
-              className={BTN.dangerSoft}
-            >
-              <RotateCcw className="h-4 w-4" aria-hidden="true" />
-              <span>{t('ไม่ผ่าน · ส่งกลับ User แก้ไข', 'Not Approved · Return to User')}</span>
-            </button>
+              <div className="flex flex-wrap items-center justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => handleDecision('revision_required')}
+                  className={BTN.dangerSoft}
+                >
+                  <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                  <span>{t('ไม่ผ่าน · ส่งกลับ User แก้ไข', 'Not Approved · Return to User')}</span>
+                </button>
 
-            <button
-              type="button"
-              onClick={() => handleDecision('approved')}
-              className={BTN.emerald}
-            >
-              <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-              <span>{t('อนุมัติแผนงาน · เข้าสู่ขั้น DO อัตโนมัติ', 'Approve Plan · Enter DO Automatically')}</span>
-            </button>
-          </div>
+                <button
+                  type="button"
+                  onClick={() => handleDecision('approved')}
+                  className={BTN.emerald}
+                >
+                  <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                  <span>
+                    {t('อนุมัติแผนงาน', 'Approve Plan')}
+                  </span>
+                </button>
+              </div>
+            </>
+          )}
         </div>
       ) : (
         <div className="rounded-2xl border border-amber-200/80 bg-amber-50/70 p-5 text-sm text-amber-900">
