@@ -1,9 +1,7 @@
 import {
   AlertCircle,
-  ArrowRight,
   CalendarPlus,
   CheckCircle2,
-  RotateCcw,
 } from 'lucide-react';
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
@@ -17,8 +15,6 @@ import {
   PRESENTATION_LOCATIONS,
   PRESENTATION_TIME_SLOTS,
   canAdminCloseProject,
-  canAdminReviewAbstract,
-  canAdminReviewFinal,
   canAdminScheduleFinal,
 } from '../utils/workflowEngine';
 
@@ -26,17 +22,12 @@ export function AdminProjectDetailPage() {
   const { id } = useParams<{ id: string }>();
   const {
     projects,
-    accounts,
-    adminReviewAbstract,
-    adminReviewFinalSubmission,
     adminAssignFinalAppointment,
     adminCloseProject,
   } = useQuality();
   const { t } = useLanguage();
 
   const project = projects.find((p) => p.id === id);
-  const activeJudges = accounts.filter((a) => a.role === 'judge' && a.active);
-  const [selectedJudgeId, setSelectedJudgeId] = useState(project?.assignedJudgeId ?? '');
   const [comment, setComment] = useState('');
   const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
@@ -58,32 +49,9 @@ export function AdminProjectDetailPage() {
     );
   }
 
-  const canReviewAbs = canAdminReviewAbstract(project);
-  const canReviewFinal = canAdminReviewFinal(project);
   const canSchedFinal = canAdminScheduleFinal(project);
   const canClose = canAdminCloseProject(project);
-  const hasAnyAction = canReviewAbs || canReviewFinal || canSchedFinal || canClose;
-
-  const handleAbstractDecision = (decision: 'forwarded' | 'revision_required') => {
-    setNotice(null);
-    const judgeId = selectedJudgeId || project.assignedJudgeId || '';
-    const res = adminReviewAbstract(project.id, decision, comment, judgeId);
-    if (!res.ok) {
-      setNotice({ type: 'err', text: res.error || t('ดำเนินการไม่สำเร็จ', 'Action failed') });
-      return;
-    }
-    setComment('');
-    setNotice({
-      type: 'ok',
-      text:
-        decision === 'forwarded'
-          ? t(
-              `มอบหมายและส่งแผนงานให้ ${res.data?.assignedJudgeName ?? 'Judge'} พิจารณาแล้ว`,
-              `Assigned and forwarded plan to ${res.data?.assignedJudgeName ?? 'Judge'}.`,
-            )
-          : t('ส่งแผนงานกลับให้ผู้ส่งผลงานแก้ไขแล้ว', 'Plan returned to submitter for revision.'),
-    });
-  };
+  const hasAnyAction = canSchedFinal || canClose;
 
   const handleAssignSchedule = () => {
     setNotice(null);
@@ -108,29 +76,6 @@ export function AdminProjectDetailPage() {
         'กำหนดวันนำเสนอผลงาน (.ics) และปิดโครงการสมบูรณ์ (Closed) ขึ้นคลังผลงานอัตโนมัติเรียบร้อยแล้ว',
         'Presentation scheduled (.ics downloaded) and project automatically Closed.',
       ),
-    });
-  };
-
-  const handleFinalReviewDecision = (decision: 'approved' | 'revision_required') => {
-    setNotice(null);
-    const res = adminReviewFinalSubmission(project.id, decision, comment);
-    if (!res.ok) {
-      setNotice({ type: 'err', text: res.error || t('ดำเนินการไม่สำเร็จ', 'Action failed') });
-      return;
-    }
-    setComment('');
-    setNotice({
-      type: 'ok',
-      text:
-        decision === 'approved'
-          ? t(
-              'ยืนยันเอกสารฉบับสุดท้ายครบถ้วนแล้ว สามารถกำหนดวัน-เวลานำเสนอด้านล่างได้ทันที',
-              'Final documents verified; you can schedule the presentation below.',
-            )
-          : t(
-              'ส่งกลับให้ User แก้ไขเอกสารภายในขั้น CLOSED เรียบร้อยแล้ว (ไม่ย้อนกลับ DO / STUDY)',
-              'Returned to submitter for revision within Step 4 (Closed).',
-            ),
     });
   };
 
@@ -187,13 +132,9 @@ export function AdminProjectDetailPage() {
               {t('Admin Action Panel · การดำเนินการของเจ้าหน้าที่ศูนย์คุณภาพ', 'Admin Action Panel')}
             </p>
             <h2 className="mt-1 text-base font-bold text-navy-950">
-              {canReviewAbs
-                ? t('ตรวจสอบบทสรุป AI และเลือกกรรมการ (Judge) · Step 1: Plan', 'Review AI Summary & Assign Judge · Step 1')
-                : canReviewFinal
-                  ? t('ตรวจสอบความครบถ้วนเอกสารฉบับสุดท้าย (Step 4: Closed)', 'Verify Final Package Completeness (Step 4)')
-                  : canSchedFinal
-                    ? t('จัดคิวนำเสนอผลงาน & สร้างไฟล์ .ics (Step 4: Closed)', 'Schedule Presentation & .ics (Step 4)')
-                    : t('ยืนยันการนำเสนอเสร็จสิ้นและปิดโครงการ (Step 4: Closed)', 'Confirm Presentation Completed & Close Project')}
+              {canSchedFinal
+                ? t('จัดคิวนำเสนอผลงาน & สร้างไฟล์ .ics (Step 4: Closed)', 'Schedule Presentation & .ics (Step 4)')
+                : t('ยืนยันการนำเสนอเสร็จสิ้นและปิดโครงการ (Step 4: Closed)', 'Confirm Presentation Completed & Close Project')}
             </h2>
           </div>
 
@@ -262,30 +203,6 @@ export function AdminProjectDetailPage() {
             </div>
           ) : (
             <>
-              {canReviewAbs && (
-                <div>
-                  <label htmlFor="adminAssignJudge" className="block text-xs font-bold text-navy-950">
-                    {t('เลือกกรรมการ (Judge) ที่เหมาะสมกับโครงการ *', 'Select Judge to Assign *')}
-                  </label>
-                  <select
-                    id="adminAssignJudge"
-                    value={selectedJudgeId || project.assignedJudgeId || ''}
-                    onChange={(e) => setSelectedJudgeId(e.target.value)}
-                    className={`mt-1.5 block w-full py-2 ${SELECT_CLASS}`}
-                  >
-                    <option value="">
-                      {t('-- กรุณาเลือกกรรมการ (Judge) ก่อนกดส่งมอบหมาย --', '-- Select a Judge --')}
-                    </option>
-                    {activeJudges.map((j) => (
-                      <option key={j.id} value={j.id}>
-                        {j.name}
-                        {j.specialty ? ` · ${j.specialty}` : ` · ${j.department}`}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
-
               <div>
                 <label htmlFor="adminDetailCmt" className="block text-xs font-semibold text-slate-700">
                   {t('หมายเหตุ / ความเห็นจาก Admin', 'Admin Notes / Feedback')}
@@ -304,48 +221,6 @@ export function AdminProjectDetailPage() {
               </div>
 
               <div className="flex flex-wrap items-center justify-end gap-2.5">
-                {canReviewAbs && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => handleAbstractDecision('revision_required')}
-                      className={BTN.dangerSoft}
-                    >
-                      <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>{t('ส่งกลับ User แก้ไข', 'Return for Revision')}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleAbstractDecision('forwarded')}
-                      className={BTN.primary}
-                    >
-                      <span>{t('มอบหมายและส่งผลงานให้ Judge', 'Assign & Forward to Judge')}</span>
-                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                    </button>
-                  </>
-                )}
-
-                {canReviewFinal && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => handleFinalReviewDecision('revision_required')}
-                      className={BTN.dangerSoft}
-                    >
-                      <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>{t('ข้อมูลไม่ครบ · ส่งแก้ในขั้น CLOSED', 'Incomplete · Return in CLOSED')}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleFinalReviewDecision('approved')}
-                      className={BTN.emerald}
-                    >
-                      <span>{t('เอกสารครบถ้วน · พร้อมจัดคิวนำเสนอ', 'Complete · Ready to Schedule')}</span>
-                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                    </button>
-                  </>
-                )}
-
                 {canClose && (
                   <button type="button" onClick={handleClose} className={BTN.emerald}>
                     <CheckCircle2 className="h-4 w-4" aria-hidden="true" />

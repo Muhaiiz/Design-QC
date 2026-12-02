@@ -34,7 +34,6 @@ import {
 import { PdfPreviewModal } from './PdfPreviewModal';
 import { ProjectTimelineTracker } from './ProjectTimelineTracker';
 import { MedalBadge, StatusBadge } from './StatusBadge';
-import { WorkflowStepper } from './WorkflowStepper';
 import { BTN } from './uiTokens';
 
 type DetailTab = 'overview' | 'documents' | 'feedback' | 'history';
@@ -280,9 +279,6 @@ export function ProjectDetailContent({ project }: { project: QualityProject }) {
           )}
         </div>
       </div>
-
-      {/* 4-Step PDCA Stepper */}
-      <WorkflowStepper project={project} />
 
       {/* Tab Navigation */}
       <div className="overflow-x-auto">

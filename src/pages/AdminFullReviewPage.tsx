@@ -12,7 +12,6 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { PageBackBottom, PageBackTop } from '../components/ui/PageBackNav';
 import { PdfPreviewModal } from '../components/ui/PdfPreviewModal';
-import { StatusBadge } from '../components/ui/StatusBadge';
 import { BTN, CARD_CLASS, INPUT_CLASS } from '../components/ui/uiTokens';
 import { useLanguage } from '../context/LanguageContext';
 import { useQuality } from '../context/QualityContext';
@@ -142,17 +141,27 @@ export function AdminFullReviewPage({ embedded = false }: { embedded?: boolean }
                 <div className="flex flex-wrap items-center justify-between gap-4">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <p className="font-mono text-xs font-bold text-crimson-600 tabular-nums">
-                        {project.projectCode} · {project.category} · {project.department}
-                      </p>
+                      <span className="rounded-md bg-crimson-50 px-2 py-0.5 font-mono text-[11px] font-bold text-crimson-700 ring-1 ring-crimson-200/70">
+                        {project.projectCode}
+                      </span>
+                      <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+                        {project.category}
+                      </span>
+                      <span className="text-xs text-slate-400">·</span>
+                      <span className="text-xs font-medium text-slate-700">
+                        {project.department}
+                      </span>
                       <span className="rounded bg-navy-900 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
                         {verLabel}
                       </span>
-                      <StatusBadge status={project.status} />
                     </div>
-                    <h2 className="mt-1 text-base font-bold text-navy-950 sm:text-lg">
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/admin/projects/${project.id}`)}
+                      className="mt-1.5 block cursor-pointer text-left text-base font-bold text-navy-950 hover:text-crimson-600 hover:underline sm:text-lg"
+                    >
                       {project.title}
-                    </h2>
+                    </button>
                     <p className="mt-0.5 text-xs text-slate-600 tabular-nums">
                       {t('ผู้รับผิดชอบ', 'Owner')}: {project.ownerName}
                       {project.assignedJudgeName
@@ -163,23 +172,13 @@ export function AdminFullReviewPage({ embedded = false }: { embedded?: boolean }
                     </p>
                   </div>
 
-                  <div className="flex shrink-0 items-center gap-2">
+                  <div className="flex shrink-0 items-center">
                     <button
                       type="button"
-                      onClick={() => navigate(`/admin/projects/${project.id}`)}
-                      className={BTN.secondarySm}
+                      onClick={() => navigate(`/admin/document-review/${project.id}`)}
+                      className={BTN.primarySm}
                     >
-                      <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>{t('รายละเอียด', 'Details')}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setExpandedId(isExpanded ? null : project.id)}
-                      className={isExpanded ? BTN.secondarySm : BTN.primarySm}
-                    >
-                      <span>
-                        {isExpanded ? t('ย่อ', 'Collapse') : t('ตรวจสอบเอกสาร', 'Review')}
-                      </span>
+                      <span>{t('ตรวจสอบเอกสาร', 'Review')}</span>
                     </button>
                   </div>
                 </div>

@@ -107,6 +107,13 @@ function getAdminBreadcrumbs(
   ) {
     return [dash, { label: t('ตรวจสอบเอกสาร', 'Document Review') }];
   }
+  if (/^\/admin\/document-review\/[^/]+$/.test(pathname)) {
+    return [
+      dash,
+      { label: t('ตรวจสอบเอกสาร', 'Document Review'), to: '/admin/document-review' },
+      { label: t('พิจารณาเอกสาร', 'Review Detail') },
+    ];
+  }
   if (pathname === '/admin/working-team') {
     return [dash, { label: t('จัดการ Working Team', 'Manage Working Team') }];
   }

@@ -66,13 +66,13 @@ export function AdminDashboardPage() {
       ...pendingAbstracts.map((project) => ({
         project,
         actionLabel: t('ตรวจสอบเอกสาร (PLAN)', 'Review Document (PLAN)'),
-        to: '/admin/document-review',
+        to: `/admin/document-review/${project.id}`,
         icon: ClipboardCheck,
       })),
       ...pendingFinalReview.map((project) => ({
         project,
         actionLabel: t('ตรวจเอกสารสุดท้าย (CLOSED)', 'Verify Final (CLOSED)'),
-        to: '/admin/document-review',
+        to: `/admin/document-review/${project.id}`,
         icon: FileCheck2,
       })),
       ...readyToClose.map((project) => ({
