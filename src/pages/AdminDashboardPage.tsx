@@ -1,8 +1,6 @@
 import {
   ArrowRight,
-  Award,
   BookMarked,
-  CalendarClock,
   CheckCircle2,
   ClipboardCheck,
   Clock,
@@ -14,18 +12,25 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AnalyticsCharts } from '../components/ui/AnalyticsCharts';
+import {
+  DashboardOverviewCards,
+  DepartmentAndCategoryRow,
+  matchesFiscalYear,
+  PdcaTrendAndGaugeRow,
+  YearlyComparisonChart,
+  type DashboardKpiCard,
+  type FiscalYearFilter,
+} from '../components/dashboard/DashboardSections';
 import { ProjectTimelineTracker } from '../components/ui/ProjectTimelineTracker';
-import { MedalBadge, StatusBadge, StepTextLabel } from '../components/ui/StatusBadge';
-import { BTN, CARD_CLASS } from '../components/ui/uiTokens';
+import { StatusBadge, StepTextLabel } from '../components/ui/StatusBadge';
+import { BTN, CARD_CLASS, SELECT_CLASS } from '../components/ui/uiTokens';
 import { useLanguage } from '../context/LanguageContext';
 import { useQuality } from '../context/QualityContext';
-import type { QualityProject } from '../types/quality';
+import type { PdcaStep, QualityProject } from '../types/quality';
 import {
   canAdminCloseProject,
   canAdminReviewAbstract,
   canAdminReviewFinal,
-  canAdminScheduleFinal,
   computeDashboardAnalytics,
   formatThaiDateTime,
   sortQueueOldestFirst,
@@ -36,24 +41,28 @@ export function AdminDashboardPage() {
   const { currentUser, projects } = useQuality();
   const { lang, t } = useLanguage();
   const [showAllQueue, setShowAllQueue] = useState(false);
+  const [fiscalYearFilter, setFiscalYearFilter] = useState<FiscalYearFilter>('2569');
+  const [stepFilter, setStepFilter] = useState<'all' | PdcaStep>('all');
+  const [tableTerm, setTableTerm] = useState('');
 
-  const analytics = useMemo(() => computeDashboardAnalytics(projects), [projects]);
+  const scopedProjects = useMemo(
+    () => projects.filter((p) => matchesFiscalYear(p, fiscalYearFilter)),
+    [projects, fiscalYearFilter],
+  );
+
+  const analytics = useMemo(() => computeDashboardAnalytics(scopedProjects), [scopedProjects]);
 
   const pendingAbstracts = useMemo(
-    () => sortQueueOldestFirst(projects.filter(canAdminReviewAbstract)),
-    [projects],
+    () => sortQueueOldestFirst(scopedProjects.filter(canAdminReviewAbstract)),
+    [scopedProjects],
   );
   const pendingFinalReview = useMemo(
-    () => sortQueueOldestFirst(projects.filter(canAdminReviewFinal)),
-    [projects],
-  );
-  const pendingScheduling = useMemo(
-    () => sortQueueOldestFirst(projects.filter(canAdminScheduleFinal)),
-    [projects],
+    () => sortQueueOldestFirst(scopedProjects.filter(canAdminReviewFinal)),
+    [scopedProjects],
   );
   const readyToClose = useMemo(
-    () => sortQueueOldestFirst(projects.filter(canAdminCloseProject)),
-    [projects],
+    () => sortQueueOldestFirst(scopedProjects.filter(canAdminCloseProject)),
+    [scopedProjects],
   );
 
   const actionQueue = useMemo(() => {
@@ -92,67 +101,95 @@ export function AdminDashboardPage() {
   const visibleQueue = showAllQueue ? actionQueue : actionQueue.slice(0, 3);
 
   const totalPendingAdminCount =
-    pendingAbstracts.length +
-    pendingFinalReview.length +
-    readyToClose.length;
+    pendingAbstracts.length + pendingFinalReview.length + readyToClose.length;
 
-  const recentProjects = useMemo(
-    () =>
-      [...projects]
-        .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())
-        .slice(0, 6),
-    [projects],
-  );
+  const recentProjects = useMemo(() => {
+    const term = tableTerm.trim().toLowerCase();
+    return [...scopedProjects]
+      .filter((p) => {
+        if (stepFilter !== 'all' && p.currentStep !== stepFilter) return false;
+        if (!term) return true;
+        return (
+          p.projectCode.toLowerCase().includes(term) ||
+          p.title.toLowerCase().includes(term) ||
+          p.category.toLowerCase().includes(term) ||
+          p.department.toLowerCase().includes(term)
+        );
+      })
+      .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())
+      .slice(0, 8);
+  }, [scopedProjects, stepFilter, tableTerm]);
 
-  const inProgressCount = projects.filter((p) => p.status !== 'Closed').length;
+  const inProgressCount = scopedProjects.filter((p) => p.status !== 'Closed').length;
 
-  const kpiCards = [
+  const scrollToRecentTable = () => {
+    document.getElementById('admin-recent-projects')?.scrollIntoView({ behavior: 'smooth' });
+  };
+
+  const kpiCards: DashboardKpiCard[] = [
     {
       id: 'total',
       label: t('โครงการทั้งหมด', 'Total Projects'),
       value: analytics.total,
+      sublabel: t('ดูทั้งหมด', 'View all'),
       icon: FolderKanban,
       iconBoxClass: 'bg-navy-50 text-navy-800',
       valueClass: 'text-navy-950',
+      onClick: () => navigate('/admin/projects'),
     },
     {
       id: 'active',
       label: t('กำลังดำเนินการ', 'In Progress'),
       value: inProgressCount,
+      sublabel: 'PLAN · DO · STUDY',
       icon: Clock,
       iconBoxClass: 'bg-sky-50 text-sky-700',
       valueClass: 'text-sky-700',
+      onClick: () => {
+        setStepFilter('all');
+        setTableTerm('');
+        scrollToRecentTable();
+      },
     },
     {
       id: 'pendingDoc',
       label: t('รอตรวจสอบเอกสาร', 'Pending Documents'),
       value: pendingAbstracts.length + pendingFinalReview.length,
+      sublabel: t('ตรวจสอบเลย', 'Review'),
       icon: ClipboardCheck,
       iconBoxClass: 'bg-amber-50 text-amber-700',
       valueClass: 'text-amber-700',
+      onClick: () => navigate('/admin/document-review'),
     },
     {
       id: 'pendingAssign',
       label: t('รอมอบหมายทีม', 'Awaiting Team'),
       value: pendingAbstracts.length,
+      sublabel: t('จัดทีม', 'Assign'),
       icon: Users,
       iconBoxClass: 'bg-indigo-50 text-indigo-700',
       valueClass: 'text-indigo-700',
+      onClick: () => navigate('/admin/working-team'),
     },
     {
       id: 'closed',
       label: t('ปิด Cycle แล้ว', 'Closed Cycles'),
       value: analytics.closedCount,
+      sublabel: t('คลังผลงาน', 'Repository'),
       icon: BookMarked,
       iconBoxClass: 'bg-emerald-50 text-emerald-700',
       valueClass: 'text-emerald-700',
+      onClick: () => {
+        setStepFilter(4);
+        scrollToRecentTable();
+      },
     },
   ];
 
   return (
     <div className="space-y-6">
       {/* Clean Minimalist Healthcare Page Header */}
-      <div className="flex flex-col gap-4 border-b border-slate-200/80 pb-5 sm:flex-row sm:items-end sm:justify-between">
+      <div className="flex flex-col gap-4 border-b border-navy-200/70 pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <span className="text-xs font-semibold text-crimson-600">
             {t('ผู้ดูแลระบบ (Admin)', 'Admin Workspace')} · {currentUser?.name}
@@ -168,7 +205,19 @@ export function AdminDashboardPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <select
+            value={fiscalYearFilter}
+            onChange={(e) => setFiscalYearFilter(e.target.value as FiscalYearFilter)}
+            aria-label={t('เลือกปีงบประมาณ', 'Select fiscal year')}
+            className={`${SELECT_CLASS} h-10 py-1.5 text-xs font-semibold`}
+          >
+            <option value="2569">{t('ปีงบประมาณ 2569', 'FY 2569 (2026)')}</option>
+            <option value="2568">{t('ปีงบประมาณ 2568', 'FY 2568 (2025)')}</option>
+            <option value="2567">{t('ปีงบประมาณ 2567', 'FY 2567 (2024)')}</option>
+            <option value="all">{t('ทุกปีงบประมาณ', 'All Fiscal Years')}</option>
+          </select>
+
           <button
             type="button"
             onClick={() => navigate('/admin/export')}
@@ -180,46 +229,30 @@ export function AdminDashboardPage() {
         </div>
       </div>
 
-      {/* 5 Minimal KPI Summary Cards */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-        {kpiCards.map((card) => {
-          const Icon = card.icon;
-          return (
-            <div
-              key={card.id}
-              className="flex min-h-[116px] flex-col justify-between rounded-2xl border border-slate-200/90 bg-white px-4 py-4 shadow-2xs"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-xs font-semibold text-slate-600">{card.label}</p>
-                <div
-                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${card.iconBoxClass}`}
-                >
-                  <Icon className="h-4 w-4" aria-hidden="true" />
-                </div>
-              </div>
-              <p className={`font-mono text-2xl font-bold leading-none tabular-nums ${card.valueClass}`}>
-                {card.value}
-              </p>
-            </div>
-          );
-        })}
-      </div>
+      {/* 5 Compact KPI Summary Cards */}
+      <DashboardOverviewCards
+        cards={kpiCards}
+        columnsClass="grid-cols-2 sm:grid-cols-3 lg:grid-cols-5"
+      />
 
       {/* Live Project Tracker */}
-      {projects.length > 0 && (
-        <ProjectTimelineTracker projects={projects} viewerRole="admin" />
+      {scopedProjects.length > 0 && (
+        <ProjectTimelineTracker projects={scopedProjects} viewerRole="admin" />
       )}
 
       {/* Admin Action Queue Strip */}
       {actionQueue.length > 0 && (
-        <div className="rounded-2xl border border-crimson-200/80 bg-gradient-to-r from-crimson-50/80 via-white to-white p-4 shadow-2xs sm:p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs font-bold text-crimson-700">
-              {t(
-                `คิวงานที่รอ Admin ดำเนินการ (${totalPendingAdminCount} โครงการ)`,
-                `Pending Admin Queue (${totalPendingAdminCount})`,
-              )}
-            </p>
+        <section className={`${CARD_CLASS} overflow-hidden border-crimson-200/80`}>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-crimson-100 bg-crimson-50/60 px-5 py-3.5">
+            <div className="flex items-center gap-2">
+              <span className="h-2 w-2 rounded-full bg-crimson-600" aria-hidden="true" />
+              <h2 className="text-xs font-bold text-crimson-800">
+                {t(
+                  `คิวงานที่รอ Admin ดำเนินการ (${totalPendingAdminCount} โครงการ)`,
+                  `Pending Admin Queue (${totalPendingAdminCount})`,
+                )}
+              </h2>
+            </div>
             <button
               type="button"
               onClick={() => navigate('/admin/document-review')}
@@ -230,11 +263,11 @@ export function AdminDashboardPage() {
             </button>
           </div>
 
-          <div className="mt-3 space-y-2.5">
+          <div className="divide-y divide-navy-100 px-5">
             {visibleQueue.map(({ project, actionLabel, to, icon: Icon }) => (
               <div
                 key={project.id}
-                className="flex flex-col justify-between gap-3 rounded-xl border border-navy-200/70 bg-white px-4 py-3 shadow-2xs sm:flex-row sm:items-center"
+                className="flex flex-col justify-between gap-3 py-3.5 sm:flex-row sm:items-center"
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
@@ -270,7 +303,7 @@ export function AdminDashboardPage() {
           </div>
 
           {actionQueue.length > 3 && (
-            <div className="mt-3 flex justify-center">
+            <div className="border-t border-navy-100 bg-navy-50/30 px-5 py-2.5 text-center">
               <button
                 type="button"
                 onClick={() => setShowAllQueue((prev) => !prev)}
@@ -285,62 +318,56 @@ export function AdminDashboardPage() {
               </button>
             </div>
           )}
-        </div>
+        </section>
       )}
 
-      {/* Analytics Charts */}
-      <AnalyticsCharts analytics={analytics} />
+      {/* Department & Category Breakdowns */}
+      <DepartmentAndCategoryRow
+        analytics={analytics}
+        onFilterTerm={(term) => {
+          setTableTerm(term);
+          scrollToRecentTable();
+        }}
+      />
 
-      {/* Department Medal Tiers (Auto-Updated on Closure) */}
-      <div className={`${CARD_CLASS} p-5`}>
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-navy-100 pb-3">
-          <div className="flex items-center gap-2">
-            <Award className="h-4 w-4 text-amber-500" aria-hidden="true" />
-            <h2 className="text-sm font-bold text-navy-950">
-              {t('เหรียญระดับขั้นของหน่วยงาน (อัปเดตอัตโนมัติ)', 'Department Medal Tiers (Auto-Updated)')}
-            </h2>
-          </div>
-          <button
-            type="button"
-            onClick={() => navigate('/repository')}
-            className="inline-flex cursor-pointer items-center gap-1 text-xs font-bold text-navy-800 hover:text-crimson-600"
-          >
-            <span>{t('เปิดคลังผลงานคุณภาพ', 'Open Repository')}</span>
-            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
-        </div>
+      {/* Yearly Project Submissions Comparison */}
+      <YearlyComparisonChart
+        projects={projects}
+        fiscalYearFilter={fiscalYearFilter}
+        onSelectFiscalYear={setFiscalYearFilter}
+      />
 
-        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {analytics.departmentMedals.slice(0, 8).map((dept) => (
-            <div
-              key={dept.department}
-              className="flex flex-col justify-between gap-2 rounded-xl border border-navy-200/70 bg-navy-50/35 p-3.5"
-            >
-              <div>
-                <p className="truncate text-xs font-bold text-navy-950">{dept.department}</p>
-                <p className="mt-0.5 text-[11px] text-slate-600 tabular-nums">
-                  {t(
-                    `ปิดแล้ว ${dept.closedCount} / ทั้งหมด ${dept.totalCount}`,
-                    `${dept.closedCount} closed / ${dept.totalCount} total`,
-                  )}
-                </p>
-              </div>
-              <div>
-                <MedalBadge tier={dept.tier} />
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
+      {/* PDCA Project Activity & Status */}
+      <PdcaTrendAndGaugeRow
+        projects={scopedProjects}
+        analytics={analytics}
+        stepFilter={stepFilter}
+        onSelectStep={setStepFilter}
+        onViewTable={scrollToRecentTable}
+        showBanner={false}
+        showGauge={false}
+      />
 
       {/* Recently Updated Projects Table */}
-      <div className={`overflow-hidden ${CARD_CLASS}`}>
+      <div id="admin-recent-projects" className={`overflow-hidden ${CARD_CLASS}`}>
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-navy-100 bg-navy-50/35 px-5 py-4">
           <div className="flex items-center gap-2">
             <CheckCircle2 className="h-4 w-4 text-crimson-600" aria-hidden="true" />
             <h2 className="text-sm font-bold text-navy-950">
               {t('โครงการที่มีการอัปเดตล่าสุด', 'Recently Updated Projects')}
             </h2>
+            {(stepFilter !== 'all' || tableTerm) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setStepFilter('all');
+                  setTableTerm('');
+                }}
+                className="cursor-pointer rounded-md border border-navy-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-navy-800 hover:bg-navy-50"
+              >
+                {t('ล้างตัวกรอง', 'Clear filter')}
+              </button>
+            )}
           </div>
           <button
             type="button"
@@ -353,11 +380,11 @@ export function AdminDashboardPage() {
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
+          <table className="min-w-[960px] w-full text-left text-sm">
             <thead className="border-b border-navy-200/80 bg-navy-50/75 text-xs font-bold text-navy-900">
               <tr>
                 <th className="px-4 py-3.5 whitespace-nowrap">{t('รหัสโครงการ', 'Code')}</th>
-                <th className="px-4 py-3.5">
+                <th className="min-w-[280px] px-4 py-3.5 whitespace-nowrap">
                   {t('ชื่อผลงานและหน่วยงาน', 'Project Title & Department')}
                 </th>
                 <th className="px-4 py-3.5 whitespace-nowrap">{t('ขั้นตอน PDCA', 'PDCA Step')}</th>
@@ -376,13 +403,13 @@ export function AdminDashboardPage() {
                       {project.projectCode}
                     </span>
                   </td>
-                  <td className="max-w-xs px-4 py-4">
-                    <p className="line-clamp-1 font-bold text-navy-950">{project.title}</p>
+                  <td className="min-w-[280px] max-w-[360px] px-4 py-4">
+                    <p className="font-bold leading-snug text-navy-950">{project.title}</p>
                     <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
                       <span className="rounded bg-navy-50 px-1.5 py-0.5 text-[11px] font-semibold text-navy-800 ring-1 ring-navy-200/60">
                         {project.category}
                       </span>
-                      <span className="truncate">{project.department}</span>
+                      <span>{project.department}</span>
                     </div>
                   </td>
                   <td className="px-4 py-4 whitespace-nowrap">

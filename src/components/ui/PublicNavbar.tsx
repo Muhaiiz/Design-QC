@@ -80,7 +80,7 @@ export function PublicNavbar({ active }: { active: PublicNavKey }) {
           )}
 
           <Link to="/dashboard" className={navLinkClass(active === 'dashboard')}>
-            {t('Dashboard', 'Dashboard')}
+            {t('แดชบอร์ด', 'Dashboard')}
           </Link>
         </nav>
 
