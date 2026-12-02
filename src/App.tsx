@@ -6,6 +6,7 @@ import { QualityProvider, useQuality } from './context/QualityContext';
 import { AdminAbstractReviewPage } from './pages/AdminAbstractReviewPage';
 import { AdminAppointmentsPage } from './pages/AdminAppointmentsPage';
 import { AdminDashboardPage } from './pages/AdminDashboardPage';
+import { AdminDocumentReviewDetailPage } from './pages/AdminDocumentReviewDetailPage';
 import { AdminDocumentReviewPage } from './pages/AdminDocumentReviewPage';
 import { AdminExportPage } from './pages/AdminExportPage';
 import { AdminFullReviewPage } from './pages/AdminFullReviewPage';
@@ -205,6 +206,14 @@ export default function App() {
             element={
               <RoleRoute allowedRole="admin">
                 <AdminDocumentReviewPage />
+              </RoleRoute>
+            }
+          />
+          <Route
+            path="/admin/document-review/:id"
+            element={
+              <RoleRoute allowedRole="admin">
+                <AdminDocumentReviewDetailPage />
               </RoleRoute>
             }
           />
