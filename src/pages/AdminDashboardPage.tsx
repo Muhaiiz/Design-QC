@@ -1,5 +1,4 @@
 import {
-  AlertCircle,
   ArrowRight,
   Award,
   BookMarked,
@@ -13,7 +12,7 @@ import {
   FolderKanban,
   Users,
 } from 'lucide-react';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AnalyticsCharts } from '../components/ui/AnalyticsCharts';
 import { ProjectTimelineTracker } from '../components/ui/ProjectTimelineTracker';
@@ -34,8 +33,9 @@ import {
 
 export function AdminDashboardPage() {
   const navigate = useNavigate();
-  const { currentUser, projects, accounts } = useQuality();
+  const { currentUser, projects } = useQuality();
   const { lang, t } = useLanguage();
+  const [showAllQueue, setShowAllQueue] = useState(false);
 
   const analytics = useMemo(() => computeDashboardAnalytics(projects), [projects]);
 
@@ -54,14 +54,6 @@ export function AdminDashboardPage() {
   const readyToClose = useMemo(
     () => sortQueueOldestFirst(projects.filter(canAdminCloseProject)),
     [projects],
-  );
-  const activeUsers = useMemo(
-    () => accounts.filter((a) => a.role === 'user' && a.active).length,
-    [accounts],
-  );
-  const activeJudges = useMemo(
-    () => accounts.filter((a) => a.role === 'judge' && a.active).length,
-    [accounts],
   );
 
   const actionQueue = useMemo(() => {
@@ -90,14 +82,14 @@ export function AdminDashboardPage() {
         icon: CheckCircle2,
       })),
     ];
-    return items
-      .sort(
-        (a, b) =>
-          new Date(a.project.updatedAt).getTime() -
-          new Date(b.project.updatedAt).getTime(),
-      )
-      .slice(0, 6);
+    return items.sort(
+      (a, b) =>
+        new Date(a.project.updatedAt).getTime() -
+        new Date(b.project.updatedAt).getTime(),
+    );
   }, [pendingAbstracts, pendingFinalReview, readyToClose, t]);
+
+  const visibleQueue = showAllQueue ? actionQueue : actionQueue.slice(0, 3);
 
   const totalPendingAdminCount =
     pendingAbstracts.length +
@@ -111,11 +103,6 @@ export function AdminDashboardPage() {
         .slice(0, 6),
     [projects],
   );
-
-  const planCount = analytics.byStep.find((s) => s.step === 1)?.count ?? 0;
-  const doCount = analytics.byStep.find((s) => s.step === 2)?.count ?? 0;
-  const studyCount = analytics.byStep.find((s) => s.step === 3)?.count ?? 0;
-  const closedStepCount = analytics.byStep.find((s) => s.step === 4)?.count ?? 0;
 
   const inProgressCount = projects.filter((p) => p.status !== 'Closed').length;
 
@@ -153,14 +140,6 @@ export function AdminDashboardPage() {
       valueClass: 'text-indigo-700',
     },
     {
-      id: 'readyClose',
-      label: t('รอปิด Cycle', 'Ready to Close'),
-      value: readyToClose.length,
-      icon: AlertCircle,
-      iconBoxClass: 'bg-crimson-50 text-crimson-700',
-      valueClass: 'text-crimson-600',
-    },
-    {
       id: 'closed',
       label: t('ปิด Cycle แล้ว', 'Closed Cycles'),
       value: analytics.closedCount,
@@ -170,30 +149,14 @@ export function AdminDashboardPage() {
     },
   ];
 
-  const stepCounters = [
-    { step: 1, code: 'PLAN', label: t('โครงการในขั้น PLAN', 'In PLAN'), count: planCount },
-    { step: 2, code: 'DO', label: t('โครงการในขั้น DO', 'In DO'), count: doCount },
-    { step: 3, code: 'STUDY', label: t('โครงการในขั้น STUDY', 'In STUDY'), count: studyCount },
-    { step: 4, code: 'CLOSED', label: t('โครงการในขั้น CLOSED', 'In CLOSED'), count: closedStepCount },
-  ];
-
   return (
     <div className="space-y-6">
       {/* Clean Minimalist Healthcare Page Header */}
       <div className="flex flex-col gap-4 border-b border-slate-200/80 pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-semibold text-crimson-600">
-              {t('ผู้ดูแลระบบ (Admin)', 'Admin Workspace')} · {currentUser?.name}
-            </span>
-            <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 font-mono text-[11px] font-medium text-slate-600 tabular-nums">
-              <Users className="h-3 w-3 text-slate-500" aria-hidden="true" />
-              {t(
-                `ผู้ใช้ ${activeUsers} · Working Team ${activeJudges}`,
-                `Users ${activeUsers} · Working Team ${activeJudges}`,
-              )}
-            </span>
-          </div>
+          <span className="text-xs font-semibold text-crimson-600">
+            {t('ผู้ดูแลระบบ (Admin)', 'Admin Workspace')} · {currentUser?.name}
+          </span>
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-navy-950">
             {t('แดชบอร์ดผู้ดูแลระบบ', 'Admin Dashboard')}
           </h1>
@@ -208,14 +171,6 @@ export function AdminDashboardPage() {
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => navigate('/admin/document-review')}
-            className={BTN.primary}
-          >
-            <ClipboardCheck className="h-4 w-4" aria-hidden="true" />
-            <span>{t('ตรวจสอบเอกสาร', 'Document Review')}</span>
-          </button>
-          <button
-            type="button"
             onClick={() => navigate('/admin/export')}
             className={BTN.secondary}
           >
@@ -225,8 +180,8 @@ export function AdminDashboardPage() {
         </div>
       </div>
 
-      {/* 6 Minimal KPI Summary Cards */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+      {/* 5 Minimal KPI Summary Cards */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         {kpiCards.map((card) => {
           const Icon = card.icon;
           return (
@@ -250,25 +205,6 @@ export function AdminDashboardPage() {
         })}
       </div>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {stepCounters.map((item) => (
-          <div
-            key={item.code}
-            className="flex items-center justify-between rounded-2xl border border-navy-200/75 bg-white px-4 py-3.5 shadow-2xs"
-          >
-            <div>
-              <span className="font-mono text-[11px] font-bold text-crimson-600">
-                STEP {item.step}: {item.code}
-              </span>
-              <p className="mt-0.5 text-xs font-semibold text-slate-600">{item.label}</p>
-            </div>
-            <span className="font-mono text-2xl font-bold text-navy-950 tabular-nums">
-              {item.count}
-            </span>
-          </div>
-        ))}
-      </div>
-
       {/* Live Project Tracker */}
       {projects.length > 0 && (
         <ProjectTimelineTracker projects={projects} viewerRole="admin" />
@@ -284,10 +220,18 @@ export function AdminDashboardPage() {
                 `Pending Admin Queue (${totalPendingAdminCount})`,
               )}
             </p>
+            <button
+              type="button"
+              onClick={() => navigate('/admin/document-review')}
+              className="inline-flex cursor-pointer items-center gap-1 text-xs font-bold text-crimson-700 hover:text-crimson-800"
+            >
+              <span>{t('ดูทั้งหมด', 'View all')}</span>
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
           </div>
 
           <div className="mt-3 space-y-2.5">
-            {actionQueue.map(({ project, actionLabel, to, icon: Icon }) => (
+            {visibleQueue.map(({ project, actionLabel, to, icon: Icon }) => (
               <div
                 key={project.id}
                 className="flex flex-col justify-between gap-3 rounded-xl border border-navy-200/70 bg-white px-4 py-3 shadow-2xs sm:flex-row sm:items-center"
@@ -298,23 +242,20 @@ export function AdminDashboardPage() {
                       {project.projectCode}
                     </span>
                     <StepTextLabel step={project.currentStep} />
-                    <StatusBadge status={project.status} />
                   </div>
-                  <p className="mt-1.5 text-sm font-bold text-navy-950">{project.title}</p>
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/admin/projects/${project.id}`)}
+                    className="mt-1.5 block cursor-pointer text-left text-sm font-bold text-navy-950 hover:text-crimson-600 hover:underline"
+                  >
+                    {project.title}
+                  </button>
                   <p className="mt-0.5 text-xs text-slate-500">
                     {project.ownerName} · {project.department}
                   </p>
                 </div>
 
-                <div className="flex shrink-0 items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => navigate(`/admin/projects/${project.id}`)}
-                    className={BTN.secondarySm}
-                  >
-                    <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{t('รายละเอียด', 'Details')}</span>
-                  </button>
+                <div className="flex shrink-0 items-center">
                   <button
                     type="button"
                     onClick={() => navigate(to)}
@@ -327,6 +268,23 @@ export function AdminDashboardPage() {
               </div>
             ))}
           </div>
+
+          {actionQueue.length > 3 && (
+            <div className="mt-3 flex justify-center">
+              <button
+                type="button"
+                onClick={() => setShowAllQueue((prev) => !prev)}
+                className={BTN.secondarySm}
+              >
+                {showAllQueue
+                  ? t('ย่อรายการ (แสดง 3 อันดับ)', 'Show less')
+                  : t(
+                      `ดูเพิ่มเติมอีก ${actionQueue.length - 3} โครงการ`,
+                      `Show ${actionQueue.length - 3} more`,
+                    )}
+              </button>
+            </div>
+          )}
         </div>
       )}
 
