@@ -1,28 +1,23 @@
 import {
   AlertCircle,
-  CalendarPlus,
   CheckCircle2,
 } from 'lucide-react';
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { PageBackBottom, PageBackTop } from '../components/ui/PageBackNav';
 import { ProjectDetailContent } from '../components/ui/ProjectDetailContent';
-import { BTN, CARD_CLASS, INPUT_CLASS, SELECT_CLASS } from '../components/ui/uiTokens';
+import { WorkingTeamEvaluationsPanel } from '../components/ui/WorkingTeamEvaluationsPanel';
+import { BTN, CARD_CLASS, INPUT_CLASS } from '../components/ui/uiTokens';
 import { useLanguage } from '../context/LanguageContext';
 import { useQuality } from '../context/QualityContext';
-import { downloadAppointmentIcs } from '../utils/icsGenerator';
 import {
-  PRESENTATION_LOCATIONS,
-  PRESENTATION_TIME_SLOTS,
   canAdminCloseProject,
-  canAdminScheduleFinal,
 } from '../utils/workflowEngine';
 
 export function AdminProjectDetailPage() {
   const { id } = useParams<{ id: string }>();
   const {
     projects,
-    adminAssignFinalAppointment,
     adminCloseProject,
   } = useQuality();
   const { t } = useLanguage();
@@ -30,12 +25,6 @@ export function AdminProjectDetailPage() {
   const project = projects.find((p) => p.id === id);
   const [comment, setComment] = useState('');
   const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
-
-  const defaultDate = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
-  const [schedDate, setSchedDate] = useState(defaultDate);
-  const [schedTime, setSchedTime] = useState(PRESENTATION_TIME_SLOTS[0]);
-  const [schedLoc, setSchedLoc] = useState(PRESENTATION_LOCATIONS[0]);
-  const [schedNote, setSchedNote] = useState('');
 
   if (!project) {
     return (
@@ -49,35 +38,7 @@ export function AdminProjectDetailPage() {
     );
   }
 
-  const canSchedFinal = canAdminScheduleFinal(project);
   const canClose = canAdminCloseProject(project);
-  const hasAnyAction = canSchedFinal || canClose;
-
-  const handleAssignSchedule = () => {
-    setNotice(null);
-    const res = adminAssignFinalAppointment(project.id, {
-      date: schedDate,
-      timeSlot: schedTime,
-      location: schedLoc,
-      note: schedNote,
-    });
-
-    if (!res.ok || !res.data) {
-      setNotice({ type: 'err', text: res.error || t('จัดสรรนัดหมายไม่สำเร็จ', 'Failed to schedule') });
-      return;
-    }
-    if (res.data.finalAppointment) {
-      downloadAppointmentIcs(res.data, res.data.finalAppointment);
-    }
-    setSchedNote('');
-    setNotice({
-      type: 'ok',
-      text: t(
-        'กำหนดวันนำเสนอผลงาน (.ics) และปิดโครงการสมบูรณ์ (Closed) ขึ้นคลังผลงานอัตโนมัติเรียบร้อยแล้ว',
-        'Presentation scheduled (.ics downloaded) and project automatically Closed.',
-      ),
-    });
-  };
 
   const handleClose = () => {
     setNotice(null);
@@ -85,8 +46,8 @@ export function AdminProjectDetailPage() {
       project.id,
       comment ||
         t(
-          'Admin ยืนยันการนำเสนอเสร็จสิ้น ปิดโครงการสมบูรณ์และนำผลงานฉบับสุดท้ายขึ้นคลังผลงาน',
-          'Admin confirmed presentation completion; project closed and published to Repository.',
+          'Admin ตรวจสอบความครบถ้วนเรียบร้อยแล้ว ปิดโครงการสมบูรณ์และจัดเก็บเข้าคลังผลงาน',
+          'Admin verified completeness; project closed and archived to Repository.',
         ),
     );
     if (!res.ok) {
@@ -94,11 +55,18 @@ export function AdminProjectDetailPage() {
       return;
     }
     setComment('');
+    const summary = res.data?.evaluationSummary;
     setNotice({
       type: 'ok',
       text: t(
-        'ยืนยันการนำเสนอเสร็จสิ้น · ปิดโครงการ (Closed) ขึ้นคลังผลงานและอัปเดตเหรียญระดับขั้นอัตโนมัติเรียบร้อยแล้ว',
-        'Presentation confirmed — Project Closed, published to Repository, and Medal Tier updated.',
+        `ปิดโครงการ ${project.projectCode} (Closed) และจัดเก็บเข้าคลังผลงานเรียบร้อยแล้ว${
+          summary
+            ? ` (เกณฑ์ 2 ใน 3: ${summary.passingCount}/${summary.totalEvaluators} คน · ${
+                summary.contestEligible ? 'ผ่านเกณฑ์ส่งเข้าประกวด' : 'ไม่ผ่านเกณฑ์ 2 ใน 3'
+              } · คะแนนเฉลี่ย ${summary.averageTotalScore}/100)`
+            : ''
+        }`,
+        'Project Closed, archived to Repository, and 2/3 evaluation summary computed.',
       ),
     });
   };
@@ -125,120 +93,51 @@ export function AdminProjectDetailPage() {
         </div>
       )}
 
-      {hasAnyAction && (
+      {canClose && (
         <div className="space-y-4 rounded-2xl border border-navy-200 bg-navy-50/75 p-6">
           <div>
             <p className="font-mono text-xs font-bold text-crimson-600">
-              {t('Admin Action Panel · การดำเนินการของเจ้าหน้าที่ศูนย์คุณภาพ', 'Admin Action Panel')}
+              {t('Admin Action Panel · ตรวจสอบความครบถ้วนและปิดโครงการ', 'Admin Action Panel')}
             </p>
             <h2 className="mt-1 text-base font-bold text-navy-950">
-              {canSchedFinal
-                ? t('จัดคิวนำเสนอผลงาน & สร้างไฟล์ .ics (Step 4: Closed)', 'Schedule Presentation & .ics (Step 4)')
-                : t('ยืนยันการนำเสนอเสร็จสิ้นและปิดโครงการ (Step 4: Closed)', 'Confirm Presentation Completed & Close Project')}
+              {t('ตรวจสอบความครบถ้วนและปิดโครงการ (Step 4: Closed)', 'Verify Completeness & Close Project (Step 4)')}
             </h2>
           </div>
 
-          {canSchedFinal ? (
-            <div className="space-y-4">
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                <div>
-                  <label className="block text-xs font-bold text-navy-900">{t('วันที่นำเสนอ', 'Date')}</label>
-                  <input
-                    type="date"
-                    value={schedDate}
-                    onChange={(e) => setSchedDate(e.target.value)}
-                    className={`mt-1 py-2 tabular-nums ${INPUT_CLASS}`}
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-navy-900">{t('ช่วงเวลา', 'Time Slot')}</label>
-                  <select
-                    value={schedTime}
-                    onChange={(e) => setSchedTime(e.target.value)}
-                    className={`mt-1 block w-full py-2 ${SELECT_CLASS}`}
-                  >
-                    {PRESENTATION_TIME_SLOTS.map((slot) => (
-                      <option key={slot} value={slot}>
-                        {slot}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-navy-900">{t('สถานที่', 'Location')}</label>
-                  <select
-                    value={schedLoc}
-                    onChange={(e) => setSchedLoc(e.target.value)}
-                    className={`mt-1 block w-full py-2 ${SELECT_CLASS}`}
-                  >
-                    {PRESENTATION_LOCATIONS.map((loc) => (
-                      <option key={loc} value={loc}>
-                        {loc}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-navy-900">{t('รายละเอียดการนำเสนอ', 'Details')}</label>
-                  <input
-                    type="text"
-                    value={schedNote}
-                    onChange={(e) => setSchedNote(e.target.value)}
-                    placeholder={t('รายละเอียดเพิ่มเติม...', 'Optional note...')}
-                    className={`mt-1 py-2 ${INPUT_CLASS}`}
-                  />
-                </div>
-              </div>
-              <div className="flex justify-end">
-                <button type="button" onClick={handleAssignSchedule} className={BTN.primary}>
-                  <CalendarPlus className="h-4 w-4" aria-hidden="true" />
-                  <span>
-                    {t(
-                      'กำหนดวันนำเสนอ (.ics) & ปิดโครงการทันที',
-                      'Schedule Presentation (.ics) & Close Project',
-                    )}
-                  </span>
-                </button>
-              </div>
-            </div>
-          ) : (
-            <>
-              <div>
-                <label htmlFor="adminDetailCmt" className="block text-xs font-semibold text-slate-700">
-                  {t('หมายเหตุ / ความเห็นจาก Admin', 'Admin Notes / Feedback')}
-                </label>
-                <textarea
-                  id="adminDetailCmt"
-                  rows={2}
-                  value={comment}
-                  onChange={(e) => setComment(e.target.value)}
-                  placeholder={t(
-                    'กรอกข้อเสนอแนะหรือบันทึกเพิ่มเติมสำหรับทีมพัฒนาคุณภาพ...',
-                    'Enter feedback or notes for the quality team...',
-                  )}
-                  className={`mt-1.5 ${INPUT_CLASS} py-2`}
-                />
-              </div>
+          <WorkingTeamEvaluationsPanel project={project} />
 
-              <div className="flex flex-wrap items-center justify-end gap-2.5">
-                {canClose && (
-                  <button type="button" onClick={handleClose} className={BTN.emerald}>
-                    <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                    <span>
-                      {t(
-                        'ยืนยันการนำเสนอเสร็จสิ้น · ปิดโครงการขึ้นคลังผลงาน',
-                        'Confirm Presentation Completed · Close Project',
-                      )}
-                    </span>
-                  </button>
+          <div>
+            <label htmlFor="adminDetailCmt" className="block text-xs font-semibold text-slate-700">
+              {t('หมายเหตุ / ความเห็นจาก Admin', 'Admin Notes / Feedback')}
+            </label>
+            <textarea
+              id="adminDetailCmt"
+              rows={2}
+              value={comment}
+              onChange={(e) => setComment(e.target.value)}
+              placeholder={t(
+                'กรอกข้อเสนอแนะหรือบันทึกเพิ่มเติมสำหรับทีมพัฒนาคุณภาพ...',
+                'Enter feedback or notes for the quality team...',
+              )}
+              className={`mt-1.5 ${INPUT_CLASS} py-2`}
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center justify-end gap-2.5">
+            <button type="button" onClick={handleClose} className={BTN.emerald}>
+              <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+              <span>
+                {t(
+                  'ตรวจสอบครบถ้วน · ปิดโครงการ (Closed)',
+                  'Verify & Close Project (Closed)',
                 )}
-              </div>
-            </>
-          )}
+              </span>
+            </button>
+          </div>
         </div>
       )}
 
-      <ProjectDetailContent project={project} />
+      <ProjectDetailContent project={project} hideAdminEvaluationsPanel={canClose} />
 
       <PageBackBottom />
     </div>

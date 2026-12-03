@@ -28,6 +28,7 @@ import {
   canUserSubmitFull,
   computeDashboardAnalytics,
   computeDepartmentMedals,
+  computeEvaluationSummary,
   computeMedalTierFromClosedCount,
   detectAbstractFileType,
   detectAllowedPresentationFileType,
@@ -115,23 +116,23 @@ test('Strict role, assignment, and file-access guards enforce PLAN -> DO -> STUD
   assert.equal(canUserSubmitFull(inProgress), true);
   assert.equal(canAdminReviewFull(inProgress), false);
 
-  // CLOSED guards
+  // CLOSED guards: Step 3 passes directly to Pending Admin Final Review (no User confirmation or scheduling)
   const finalSub = makeProject({ status: 'Final Submission', currentStep: 4 });
-  assert.equal(canUserSubmitFinal(finalSub), true);
+  assert.equal(canUserSubmitFinal(finalSub), false);
   assert.equal(canAdminReviewFinal(finalSub), false);
 
   const judgeChangeGate = makeProject({ status: 'Pending Judge Final Change Review', currentStep: 4 });
-  assert.equal(canJudgeReviewFinalChange(judgeChangeGate), true);
+  assert.equal(canJudgeReviewFinalChange(judgeChangeGate), false);
   assert.equal(canAdminReviewFinal(judgeChangeGate), false);
 
-  const finalRev = makeProject({ status: 'Final Revision Required', currentStep: 4 });
-  assert.equal(canUserSubmitFinal(finalRev), true);
-  assert.equal(canUserSubmitFull(finalRev), false); // Stays strictly inside CLOSED!
+  const pendingAdminFinal = makeProject({ status: 'Pending Admin Final Review', currentStep: 4 });
+  assert.equal(canAdminReviewFinal(pendingAdminFinal), true);
+  assert.equal(canAdminCloseProject(pendingAdminFinal), true);
 
   const finalApproved = makeProject({ status: 'Final Approved', currentStep: 4 });
-  assert.equal(canAdminScheduleFinal(finalApproved), true);
+  assert.equal(canAdminScheduleFinal(finalApproved), false);
   assert.equal(canUserScheduleFinal(finalApproved), false);
-  assert.equal(canAdminCloseProject(finalApproved), false); // Cannot close before presentation!
+  assert.equal(canAdminCloseProject(finalApproved), true);
 
   const presScheduled = makeProject({ status: 'Presentation Scheduled', currentStep: 4 });
   assert.equal(canAdminCloseProject(presScheduled), true);
@@ -314,42 +315,27 @@ test('TEST 3 & TEST 4: DO -> STUDY versioned loop (v1 -> revise with page/slide 
   };
   const studyVersions = getStepFileVersions(proj, 2);
   assert.equal(studyVersions.length, 2);
-  assert.equal(studyVersions[0].versionLabel, 'Work v2');
-  assert.equal(studyVersions[1].versionLabel, 'Work v1');
+  assert.equal(studyVersions[0].versionLabel, 'Result v1.2');
+  assert.equal(studyVersions[1].versionLabel, 'Result v1.1');
 
-  // TEST 4: Judge approves Work v2 -> records approvedWorkVersion & advances automatically to CLOSED
+  // TEST 4: Working Team approves Result v1.2 -> routes directly to Admin for closure (skips User confirmation)
   proj = {
     ...proj,
-    approvedWorkVersion: 'Work v2',
-    finalFileStatus: 'Pending Confirm',
-    status: 'Final Submission',
+    approvedWorkVersion: 'Result v1.2',
+    status: 'Pending Admin Final Review',
     currentStep: 4,
   };
   const pulledApproved = getApprovedWorkGroup(proj);
   assert.ok(pulledApproved);
-  assert.equal(pulledApproved.versionLabel, 'Work v2');
+  assert.equal(pulledApproved.versionLabel, 'Result v1.2');
   assert.equal(pulledApproved.files[0].fileName, 'full_work_v2.pdf');
 
-  // User clicks "ยืนยันไฟล์เดิม" (Confirm Original) -> no re-upload, goes to Admin check
-  const confirmedFiles = pulledApproved.files.map((f) => ({
-    ...f,
-    reviewStatus: 'final_confirmed' as const,
-    isFinalDeliverable: true,
-  }));
-  proj = {
-    ...proj,
-    finalFileStatus: 'Confirmed Original',
-    finalConfirmedAt: '2026-11-24T14:00:00.000Z',
-    finalSubmissionFile: confirmedFiles[0],
-    finalSubmissionFiles: confirmedFiles,
-    status: 'Pending Admin Final Review',
-    currentStep: 4,
-  };
   assert.equal(canAdminReviewFinal(proj), true);
-  assert.equal(getFinalDeliverableFiles(proj)[0].id, 'work-v2');
+  assert.equal(canAdminCloseProject(proj), true);
+  assert.equal(canUserSubmitFinal(proj), false);
 });
 
-test('TEST 5, TEST 6 & TEST 7: CLOSED replace file, substantive change gate, Admin closed-only revision, .ics schedule, presentation completion & Repository closure', () => {
+test('TEST 5, TEST 6 & TEST 7: Direct Admin Closure + 2/3 Evaluation Summary Rule + Score Averaging', () => {
   const approvedWorkV1: UploadedFileMeta = {
     id: 'work-approved-1',
     projectId: 'p-test-5',
@@ -362,7 +348,7 @@ test('TEST 5, TEST 6 & TEST 7: CLOSED replace file, substantive change gate, Adm
     mockUrl: 'https://local/approved_study_v1.pdf',
     step: 2,
     version: 1,
-    versionLabel: 'Work v1',
+    versionLabel: 'Result v1.1',
     reviewStatus: 'approved',
     isApprovedStudyFile: true,
   };
@@ -372,115 +358,147 @@ test('TEST 5, TEST 6 & TEST 7: CLOSED replace file, substantive change gate, Adm
     projectCode: 'QC-2569-905',
     department: 'กลุ่มงานทันตกรรม',
     assignedJudgeId: 'jdg-demo-1',
-    approvedWorkVersion: 'Work v1',
-    finalFileStatus: 'Pending Confirm',
+    approvedWorkVersion: 'Result v1.1',
     fullSubmissionFile: approvedWorkV1,
     fullSubmissionFiles: [approvedWorkV1],
     finalSubmissionFile: null,
     finalSubmissionFiles: [],
     fileHistory: [approvedWorkV1],
-    status: 'Final Submission',
-    currentStep: 4,
-  });
-
-  // TEST 5: User selects "แก้ไขไฟล์" (uploads Final v1 without overwriting approved Work v1)
-  const finalV1: UploadedFileMeta = {
-    id: 'final-v1',
-    projectId: 'p-test-5',
-    fileName: 'final_polished_v1.pptx',
-    fileType: 'PPT',
-    fileSizeBytes: 3500000,
-    storagePath: '/api/files/final-v1',
-    uploadedAt: '2026-11-24T15:00:00.000Z',
-    uploadedBy: 'User B',
-    mockUrl: 'https://local/final_polished_v1.pptx',
-    step: 4,
-    version: 1,
-    versionLabel: 'Final v1',
-    reviewStatus: 'final_replaced',
-    isFinalDeliverable: true,
-  };
-
-  // Substantive change routes to Judge first
-  proj = {
-    ...proj,
-    finalFileStatus: 'Replaced',
-    finalChangeNote: 'ปรับตัวชี้วัดรองในสไลด์สรุป',
-    finalSubmissionFile: finalV1,
-    finalSubmissionFiles: [finalV1],
-    fileHistory: [...proj.fileHistory, finalV1],
-    status: 'Pending Judge Final Change Review',
-    currentStep: 4,
-  };
-  assert.equal(canJudgeReviewFinalChange(proj), true);
-  assert.equal(getApprovedWorkGroup(proj)?.files[0].id, 'work-approved-1'); // Approved STUDY file intact!
-
-  // Judge approves substantive change -> forwards to Admin
-  proj = { ...proj, status: 'Pending Admin Final Review', currentStep: 4 };
-  assert.equal(canAdminReviewFinal(proj), true);
-
-  // TEST 6: Admin finds incomplete docs -> returns strictly inside CLOSED (never DO/STUDY)
-  proj = { ...proj, status: 'Final Revision Required', currentStep: 4 };
-  assert.equal(proj.currentStep, 4);
-  assert.equal(canUserSubmitFinal(proj), true);
-  assert.equal(canUserSubmitFull(proj), false);
-
-  // User uploads Final v2 -> Admin verifies complete
-  const finalV2: UploadedFileMeta = {
-    ...finalV1,
-    id: 'final-v2',
-    fileName: 'final_complete_v2.pptx',
-    uploadedAt: '2026-11-24T16:00:00.000Z',
-    version: 2,
-    versionLabel: 'Final v2',
-  };
-  proj = {
-    ...proj,
-    finalSubmissionFile: finalV2,
-    finalSubmissionFiles: [finalV2],
-    fileHistory: [...proj.fileHistory, finalV2],
     status: 'Pending Admin Final Review',
     currentStep: 4,
-  };
-  assert.equal(getStepFileVersions(proj, 4).length, 2);
+    evaluations: [
+      {
+        id: 'ev-1',
+        judgeId: 'j1',
+        judgeName: 'Working Team 1',
+        fileVersion: 'Result v1.1',
+        scores: {
+          Value: { score: 18 },
+          Acceptable: { score: 16 },
+          Suitable: { score: 17 },
+          Feasible: { score: 15 },
+          Enduring: { score: 14 },
+        },
+        totalScore: 80,
+        programLevel: 'CQI_INTERMEDIATE',
+        submittedAt: '2026-11-24T10:00:00.000Z',
+      },
+      {
+        id: 'ev-2',
+        judgeId: 'j2',
+        judgeName: 'Working Team 2',
+        fileVersion: 'Result v1.1',
+        scores: {
+          Value: { score: 20 },
+          Acceptable: { score: 18 },
+          Suitable: { score: 19 },
+          Feasible: { score: 17 },
+          Enduring: { score: 16 },
+        },
+        totalScore: 90,
+        programLevel: 'CQI_STRONGER',
+        submittedAt: '2026-11-24T11:00:00.000Z',
+      },
+      {
+        id: 'ev-3',
+        judgeId: 'j3',
+        judgeName: 'Working Team 3',
+        fileVersion: 'Result v1.1',
+        scores: {
+          Value: { score: 12 },
+          Acceptable: { score: 14 },
+          Suitable: { score: 14 },
+          Feasible: { score: 13 },
+          Enduring: { score: 12 },
+        },
+        totalScore: 65,
+        programLevel: 'SIMPLE_INNOVATIVE',
+        submittedAt: '2026-11-24T12:00:00.000Z',
+      },
+    ],
+  });
 
-  // TEST 7: Admin verifies complete -> schedules presentation (.ics) & closes project immediately!
-  proj = { ...proj, status: 'Final Approved', currentStep: 4 };
-  assert.equal(canAdminScheduleFinal(proj), true);
+  // No scheduling or User re-upload step; Admin can close directly
+  assert.equal(canUserSubmitFinal(proj), false);
+  assert.equal(canAdminScheduleFinal(proj), false);
+  assert.equal(canAdminCloseProject(proj), true);
 
+  // 2/3 Rule with 3 evaluators: 2 non-Simple + 1 Simple -> passingCount=2 >= 2 -> passes!
+  const passingSummary = computeEvaluationSummary(proj);
+  assert.ok(passingSummary);
+  assert.equal(passingSummary.totalEvaluators, 3);
+  assert.equal(passingSummary.passingCount, 2);
+  assert.equal(passingSummary.requiredPassingCount, 2);
+  assert.equal(passingSummary.contestEligible, true);
+  assert.equal(passingSummary.averageTotalScore, 78.3); // (80+90+65)/3 = 78.333 -> 78.3
+  assert.equal(passingSummary.averageScores.Value, 16.7); // (18+20+12)/3 = 16.7
+  assert.equal(passingSummary.averageScores.Acceptable, 16); // (16+18+14)/3 = 16
+
+  // 2/3 Rule with 3 evaluators when 2 choose SIMPLE_INNOVATIVE -> passingCount=1 < 2 -> fails!
+  const failingProj = makeProject({
+    ...proj,
+    evaluations: [
+      proj.evaluations![0],
+      { ...proj.evaluations![1], programLevel: 'SIMPLE_INNOVATIVE' },
+      proj.evaluations![2],
+    ],
+  });
+  const failingSummary = computeEvaluationSummary(failingProj);
+  assert.ok(failingSummary);
+  assert.equal(failingSummary.passingCount, 1);
+  assert.equal(failingSummary.contestEligible, false);
+
+  // 2/3 Rule with 4 evaluators requires ceil(8/3) = 3 non-Simple evaluators
+  const fourEvalFail = makeProject({
+    ...proj,
+    evaluations: [
+      proj.evaluations![0],
+      proj.evaluations![1],
+      proj.evaluations![2],
+      {
+        ...proj.evaluations![2],
+        id: 'ev-4',
+        judgeId: 'j4',
+        judgeName: 'Working Team 4',
+        programLevel: 'SIMPLE_INNOVATIVE',
+      },
+    ],
+  });
+  const fourSummaryFail = computeEvaluationSummary(fourEvalFail);
+  assert.ok(fourSummaryFail);
+  assert.equal(fourSummaryFail.requiredPassingCount, 3);
+  assert.equal(fourSummaryFail.passingCount, 2);
+  assert.equal(fourSummaryFail.contestEligible, false);
+
+  const fourEvalPass = makeProject({
+    ...fourEvalFail,
+    evaluations: [
+      ...fourEvalFail.evaluations!.slice(0, 3),
+      { ...fourEvalFail.evaluations![3], programLevel: 'R2R_RESEARCH' },
+    ],
+  });
+  const fourSummaryPass = computeEvaluationSummary(fourEvalPass);
+  assert.ok(fourSummaryPass);
+  assert.equal(fourSummaryPass.passingCount, 3);
+  assert.equal(fourSummaryPass.contestEligible, true);
+
+  // Close project directly and verify Dashboard Analytics + Medals
   proj = {
     ...proj,
-    finalAppointment: {
-      id: 'apt-final-905',
-      activityType: 'final',
-      date: '2026-12-10',
-      timeSlot: '09:30 - 10:00 น.',
-      location: 'ห้องประชุมศูนย์คุณภาพ ชั้น 3 อาคารอำนวยการ',
-      scheduledBy: 'Admin',
-      scheduledAt: '2026-11-24T16:30:00.000Z',
-    },
     status: 'Closed',
     currentStep: 4,
-    presentationCompletedAt: '2026-11-24T16:30:00.000Z',
+    evaluationSummary: passingSummary,
     closedAt: '2026-11-24T16:30:00.000Z',
   };
 
   let notifications: AppNotification[] = [];
   notifications = appendDeduplicatedNotifications(
     notifications,
-    'presentation_scheduled',
+    'presentation_completed',
     proj,
-    '2026-12-10',
+    'closed',
   );
-  assert.equal(notifications.some((n) => n.hasIcs && n.recipientRole === 'user'), true);
-  assert.equal(notifications.some((n) => n.hasIcs && n.recipientRole === 'judge'), true);
-
-  const ics = buildAppointmentIcs(proj, proj.finalAppointment!);
-  assert.ok(ics.includes('BEGIN:VCALENDAR'));
-  assert.ok(ics.includes('DTSTART;TZID=Asia/Bangkok:20261210T093000'));
-
-  assert.equal(proj.status, 'Closed');
-  assert.equal(getFinalDeliverableFiles(proj)[0].versionLabel, 'Final v2');
+  assert.equal(notifications.some((n) => n.recipientRole === 'user'), true);
 
   const analytics = computeDashboardAnalytics([proj]);
   assert.equal(analytics.closedCount, 1);
@@ -518,7 +536,11 @@ test('Initial Mock Store migrates all 12 projects cleanly with zero numeric scor
   assert.equal(detectAllowedPresentationFileType('report.pdf'), 'PDF');
   assert.equal(detectAbstractFileType('plan.pdf'), 'PDF');
   assert.equal(detectPdfOnlyFileType('abstract-plan.pdf'), 'PDF');
-  assert.equal(formatVersionLabel(2, 3), 'Result v3');
+  assert.equal(formatVersionLabel(1, 1), 'Plan v1.1');
+  assert.equal(formatVersionLabel(1, 2, 1), 'Plan v1.2');
+  assert.equal(formatVersionLabel(1, 1, 2), 'Plan v2.1');
+  assert.equal(formatVersionLabel(2, 3), 'Result v1.3');
+  assert.equal(formatVersionLabel(2, 3, 2), 'Result v2.3');
   assert.equal(getBackDestination('admin', '/admin/projects/1').to, '/admin/dashboard');
   assert.equal(searchPublicProjects(initial.projects, 'qc-2569-001').length, 1);
 });

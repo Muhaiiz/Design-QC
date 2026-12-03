@@ -543,8 +543,8 @@ export function UserEditAbstractPage() {
             </label>
             <span className="rounded-md bg-navy-900 px-2 py-0.5 font-mono text-[10px] font-bold text-white">
               {t(
-                `ไฟล์ใหม่จะบันทึกเป็น ${formatVersionLabel(1, getNextStepVersionNumber(project, 1))}`,
-                `New upload saves as ${formatVersionLabel(1, getNextStepVersionNumber(project, 1))}`,
+                `ไฟล์ใหม่จะบันทึกเป็น ${formatVersionLabel(1, getNextStepVersionNumber(project, 1), project.cycleNumber ?? 1)}`,
+                `New upload saves as ${formatVersionLabel(1, getNextStepVersionNumber(project, 1), project.cycleNumber ?? 1)}`,
               )}
             </span>
           </div>

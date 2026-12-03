@@ -1,7 +1,8 @@
-import { ArrowRight, CheckCircle2, FileText } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Eye, FileText } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { PageBackTop } from '../components/ui/PageBackNav';
+import { StatusBadge } from '../components/ui/StatusBadge';
 import { BTN, CARD_CLASS } from '../components/ui/uiTokens';
 import { useLanguage } from '../context/LanguageContext';
 import { useQuality } from '../context/QualityContext';
@@ -12,11 +13,12 @@ import {
   formatFileSize,
   formatThaiDateTime,
   getStep1PlanApprovalProgress,
+  getStep3StudyApprovalProgress,
   isProjectAssignedToJudge,
   sortQueueOldestFirst,
 } from '../utils/workflowEngine';
 
-type TaskTab = 'all' | 'plan' | 'study';
+type TaskTab = 'all' | 'plan' | 'study' | 'supervising';
 
 export function JudgeAssignedTasksPage() {
   const navigate = useNavigate();
@@ -24,31 +26,35 @@ export function JudgeAssignedTasksPage() {
   const { projects, currentUser } = useQuality();
   const [activeTab, setActiveTab] = useState<TaskTab>('all');
 
+  const supervisedProjects = [...projects]
+    .filter((p) => !currentUser || isProjectAssignedToJudge(p, currentUser.id))
+    .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+
   const planQueue = sortQueueOldestFirst(
-    projects.filter(
-      (p) =>
-        canJudgeReviewAbstract(p) &&
-        (!currentUser || isProjectAssignedToJudge(p, currentUser.id)),
-    ),
+    supervisedProjects.filter(canJudgeReviewAbstract),
   );
 
   const studyQueue = sortQueueOldestFirst(
-    projects.filter(
-      (p) =>
-        (canJudgeReviewFull(p) || canJudgeReviewFinalChange(p)) &&
-        (!currentUser || isProjectAssignedToJudge(p, currentUser.id)),
+    supervisedProjects.filter(
+      (p) => canJudgeReviewFull(p) || canJudgeReviewFinalChange(p),
     ),
   );
 
   const totalCount = planQueue.length + studyQueue.length;
   const visiblePlan = activeTab === 'all' || activeTab === 'plan' ? planQueue : [];
   const visibleStudy = activeTab === 'all' || activeTab === 'study' ? studyQueue : [];
-  const visibleCount = visiblePlan.length + visibleStudy.length;
+  const visibleSupervised = activeTab === 'supervising' ? supervisedProjects : [];
+  const visibleCount = visiblePlan.length + visibleStudy.length + visibleSupervised.length;
 
   const tabs: Array<{ id: TaskTab; label: string; count: number }> = [
-    { id: 'all', label: t('ทั้งหมด', 'All'), count: totalCount },
+    { id: 'all', label: t('รอตรวจทั้งหมด', 'Pending'), count: totalCount },
     { id: 'plan', label: 'PLAN', count: planQueue.length },
     { id: 'study', label: 'STUDY', count: studyQueue.length },
+    {
+      id: 'supervising',
+      label: t('โครงการที่ดูแลทั้งหมด', 'All Supervised'),
+      count: supervisedProjects.length,
+    },
   ];
 
   return (
@@ -119,7 +125,7 @@ export function JudgeAssignedTasksPage() {
           {visiblePlan.map((project) => {
             const approval = getStep1PlanApprovalProgress(project);
             const hasApproved = Boolean(
-              currentUser && approval.approvedJudgeIds.includes(currentUser.id),
+              currentUser && approval.reviewedJudgeIds.includes(currentUser.id),
             );
 
             return (
@@ -150,12 +156,12 @@ export function JudgeAssignedTasksPage() {
                       )}
                       {hasApproved
                         ? t(
-                            `คุณอนุมัติแล้ว (${approval.approvedCount}/${approval.requiredCount})`,
-                            `Approved (${approval.approvedCount}/${approval.requiredCount})`,
+                            `คุณตรวจแล้ว (${approval.reviewedCount}/${approval.requiredCount})`,
+                            `Reviewed (${approval.reviewedCount}/${approval.requiredCount})`,
                           )
                         : t(
-                            `อนุมัติแล้ว ${approval.approvedCount}/${approval.requiredCount} คน`,
-                            `${approval.approvedCount}/${approval.requiredCount} approved`,
+                            `ตรวจแล้ว ${approval.reviewedCount}/${approval.requiredCount} คน`,
+                            `${approval.reviewedCount}/${approval.requiredCount} reviewed`,
                           )}
                     </span>
                   </div>
@@ -193,13 +199,21 @@ export function JudgeAssignedTasksPage() {
             const activeFile = isFinalChange
               ? project.finalSubmissionFile
               : project.fullSubmissionFile;
+            const studyApproval = !isFinalChange ? getStep3StudyApprovalProgress(project) : null;
+            const hasApprovedStudy = Boolean(
+              studyApproval && currentUser && studyApproval.reviewedJudgeIds.includes(currentUser.id),
+            );
+
+            const activeFilesCount = isFinalChange
+              ? (project.finalSubmissionFiles?.length ?? (activeFile ? 1 : 0))
+              : (project.fullSubmissionFiles?.length ?? (activeFile ? 1 : 0));
 
             return (
               <div
                 key={project.id}
                 className={`flex flex-col justify-between gap-4 ${CARD_CLASS} p-5 transition-all duration-150 hover:border-navy-300 sm:flex-row sm:items-center`}
               >
-                <div className="min-w-0 flex-1 space-y-2">
+                <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="rounded-md bg-crimson-50 px-2 py-0.5 font-mono text-[11px] font-bold text-crimson-700 ring-1 ring-crimson-200/70">
                       {project.projectCode}
@@ -210,27 +224,54 @@ export function JudgeAssignedTasksPage() {
                     <span className="text-xs font-medium text-slate-600">
                       {project.category} · {project.department}
                     </span>
+                    {studyApproval && (
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums ${
+                          hasApprovedStudy
+                            ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
+                            : 'bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        {hasApprovedStudy && (
+                          <CheckCircle2 className="h-3 w-3 text-emerald-600" aria-hidden="true" />
+                        )}
+                        {hasApprovedStudy
+                          ? t(
+                              `คุณตรวจแล้ว (${studyApproval.reviewedCount}/${studyApproval.requiredCount})`,
+                              `Reviewed (${studyApproval.reviewedCount}/${studyApproval.requiredCount})`,
+                            )
+                          : t(
+                              `ตรวจแล้ว ${studyApproval.reviewedCount}/${studyApproval.requiredCount} คน`,
+                              `${studyApproval.reviewedCount}/${studyApproval.requiredCount} reviewed`,
+                            )}
+                      </span>
+                    )}
                   </div>
-                  <h2 className="text-base font-bold text-navy-950">{project.title}</h2>
+                  <h2 className="mt-2 text-base font-bold text-navy-950">{project.title}</h2>
                   {activeFile && (
-                    <div className="inline-flex flex-wrap items-center gap-2 rounded-xl border border-navy-200 bg-navy-50/70 px-3 py-1.5 text-xs text-navy-900">
-                      <FileText className="h-3.5 w-3.5 text-crimson-600" aria-hidden="true" />
-                      <span className="rounded bg-navy-900 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
+                    <div className="mt-1.5 flex items-center gap-1.5 text-xs text-slate-600">
+                      <FileText className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true" />
+                      <span className="shrink-0 font-mono text-[11px] font-semibold text-navy-800">
                         {activeFile.versionLabel ?? 'Result v1'}
                       </span>
-                      <span className="font-semibold">{activeFile.fileName}</span>
-                      <span className="text-slate-500 tabular-nums">
-                        ({activeFile.fileType} · {formatFileSize(activeFile.fileSizeBytes)})
+                      <span className="text-slate-300">·</span>
+                      <span className="truncate font-medium text-slate-700">
+                        {activeFile.fileName}
+                      </span>
+                      <span className="shrink-0 text-slate-400 tabular-nums">
+                        {activeFilesCount > 1
+                          ? t(`(+อีก ${activeFilesCount - 1} ไฟล์)`, `(+${activeFilesCount - 1} more)`)
+                          : `(${formatFileSize(activeFile.fileSizeBytes)})`}
                       </span>
                     </div>
                   )}
                   {isFinalChange && project.finalChangeNote && (
-                    <p className="text-xs font-medium text-crimson-700">
+                    <p className="mt-1.5 text-xs font-medium text-crimson-700">
                       {t('สาระสำคัญที่ขอเปลี่ยนแปลง:', 'Substantive Change Note:')}{' '}
                       {project.finalChangeNote}
                     </p>
                   )}
-                  <p className="text-xs text-slate-500 tabular-nums">
+                  <p className="mt-2 text-xs text-slate-500 tabular-nums">
                     {t('ผู้รับผิดชอบ', 'Owner')}: {project.ownerName} · {t('อัปเดต', 'Updated')}{' '}
                     {formatThaiDateTime(project.updatedAt, lang)}
                   </p>
@@ -239,18 +280,56 @@ export function JudgeAssignedTasksPage() {
                 <button
                   type="button"
                   onClick={() => navigate(`/judge/full-reviews/${project.id}`)}
-                  className={BTN.primarySm}
+                  className={hasApprovedStudy ? BTN.secondarySm : BTN.primarySm}
                 >
                   <span>
                     {isFinalChange
                       ? t('พิจารณาการเปลี่ยนแปลง', 'Review Final Change')
-                      : t('ตรวจ STUDY และให้ข้อเสนอแนะ', 'Review STUDY & Coach')}
+                      : hasApprovedStudy
+                        ? t('ดูความคืบหน้า', 'View Progress')
+                        : t('ตรวจผลงาน (STUDY)', 'Review STUDY')}
                   </span>
                   <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
               </div>
             );
           })}
+          {visibleSupervised.map((project) => (
+            <div
+              key={project.id}
+              className={`flex flex-col justify-between gap-4 ${CARD_CLASS} p-5 transition-all duration-150 hover:border-navy-300 sm:flex-row sm:items-center`}
+            >
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-md bg-crimson-50 px-2 py-0.5 font-mono text-[11px] font-bold text-crimson-700 ring-1 ring-crimson-200/70">
+                    {project.projectCode}
+                  </span>
+                  <StatusBadge status={project.status} />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => navigate(`/judge/projects/${project.id}`)}
+                  className="mt-2 block cursor-pointer text-left text-base font-bold text-navy-950 hover:text-crimson-600 hover:underline"
+                >
+                  {project.title}
+                </button>
+                <p className="mt-1 text-xs text-slate-500 tabular-nums">
+                  {project.category} · {project.department} · {t('ผู้รับผิดชอบ', 'Owner')}:{' '}
+                  {project.ownerName} · {t('อัปเดต', 'Updated')}{' '}
+                  {formatThaiDateTime(project.updatedAt, lang)}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => navigate(`/judge/projects/${project.id}`)}
+                className={BTN.secondarySm}
+              >
+                <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{t('ดูรายละเอียด', 'View Details')}</span>
+              </button>
+            </div>
+          ))}
         </div>
       )}
     </div>

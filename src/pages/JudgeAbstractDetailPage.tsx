@@ -54,7 +54,7 @@ export function JudgeAbstractDetailPage() {
   const allowed = canJudgeReviewAbstract(project) && assignedToMe;
   const planApproval = getStep1PlanApprovalProgress(project);
   const hasAlreadyApproved = Boolean(
-    currentUser && planApproval.approvedJudgeIds.includes(currentUser.id),
+    currentUser && planApproval.reviewedJudgeIds.includes(currentUser.id),
   );
 
   const handleDecision = (decision: 'approved' | 'revision_required') => {
@@ -114,13 +114,13 @@ export function JudgeAbstractDetailPage() {
                   )}
                 </p>
                 <span className="font-mono text-xs font-semibold text-navy-700 tabular-nums">
-                  {planApproval.approvedCount} / {planApproval.requiredCount} {t('คน', 'approved')}
+                  {planApproval.reviewedCount} / {planApproval.requiredCount} {t('คน', 'reviewed')}
                 </span>
               </div>
               <div className="mt-2 flex flex-wrap gap-2">
                 {planApproval.teamIds.map((memberId) => {
                   const member = accounts.find((a) => a.id === memberId);
-                  const isApproved = planApproval.approvedJudgeIds.includes(memberId);
+                  const isApproved = planApproval.reviewedJudgeIds.includes(memberId);
                   return (
                     <span
                       key={memberId}

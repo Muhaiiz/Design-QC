@@ -45,8 +45,8 @@ export function AdminProjectsPage() {
     const res = adminCloseProject(
       projectId,
       t(
-        'ตรวจสอบไฟล์ฉบับสุดท้ายและนัดหมายนำเสนอครบถ้วน ปิดโครงการสมบูรณ์',
-        'Final file and presentation appointment verified; project closed.',
+        'ตรวจสอบความครบถ้วนเรียบร้อยแล้ว ปิดโครงการสมบูรณ์และคำนวณผลเกณฑ์ 2 ใน 3',
+        'Verified completeness; project closed with 2/3 evaluation summary.',
       ),
     );
     if (res.ok) {

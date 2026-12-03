@@ -1,4 +1,5 @@
 import type { QualityProject, QualityStoreState, ScheduleSlot, UserAccount } from '../types/quality';
+import { migrateLegacyProject } from '../utils/workflowEngine';
 
 export const MOCK_ACCOUNTS: UserAccount[] = [
   {
@@ -1391,7 +1392,7 @@ export function createInitialMockStore(): QualityStoreState {
         isFinalDeliverable: f.step === 4 ? true : f.isFinalDeliverable,
       })),
     };
-  });
+  }).map((p) => migrateLegacyProject(p));
 
   return {
     version: 2,

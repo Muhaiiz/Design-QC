@@ -1,11 +1,14 @@
 import {
   Calendar,
+  CheckCircle2,
+  Clock,
   Eye,
   FileEdit,
   FilePlus2,
   FolderKanban,
+  RefreshCw,
   Search,
-  Send,
+  Trophy,
   Upload,
   X,
 } from 'lucide-react';
@@ -20,28 +23,40 @@ import type { PdcaStep, QualityProject } from '../types/quality';
 import {
   PROJECT_CATEGORIES,
   canUserEditAbstract,
-  canUserSubmitFinal,
   canUserSubmitFull,
+  computeEvaluationSummary,
   formatThaiDate,
   formatThaiDateTime,
 } from '../utils/workflowEngine';
 
 export function UserProjectsPage() {
   const navigate = useNavigate();
-  const { currentUser, projects } = useQuality();
+  const { currentUser, projects, submitProjectToContest, startNextProjectCycle } = useQuality();
   const { lang, t } = useLanguage();
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [stepFilter, setStepFilter] = useState<'all' | PdcaStep>('all');
+  const [statusScope, setStatusScope] = useState<'all' | 'active' | 'closed'>('active');
 
   const myProjects = useMemo(
     () => (currentUser ? projects.filter((p) => p.ownerUserId === currentUser.id) : []),
     [projects, currentUser],
   );
 
+  const activeProjects = useMemo(
+    () => myProjects.filter((p) => p.status !== 'Closed'),
+    [myProjects],
+  );
+  const closedProjects = useMemo(
+    () => myProjects.filter((p) => p.status === 'Closed'),
+    [myProjects],
+  );
+
   const filteredProjects = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return myProjects.filter((p) => {
+      if (statusScope === 'active' && p.status === 'Closed') return false;
+      if (statusScope === 'closed' && p.status !== 'Closed') return false;
       if (stepFilter !== 'all' && p.currentStep !== stepFilter) return false;
       if (categoryFilter !== 'all' && p.category !== categoryFilter) return false;
       if (!q) return true;
@@ -51,7 +66,16 @@ export function UserProjectsPage() {
         p.department.toLowerCase().includes(q)
       );
     });
-  }, [myProjects, stepFilter, categoryFilter, searchQuery]);
+  }, [myProjects, statusScope, stepFilter, categoryFilter, searchQuery]);
+
+  const activeFiltered = useMemo(
+    () => filteredProjects.filter((p) => p.status !== 'Closed'),
+    [filteredProjects],
+  );
+  const closedFiltered = useMemo(
+    () => filteredProjects.filter((p) => p.status === 'Closed'),
+    [filteredProjects],
+  );
 
   const getPrimaryAction = (project: QualityProject) => {
     if (canUserEditAbstract(project)) {
@@ -71,21 +95,140 @@ export function UserProjectsPage() {
         onClick: () => navigate(`/user/projects/${project.id}/full-submission`),
       };
     }
-    if (canUserSubmitFinal(project)) {
-      return {
-        label:
-          project.status === 'Final Revision Required'
-            ? t('แก้ไขเอกสารฉบับสุดท้าย (Step 4)', 'Revise Final File (Step 4)')
-            : t('ยืนยันไฟล์เดิม / แก้ไขไฟล์ (CLOSED)', 'Confirm / Edit Final File (CLOSED)'),
-        icon: <Send className="h-3.5 w-3.5" aria-hidden="true" />,
-        onClick: () => navigate(`/user/projects/${project.id}/final-submission`),
-      };
-    }
     return null;
   };
 
   const hasActiveFilter =
-    stepFilter !== 'all' || categoryFilter !== 'all' || searchQuery.trim().length > 0;
+    stepFilter !== 'all' ||
+    categoryFilter !== 'all' ||
+    searchQuery.trim().length > 0;
+
+  const renderProjectCard = (project: QualityProject) => {
+    const action = getPrimaryAction(project);
+    const nextAppointment = project.finalAppointment ?? project.planAppointment;
+    const cycleNum = project.cycleNumber ?? 1;
+    const evalSummary =
+      project.status === 'Closed'
+        ? (project.evaluationSummary ?? computeEvaluationSummary(project))
+        : undefined;
+    const hasNextCycle =
+      project.status === 'Closed' &&
+      projects.some((p) => p.previousCycleProjectId === project.id);
+
+    return (
+      <article
+        key={project.id}
+        className={`${CARD_CLASS} p-5 transition-colors hover:border-navy-300`}
+      >
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-md bg-crimson-50 px-2 py-0.5 font-mono text-[11px] font-bold text-crimson-700 ring-1 ring-crimson-200/70 tabular-nums">
+                {project.projectCode}
+              </span>
+              <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
+                Cycle {cycleNum}
+              </span>
+              <StatusBadge status={project.status} />
+              {evalSummary && (
+                <>
+                  <span className="rounded bg-navy-900 px-2 py-0.5 font-mono text-[11px] font-bold text-white tabular-nums">
+                    {t(`เฉลี่ย ${evalSummary.averageTotalScore}/100`, `Avg ${evalSummary.averageTotalScore}/100`)}
+                  </span>
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                      evalSummary.contestEligible
+                        ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200'
+                        : 'bg-slate-100 text-slate-700 ring-1 ring-slate-200'
+                    }`}
+                  >
+                    {evalSummary.contestEligible
+                      ? t('ผ่านเกณฑ์ 2 ใน 3', 'Pass 2/3 Rule')
+                      : t('ไม่ผ่านเกณฑ์', 'Not Passed')}
+                  </span>
+                </>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => navigate(`/user/projects/${project.id}`)}
+              className="mt-2 block cursor-pointer text-left text-base font-bold text-navy-950 hover:text-crimson-600 hover:underline"
+            >
+              {project.title}
+            </button>
+
+            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+              <span>{project.category} · {project.department}</span>
+              <span className="tabular-nums">
+                · {t('อัปเดตล่าสุด', 'Updated')} {formatThaiDateTime(project.updatedAt, lang)}
+              </span>
+              {nextAppointment && (
+                <span className="inline-flex items-center gap-1 font-medium text-navy-800 tabular-nums">
+                  · <Calendar className="h-3 w-3 text-crimson-600" aria-hidden="true" />
+                  {formatThaiDate(nextAppointment.date, lang)} {nextAppointment.timeSlot}
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap shrink-0 items-center gap-2">
+            {action && (
+              <button
+                type="button"
+                onClick={action.onClick}
+                className={BTN.actionBlueSm}
+              >
+                {action.icon}
+                <span>{action.label}</span>
+              </button>
+            )}
+            {project.status === 'Closed' && project.contestEntry?.submitted && (
+              <span className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800">
+                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+                <span>{t('ส่งเข้าประกวดแล้ว', 'Entered Contest')}</span>
+              </span>
+            )}
+            {project.status === 'Closed' &&
+              evalSummary?.contestEligible &&
+              !project.contestEntry?.submitted && (
+                <button
+                  type="button"
+                  onClick={() => submitProjectToContest(project.id)}
+                  className={BTN.emeraldSm}
+                >
+                  <Trophy className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{t('ส่งเข้าประกวด', 'Submit to Contest')}</span>
+                </button>
+              )}
+            {project.status === 'Closed' && !hasNextCycle && (
+              <button
+                type="button"
+                onClick={() => {
+                  const res = startNextProjectCycle(project.id);
+                  if (res.ok && res.data) {
+                    navigate(`/user/projects/${res.data.id}/edit`);
+                  }
+                }}
+                className={BTN.primarySm}
+              >
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{t('ดำเนินการอีกครั้ง', 'Run Next Cycle')}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => navigate(`/user/projects/${project.id}`)}
+              className={BTN.secondarySm}
+            >
+              <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{t('ดูรายละเอียด', 'View Details')}</span>
+            </button>
+          </div>
+        </div>
+      </article>
+    );
+  };
 
   return (
     <div className="space-y-6">
@@ -152,6 +295,23 @@ export function UserProjectsPage() {
             ))}
           </select>
 
+          <select
+            value={String(stepFilter)}
+            onChange={(e) =>
+              setStepFilter(
+                e.target.value === 'all' ? 'all' : (Number(e.target.value) as PdcaStep),
+              )
+            }
+            aria-label={t('กรองตามขั้นตอน PDCA', 'Filter by PDCA step')}
+            className={`${SELECT_CLASS} h-[42px]`}
+          >
+            <option value="all">{t('ทุกขั้นตอน PDCA', 'All PDCA Steps')}</option>
+            <option value="1">Step 1 · PLAN</option>
+            <option value="2">Step 2 · DO</option>
+            <option value="3">Step 3 · STUDY</option>
+            <option value="4">Step 4 · CLOSED</option>
+          </select>
+
           {hasActiveFilter && (
             <button
               type="button"
@@ -169,31 +329,40 @@ export function UserProjectsPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5 border-t border-navy-100 pt-3">
-          {(['all', 1, 2, 3, 4] as const).map((stepValue) => {
-            const active = stepFilter === stepValue;
-            const count =
-              stepValue === 'all'
-                ? myProjects.length
-                : myProjects.filter((p) => p.currentStep === stepValue).length;
+          {(
+            [
+              {
+                id: 'active',
+                label: t('กำลังดำเนินการ', 'In Progress'),
+                count: activeProjects.length,
+              },
+              {
+                id: 'closed',
+                label: t('ปิดโครงการแล้ว', 'Completed / Closed'),
+                count: closedProjects.length,
+              },
+              { id: 'all', label: t('ทั้งหมด', 'All'), count: myProjects.length },
+            ] as const
+          ).map((tab) => {
+            const active = statusScope === tab.id;
             return (
               <button
-                key={String(stepValue)}
+                key={tab.id}
                 type="button"
-                onClick={() => setStepFilter(stepValue)}
-                className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${
-                  active
-                    ? 'bg-navy-900 text-white shadow-2xs'
-                    : 'bg-navy-50/70 text-navy-800 hover:bg-navy-100'
-                }`}
+                onClick={() => setStatusScope(tab.id)}
+                className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${active
+                  ? 'bg-navy-900 text-white shadow-2xs'
+                  : 'bg-navy-50/70 text-navy-800 hover:bg-navy-100'
+                  }`}
               >
-                {stepValue === 'all' ? t('ทั้งหมด', 'All') : `Step ${stepValue}`} ({count})
+                {tab.label} ({tab.count})
               </button>
             );
           })}
         </div>
       </div>
 
-      {/* Project Cards List */}
+      {/* Project Cards Separated by Status */}
       {filteredProjects.length === 0 ? (
         <div className={`${CARD_CLASS} px-6 py-12 text-center`}>
           <FolderKanban className="mx-auto h-9 w-9 text-navy-300" aria-hidden="true" />
@@ -205,9 +374,9 @@ export function UserProjectsPage() {
           <p className="mt-1 text-xs text-slate-500">
             {myProjects.length === 0
               ? t(
-                  'เริ่มต้นส่งบทคัดย่อโครงการพัฒนาคุณภาพแรกของคุณได้เลย',
-                  'Start by submitting your first quality improvement abstract.',
-                )
+                'เริ่มต้นส่งบทคัดย่อโครงการพัฒนาคุณภาพแรกของคุณได้เลย',
+                'Start by submitting your first quality improvement abstract.',
+              )
               : t('ลองเปลี่ยนคำค้นหาหรือตัวกรองขั้นตอน PDCA', 'Try adjusting your search or filter.')}
           </p>
           {myProjects.length === 0 && (
@@ -222,71 +391,36 @@ export function UserProjectsPage() {
           )}
         </div>
       ) : (
-        <div className="space-y-3">
-          {filteredProjects.map((project) => {
-            const action = getPrimaryAction(project);
-            const nextAppointment = project.finalAppointment ?? project.planAppointment;
+        <div className="space-y-6">
+          {(statusScope === 'all' || statusScope === 'active') && activeFiltered.length > 0 && (
+            <section className="space-y-3">
+              <div className="flex items-center gap-2">
+                <Clock className="h-4 w-4 text-sky-600" aria-hidden="true" />
+                <h2 className="text-sm font-bold text-navy-950">
+                  {t(
+                    `กำลังดำเนินการ (${activeFiltered.length} โครงการ)`,
+                    `In Progress (${activeFiltered.length})`,
+                  )}
+                </h2>
+              </div>
+              <div className="space-y-3">{activeFiltered.map(renderProjectCard)}</div>
+            </section>
+          )}
 
-            return (
-              <article
-                key={project.id}
-                className={`${CARD_CLASS} p-5 transition-colors hover:border-navy-300`}
-              >
-                <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded-md bg-crimson-50 px-2 py-0.5 font-mono text-[11px] font-bold text-crimson-700 ring-1 ring-crimson-200/70 tabular-nums">
-                        {project.projectCode}
-                      </span>
-                      <StatusBadge status={project.status} />
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => navigate(`/user/projects/${project.id}`)}
-                      className="mt-2 block cursor-pointer text-left text-base font-bold text-navy-950 hover:text-crimson-600 hover:underline"
-                    >
-                      {project.title}
-                    </button>
-
-                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
-                      <span>{project.category} · {project.department}</span>
-                      <span className="tabular-nums">
-                        · {t('อัปเดตล่าสุด', 'Updated')} {formatThaiDateTime(project.updatedAt, lang)}
-                      </span>
-                      {nextAppointment && (
-                        <span className="inline-flex items-center gap-1 font-medium text-navy-800 tabular-nums">
-                          · <Calendar className="h-3 w-3 text-crimson-600" aria-hidden="true" />
-                          {formatThaiDate(nextAppointment.date, lang)} {nextAppointment.timeSlot}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="flex shrink-0 items-center gap-2">
-                    {action && (
-                      <button
-                        type="button"
-                        onClick={action.onClick}
-                        className={BTN.actionBlueSm}
-                      >
-                        {action.icon}
-                        <span>{action.label}</span>
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => navigate(`/user/projects/${project.id}`)}
-                      className={BTN.secondarySm}
-                    >
-                      <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>{t('ดูรายละเอียด', 'View Details')}</span>
-                    </button>
-                  </div>
-                </div>
-              </article>
-            );
-          })}
+          {(statusScope === 'all' || statusScope === 'closed') && closedFiltered.length > 0 && (
+            <section className="space-y-3">
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-hidden="true" />
+                <h2 className="text-sm font-bold text-navy-950">
+                  {t(
+                    `ปิดโครงการแล้ว (${closedFiltered.length} โครงการ)`,
+                    `Completed / Closed (${closedFiltered.length})`,
+                  )}
+                </h2>
+              </div>
+              <div className="space-y-3">{closedFiltered.map(renderProjectCard)}</div>
+            </section>
+          )}
         </div>
       )}
     </div>

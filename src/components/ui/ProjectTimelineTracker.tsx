@@ -88,12 +88,12 @@ const TRACKER_STAGES: MilestoneStage[] = [
   },
   {
     key: 'admin_closed',
-    labelTh: 'ตรวจสอบความครบถ้วน (CLOSED)',
-    labelEn: 'Completeness Check (CLOSED)',
-    roleLabelTh: 'AI → Admin',
-    roleLabelEn: 'AI → Admin',
-    descriptionTh: 'AI ช่วยตรวจสอบและ Admin ตรวจเอกสาร',
-    descriptionEn: 'AI assists verification and Admin reviews documents',
+    labelTh: 'ตรวจสอบความครบถ้วนและปิดโครงการ (CLOSED)',
+    labelEn: 'Verify & Close (CLOSED)',
+    roleLabelTh: 'Admin',
+    roleLabelEn: 'Admin',
+    descriptionTh: 'Admin ตรวจสอบความครบถ้วนและปิดโครงการ (คำนวณเกณฑ์ 2 ใน 3)',
+    descriptionEn: 'Admin verifies completeness and closes project (2/3 calculation)',
     icon: Send,
   },
   {
@@ -163,10 +163,10 @@ function getStageTimestamp(project: QualityProject, stageIndex: number): string 
         findFirstHistory(['In Progress'])
       );
     case 4:
-      return findFirstHistory(['Final Submission']);
+      return findFirstHistory(['Pending Admin Final Review', 'Final Submission']);
     case 5:
       return (
-        findFirstHistory(['Presentation Scheduled', 'Final Approved', 'Pending Admin Final Review']) ??
+        findFirstHistory(['Pending Admin Final Review', 'Final Approved', 'Presentation Scheduled']) ??
         project.finalAppointment?.scheduledAt ??
         null
       );
@@ -308,7 +308,7 @@ export function ProjectTimelineTracker({
       ) {
         navigate(`/judge/full-reviews/${project.id}`);
       } else {
-        navigate('/judge/history');
+        navigate(`/judge/projects/${project.id}`);
       }
       return;
     }
@@ -479,21 +479,6 @@ export function ProjectTimelineTracker({
           </div>
         </div>
       </div>
-
-      {/* Active Stage Description */}
-      {(() => {
-        const activeStage = TRACKER_STAGES[activeStageIndex];
-        if (!activeStage) return null;
-        return (
-          <div className="flex flex-wrap items-center gap-1.5 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
-            <span className="font-semibold text-navy-900">
-              {activeStageIndex + 1}. {lang === 'en' ? activeStage.labelEn : activeStage.labelTh}
-            </span>
-            <span className="text-slate-400">—</span>
-            <span>{lang === 'en' ? activeStage.descriptionEn : activeStage.descriptionTh}</span>
-          </div>
-        );
-      })()}
     </section>
   );
 }

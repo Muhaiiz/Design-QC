@@ -57,12 +57,12 @@ export function AdminFullReviewPage({ embedded = false }: { embedded?: boolean }
       text:
         decision === 'approved'
           ? t(
-              `ยืนยันเอกสารฉบับสุดท้าย ${projectCode} ครบถ้วนแล้ว — พร้อมปิด Cycle โครงการ`,
-              `Final documents for ${projectCode} verified — ready to close cycle.`,
+              `ตรวจสอบครบถ้วนและปิดโครงการ ${projectCode} เรียบร้อยแล้ว`,
+              `Verified and closed project ${projectCode}.`,
             )
           : t(
-              `ส่งกลับ ${projectCode} ให้ User แก้ไขเอกสารในขั้นตอน CLOSED เรียบร้อยแล้ว (ไม่ย้อนกลับ DO / STUDY)`,
-              `Returned ${projectCode} to submitter within Step 4 (Closed) for document revision.`,
+              `ส่งกลับ ${projectCode} ให้ User แก้ไขผลงาน (ขั้น DO) เรียบร้อยแล้ว`,
+              `Returned ${projectCode} to submitter (Step 2: DO) for revision.`,
             ),
     });
   };
@@ -80,14 +80,14 @@ export function AdminFullReviewPage({ embedded = false }: { embedded?: boolean }
               </p>
               <h1 className="mt-1 text-2xl font-bold tracking-tight text-navy-950">
                 {t(
-                  `คิวตรวจเอกสารฉบับสุดท้าย (${queue.length} โครงการ)`,
-                  `Final Submission Verification Queue (${queue.length})`,
+                  `คิวตรวจสอบและปิดโครงการ (${queue.length} โครงการ)`,
+                  `Admin Closure Verification Queue (${queue.length})`,
                 )}
               </h1>
               <p className="mt-1 text-sm text-slate-600">
                 {t(
-                  'ตรวจสอบความถูกต้องและครบถ้วนของบทคัดย่อและไฟล์ฉบับสุดท้ายในขั้น CLOSED หากไม่ครบส่งกลับแก้ไขเฉพาะในขั้น CLOSED โดยไม่ย้อนกลับ DO/STUDY',
-                  'Verify final abstracts and files in Step 4 (Closed). Incomplete submissions return strictly within Closed without reverting to Do or Study.',
+                  'ตรวจสอบความครบถ้วนหลัง Working Team ประเมินครบแล้ว เพื่อปิดโครงการและคำนวณผลเกณฑ์ 2 ใน 3',
+                  'Verify completeness after Working Team evaluation to close the project and calculate the 2/3 contest rule.',
                 )}
               </p>
             </div>
@@ -167,7 +167,7 @@ export function AdminFullReviewPage({ embedded = false }: { embedded?: boolean }
                       {project.assignedJudgeName
                         ? ` · Working Team: ${project.assignedJudgeName}`
                         : ''}{' '}
-                      · {t('ยืนยันเมื่อ', 'Confirmed')}{' '}
+                      · {t('อัปเดตเมื่อ', 'Updated')}{' '}
                       {formatThaiDateTime(project.finalConfirmedAt ?? project.updatedAt, lang)}
                     </p>
                   </div>
@@ -286,15 +286,15 @@ export function AdminFullReviewPage({ embedded = false }: { embedded?: boolean }
                       className={BTN.dangerSoft}
                     >
                       <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>{t('ข้อมูลไม่ครบ · ส่งแก้ในขั้น CLOSED', 'Incomplete · Return in CLOSED')}</span>
+                      <span>{t('ไม่ครบถ้วน · ส่งกลับ User แก้ไข (DO)', 'Incomplete · Return to DO')}</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => handleDecision(project.id, project.projectCode, 'approved')}
                       className={BTN.emerald}
                     >
-                      <span>{t('เอกสารครบถ้วน · พร้อมปิด Cycle', 'Complete · Ready to Close Cycle')}</span>
-                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{t('ตรวจสอบครบถ้วน · ปิดโครงการ (Closed)', 'Verify & Close Project (Closed)')}</span>
                     </button>
                   </div>
                 </div>

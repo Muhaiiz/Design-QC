@@ -23,16 +23,24 @@ import { BTN, CARD_CLASS, INPUT_CLASS, SELECT_CLASS } from '../components/ui/uiT
 import { useLanguage } from '../context/LanguageContext';
 import { useQuality } from '../context/QualityContext';
 import { downloadProjectDocument } from '../services/pdfDocumentService';
-import type { PageSlideReference, UploadedFileMeta } from '../types/quality';
+import type {
+  DimensionScoreMap,
+  PageSlideReference,
+  ProgramLevel,
+  UploadedFileMeta,
+} from '../types/quality';
 import {
   canJudgeReviewFinalChange,
   canJudgeReviewFull,
   canJudgeStartReviewFull,
+  EVALUATION_DIMENSION_KEYS,
   formatFileSize,
   formatThaiDateTime,
   getApprovedWorkGroup,
   getStepFileVersions,
+  getStep3StudyApprovalProgress,
   isProjectAssignedToJudge,
+  PROGRAM_LEVEL_META,
 } from '../utils/workflowEngine';
 
 export function JudgeFullReviewPage() {
@@ -41,6 +49,7 @@ export function JudgeFullReviewPage() {
   const { lang, t } = useLanguage();
   const {
     projects,
+    accounts,
     currentUser,
     judgeStartDetailedReview,
     judgeReviewDetailed,
@@ -49,7 +58,7 @@ export function JudgeFullReviewPage() {
 
   const project = projects.find((p) => p.id === id);
   const [comment, setComment] = useState('');
-  const [attachmentFile, setAttachmentFile] = useState<File | null>(null);
+  const [attachmentFiles, setAttachmentFiles] = useState<File[]>([]);
   const [pageRefs, setPageRefs] = useState<PageSlideReference[]>([
     { id: `ref-${Date.now()}`, targetType: 'page', number: '', note: '' },
   ]);
@@ -57,19 +66,21 @@ export function JudgeFullReviewPage() {
   const [previewFile, setPreviewFile] = useState<UploadedFileMeta | null>(null);
   const [studyPhase, setStudyPhase] = useState<'review' | 'evaluate'>('review');
 
-  // STUDY Step 2: 5-Dimension Evaluation & Program Level (UI state, ready for backend persistence)
-  const [scores, setScores] = useState<Record<string, { score: number; note: string }>>({
+  // STUDY Step 2: 5-Dimension Evaluation & Program Level
+  const [scores, setScores] = useState<DimensionScoreMap>({
     Value: { score: 0, note: '' },
     Acceptable: { score: 0, note: '' },
     Suitable: { score: 0, note: '' },
     Feasible: { score: 0, note: '' },
     Enduring: { score: 0, note: '' },
   });
-  const [programLevel, setProgramLevel] = useState<
-    '' | 'SIMPLE_INNOVATIVE' | 'CQI_INTERMEDIATE' | 'CQI_STRONGER' | 'R2R_RESEARCH'
-  >('');
+  const [programLevel, setProgramLevel] = useState<'' | ProgramLevel>('');
   const [evalSubmitted, setEvalSubmitted] = useState(false);
   const [confirmEvalOpen, setConfirmEvalOpen] = useState(false);
+  const evaluationTotalScore = EVALUATION_DIMENSION_KEYS.reduce(
+    (sum, k) => sum + (scores[k]?.score ?? 0),
+    0,
+  );
 
   if (!project) {
     return (
@@ -87,6 +98,10 @@ export function JudgeFullReviewPage() {
   const allowedStudy = canJudgeReviewFull(project) && assignedToMe;
   const allowedFinalChange = canJudgeReviewFinalChange(project) && assignedToMe;
   const canStartReview = canJudgeStartReviewFull(project) && assignedToMe;
+  const studyApproval = getStep3StudyApprovalProgress(project);
+  const hasAlreadyApprovedStudy = Boolean(
+    currentUser && studyApproval.reviewedJudgeIds.includes(currentUser.id),
+  );
 
   const workVersions = getStepFileVersions(project, 2);
   const latestWorkGroup = workVersions[0] ?? null;
@@ -136,24 +151,34 @@ export function JudgeFullReviewPage() {
 
   const handleStudyDecision = (decision: 'approved' | 'revision_required') => {
     setErrorMsg('');
+    if (decision === 'approved' && !programLevel) {
+      setErrorMsg(
+        t('กรุณาเลือกระดับโครงการ (Program Level) ก่อนส่งผลประเมิน', 'Please select a Program Level before submitting.'),
+      );
+      return;
+    }
     const res = judgeReviewDetailed(
       project.id,
       decision,
       comment,
       pageRefs,
-      attachmentFile
-        ? {
-            fileName: attachmentFile.name,
-            fileType: 'PDF',
-            fileSizeBytes: attachmentFile.size,
-            blob: attachmentFile,
-          }
+      attachmentFiles.length > 0
+        ? attachmentFiles.map((file) => ({
+            fileName: file.name,
+            fileType: 'PDF' as const,
+            fileSizeBytes: file.size,
+            blob: file,
+          }))
+        : undefined,
+      decision === 'approved' && programLevel
+        ? { scores, programLevel }
         : undefined,
     );
     if (!res.ok) {
       setErrorMsg(res.error || t('ไม่สามารถบันทึกผลการพิจารณาได้', 'Unable to save review decision.'));
       return;
     }
+    setEvalSubmitted(true);
     navigate('/judge/tasks');
   };
 
@@ -329,24 +354,21 @@ export function JudgeFullReviewPage() {
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <p className="font-mono text-xs font-bold text-crimson-600">
-                  Step 3: Study · Judge Detailed Review & Coaching
+                  Step 3: Study · Working Team
                 </p>
                 {latestWorkGroup && (
                   <span className="rounded bg-navy-900 px-2 py-0.5 font-mono text-[10px] font-bold text-white">
-                    {t(`กำลังตรวจ: ${latestWorkGroup.versionLabel}`, `Reviewing: ${latestWorkGroup.versionLabel}`)}
+                    {latestWorkGroup.versionLabel}
                   </span>
                 )}
               </div>
               <h1 className="mt-1 text-lg font-bold text-navy-950">
-                {t(
-                  'ตรวจสอบผลงานฉบับเต็มและระบุข้อเสนอแนะตามเลขหน้า PDF / สไลด์ PPT',
-                  'Detailed Review & Page/Slide-Specific Feedback (No Scoring)',
-                )}
+                {t('ตรวจสอบผลงานฉบับเต็ม (STUDY)', 'Review Full Submission (STUDY)')}
               </h1>
               <p className="mt-1 text-xs text-slate-600">
                 {t(
-                  'กรณีต้องปรับปรุง ระบบส่งกลับขั้น DO เพื่อสร้าง Version ใหม่ (เก็บไฟล์เก่าทั้งหมด) · กรณีผ่าน ระบบบันทึก Version ที่อนุมัติและเข้าสู่ขั้น CLOSED อัตโนมัติ',
-                  'Requesting revision returns to DO for a new version; approving records the approved version and advances automatically to CLOSED.',
+                  'พิจารณาไฟล์ผลงานและให้ข้อเสนอแนะ (หากผ่านจะเข้าสู่การประเมินคะแนน 5 ด้าน)',
+                  'Review the submission and provide feedback; passing advances to 5-dimension scoring.',
                 )}
               </p>
             </div>
@@ -364,6 +386,44 @@ export function JudgeFullReviewPage() {
           </div>
 
           {/* All Work Versions & Per-Round Decisions */}
+          {studyApproval.teamIds.length > 0 && (
+            <div className="rounded-xl border border-navy-200/80 bg-white p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-bold text-navy-900">
+                  {t(
+                    `ความคืบหน้าการตรวจและประเมิน (${studyApproval.currentVer})`,
+                    `Review & Scoring Progress (${studyApproval.currentVer})`,
+                  )}
+                </p>
+                <span className="font-mono text-xs font-semibold text-navy-700 tabular-nums">
+                  {studyApproval.reviewedCount} / {studyApproval.requiredCount}{' '}
+                  {t('คน', 'completed')}
+                </span>
+              </div>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {studyApproval.teamIds.map((memberId) => {
+                  const member = accounts.find((a) => a.id === memberId);
+                  const isDone = studyApproval.reviewedJudgeIds.includes(memberId);
+                  return (
+                    <span
+                      key={memberId}
+                      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${
+                        isDone
+                          ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200'
+                          : 'bg-slate-50 text-slate-600 ring-1 ring-slate-200'
+                      }`}
+                    >
+                      {isDone && (
+                        <CheckCircle2 className="h-3 w-3 text-emerald-600" aria-hidden="true" />
+                      )}
+                      <span>{member?.name ?? memberId}</span>
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {workVersions.length > 0 && (
             <div className="rounded-xl border border-navy-200 bg-white p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -430,22 +490,26 @@ export function JudgeFullReviewPage() {
                         </span>
                       </div>
 
-                      <div className="space-y-1.5">
+                      <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200/80 bg-white">
                         {ver.files.map((file) => (
-                          <div
+                          <li
                             key={file.id}
-                            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-navy-100 bg-white px-3 py-2"
+                            className="flex flex-col justify-between gap-2.5 px-3.5 py-2.5 transition-colors hover:bg-slate-50/60 sm:flex-row sm:items-center"
                           >
-                            <div className="flex min-w-0 items-center gap-2">
-                              <FileText className="h-3.5 w-3.5 shrink-0 text-crimson-600" aria-hidden="true" />
-                              <span className="truncate text-sm font-bold text-navy-950">
-                                {file.fileName}
+                            <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600">
+                                <FileText className="h-4 w-4" aria-hidden="true" />
                               </span>
-                              <span className="text-xs text-slate-500 tabular-nums">
-                                ({file.fileType} · {formatFileSize(file.fileSizeBytes)})
-                              </span>
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate text-xs font-bold text-navy-950 sm:text-sm">
+                                  {file.fileName}
+                                </p>
+                                <p className="text-[11px] text-slate-500 tabular-nums">
+                                  {file.fileType} · {formatFileSize(file.fileSizeBytes)}
+                                </p>
+                              </div>
                             </div>
-                            <div className="flex shrink-0 items-center gap-2">
+                            <div className="flex shrink-0 items-center gap-1.5">
                               <button
                                 type="button"
                                 onClick={() => setPreviewFile(file)}
@@ -463,42 +527,15 @@ export function JudgeFullReviewPage() {
                                     file.fileType === 'PDF',
                                   )
                                 }
-                                className={BTN.darkSm}
+                                className={BTN.secondarySm}
                               >
                                 <Download className="h-3.5 w-3.5" aria-hidden="true" />
                                 <span>{t('ดาวน์โหลด', 'Download')}</span>
                               </button>
                             </div>
-                          </div>
+                          </li>
                         ))}
-                      </div>
-
-                      {roundComments.length > 0 && (
-                        <div className="rounded-lg border border-amber-200/80 bg-amber-50/60 p-2.5 text-xs text-slate-700 space-y-1">
-                          {roundComments.map((rc) => (
-                            <div key={rc.id}>
-                              <p className="font-semibold text-navy-950">
-                                {rc.authorName}: <span className="font-normal">{rc.comment}</span>
-                              </p>
-                              {rc.pageReferences && rc.pageReferences.length > 0 && (
-                                <ul className="mt-1 ml-4 list-disc space-y-0.5">
-                                  {rc.pageReferences.map((ref) => (
-                                    <li key={ref.id}>
-                                      <strong>
-                                        {ref.targetType === 'page'
-                                          ? `PDF หน้า ${ref.number}`
-                                          : `PPT สไลด์ ${ref.number}`}
-                                        :
-                                      </strong>{' '}
-                                      {ref.note}
-                                    </li>
-                                  ))}
-                                </ul>
-                              )}
-                            </div>
-                          ))}
-                        </div>
-                      )}
+                      </ul>
                     </div>
                   );
                 })}
@@ -516,7 +553,17 @@ export function JudgeFullReviewPage() {
             </div>
           )}
 
-          {studyPhase === 'review' ? (
+          {hasAlreadyApprovedStudy ? (
+            <div className="flex items-start gap-2.5 rounded-xl border border-emerald-200/80 bg-emerald-50/70 p-4 text-sm text-emerald-900">
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
+              <span>
+                {t(
+                  `คุณได้ตรวจและประเมินผลงาน (${studyApproval.currentVer}) เรียบร้อยแล้ว · กำลังรอสมาชิก Working Team ท่านอื่นพิจารณาให้ครบทุกคน (${studyApproval.reviewedCount}/${studyApproval.requiredCount} คน)`,
+                  `You have already reviewed and scored ${studyApproval.currentVer}. Waiting for remaining Working Team members (${studyApproval.reviewedCount}/${studyApproval.requiredCount}).`,
+                )}
+              </span>
+            </div>
+          ) : studyPhase === 'review' ? (
             <>
               {/* Page / Slide Reference Builder */}
           <div className="rounded-xl border border-navy-200 bg-white p-4 space-y-3">
@@ -610,54 +657,113 @@ export function JudgeFullReviewPage() {
             />
           </div>
 
-          <div className="rounded-xl border border-slate-200 bg-white p-3.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs font-semibold text-slate-700">
-                <Upload className="h-3.5 w-3.5 text-navy-700" aria-hidden="true" />
-                <span>
-                  {t(
-                    'แนบไฟล์ PDF ที่ตีกลับ / มาร์กจุดแก้ไข (ไม่บังคับ)',
-                    'Attach Annotated Feedback PDF (Optional)',
-                  )}
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-semibold text-slate-800">
+                {t(
+                  'แนบไฟล์ PDF ประกอบข้อเสนอแนะ (ไม่บังคับ)',
+                  'Annotated Feedback PDFs (Optional)',
+                )}
+              </p>
+              {attachmentFiles.length > 0 && (
+                <span className="font-mono text-[11px] font-semibold text-slate-500 tabular-nums">
+                  {t(`${attachmentFiles.length} ไฟล์`, `${attachmentFiles.length} file(s)`)}
                 </span>
-              </div>
-
-              {attachmentFile ? (
-                <div className="flex items-center gap-2">
-                  <span className="max-w-[240px] truncate rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-navy-900">
-                    {attachmentFile.name} ({formatFileSize(attachmentFile.size)})
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setAttachmentFile(null)}
-                    className="inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold text-rose-600 hover:bg-rose-50"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{t('ลบ', 'Remove')}</span>
-                  </button>
-                </div>
-              ) : (
-                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-navy-200 bg-navy-50 px-3 py-1.5 text-xs font-semibold text-navy-900 transition-colors hover:bg-navy-100">
-                  <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{t('เลือกไฟล์ PDF', 'Choose PDF')}</span>
-                  <input
-                    type="file"
-                    accept="application/pdf,.pdf"
-                    className="hidden"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0] ?? null;
-                      if (file && !file.name.toLowerCase().endsWith('.pdf')) {
-                        setErrorMsg(t('รองรับเฉพาะไฟล์ PDF เท่านั้น', 'Only PDF files are supported.'));
-                        return;
-                      }
-                      setErrorMsg('');
-                      setAttachmentFile(file);
-                      e.target.value = '';
-                    }}
-                  />
-                </label>
               )}
             </div>
+
+            <label
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                const picked = Array.from(e.dataTransfer.files ?? []);
+                const invalid = picked.find((f) => !f.name.toLowerCase().endsWith('.pdf'));
+                if (invalid) {
+                  setErrorMsg(t('รองรับเฉพาะไฟล์ PDF เท่านั้น', 'Only PDF files are supported.'));
+                  return;
+                }
+                setErrorMsg('');
+                setAttachmentFiles((prev) => {
+                  const existingKeys = new Set(prev.map((f) => `${f.name}-${f.size}`));
+                  return [
+                    ...prev,
+                    ...picked.filter((f) => !existingKeys.has(`${f.name}-${f.size}`)),
+                  ];
+                });
+              }}
+              className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-navy-200/90 bg-slate-50/60 px-4 py-5 text-center transition-colors hover:border-navy-400 hover:bg-navy-50/35"
+            >
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-navy-700 shadow-2xs ring-1 ring-slate-200/80">
+                <Upload className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <div>
+                <p className="text-xs font-bold text-navy-950">
+                  {attachmentFiles.length > 0
+                    ? t('คลิกเพื่อเพิ่มไฟล์ PDF หรือลากมาวางที่นี่', 'Click to add more PDFs or drag & drop')
+                    : t('คลิกเพื่อเลือกไฟล์ PDF หรือลากมาวางที่นี่', 'Click to choose PDF files or drag & drop')}
+                </p>
+                <p className="mt-0.5 text-[11px] text-slate-500">
+                  {t('รองรับเฉพาะไฟล์ .pdf · เลือกได้หลายไฟล์พร้อมกัน', 'PDF only · Multiple files supported')}
+                </p>
+              </div>
+              <input
+                type="file"
+                multiple
+                accept="application/pdf,.pdf"
+                className="hidden"
+                onChange={(e) => {
+                  const picked = Array.from(e.target.files ?? []);
+                  const invalid = picked.find((f) => !f.name.toLowerCase().endsWith('.pdf'));
+                  if (invalid) {
+                    setErrorMsg(t('รองรับเฉพาะไฟล์ PDF เท่านั้น', 'Only PDF files are supported.'));
+                    e.target.value = '';
+                    return;
+                  }
+                  setErrorMsg('');
+                  setAttachmentFiles((prev) => {
+                    const existingKeys = new Set(prev.map((f) => `${f.name}-${f.size}`));
+                    return [
+                      ...prev,
+                      ...picked.filter((f) => !existingKeys.has(`${f.name}-${f.size}`)),
+                    ];
+                  });
+                  e.target.value = '';
+                }}
+              />
+            </label>
+
+            {attachmentFiles.length > 0 && (
+              <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200/90 bg-white">
+                {attachmentFiles.map((file, idx) => (
+                  <li
+                    key={`${file.name}-${file.size}-${idx}`}
+                    className="flex items-center justify-between gap-3 px-3.5 py-2.5"
+                  >
+                    <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-crimson-50 text-crimson-600">
+                        <FileText className="h-4 w-4" aria-hidden="true" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-xs font-bold text-navy-950">{file.name}</p>
+                        <p className="text-[11px] text-slate-500 tabular-nums">
+                          PDF · {formatFileSize(file.size)}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setAttachmentFiles((prev) => prev.filter((_, i) => i !== idx))
+                      }
+                      className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-rose-600 transition-colors hover:bg-rose-50"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{t('ลบ', 'Remove')}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2.5">
@@ -688,8 +794,8 @@ export function JudgeFullReviewPage() {
                   <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-hidden="true" />
                   <span>
                     {t(
-                      `ผ่านการพิจารณา (${latestWorkGroup?.versionLabel ?? 'Result v1'}) · ขั้นตอนประเมินคะแนน 5 ด้าน`,
-                      `Passed (${latestWorkGroup?.versionLabel ?? 'Result v1'}) · 5-Dimension Evaluation`,
+                      `ผ่านการพิจารณา (${latestWorkGroup?.versionLabel ?? 'Result v1.1'}) · ขั้นตอนประเมินคะแนน 5 ด้าน`,
+                      `Passed (${latestWorkGroup?.versionLabel ?? 'Result v1.1'}) · 5-Dimension Evaluation`,
                     )}
                   </span>
                 </div>
@@ -713,25 +819,30 @@ export function JudgeFullReviewPage() {
                   </h3>
                   <p className="mt-0.5 text-xs text-slate-500">
                     {t(
-                      'เกณฑ์ผ่านส่งประกวด: สมาชิก Working Team อย่างน้อย 2 ใน 3 คนเลือกระดับ CQI_INTERMEDIATE ขึ้นไป (ระบบจะยังไม่แสดงผลรวมจนกว่าสมาชิกประเมินครบ)',
-                      'Contest eligibility requires at least 2 of 3 Working Team members selecting CQI_INTERMEDIATE or higher.',
+                      'เมื่อ Working Team ทุกคนประเมินครบ โครงการจะถูกส่งตรงให้ Admin ตรวจสอบและปิดโครงการทันที (เกณฑ์ส่งประกวด: ไม่เป็น Simple/Innovative อย่างน้อย 2 ใน 3)',
+                      'Once all Working Team members submit, the project goes directly to Admin for closure (2/3 non-Simple rule).',
                     )}
                   </p>
                 </div>
-                {evalSubmitted && (
-                  <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200">
-                    {t('บันทึกผลประเมินแล้ว · รอสมาชิกท่านอื่น', 'Evaluated · Awaiting other members')}
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-full bg-navy-50 px-3 py-1 font-mono text-xs font-bold text-navy-900 ring-1 ring-navy-200">
+                    {t(`รวมคะแนน: ${evaluationTotalScore} / 100`, `Total: ${evaluationTotalScore} / 100`)}
                   </span>
-                )}
+                  {evalSubmitted && (
+                    <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200">
+                      {t('บันทึกผลประเมินแล้ว · รอสมาชิกท่านอื่น', 'Evaluated · Awaiting other members')}
+                    </span>
+                  )}
+                </div>
               </div>
 
               <div className="grid grid-cols-1 gap-3">
                 {[
-                  { key: 'Value', desc: t('คุณค่าและผลกระทบต่อคุณภาพบริการ', 'Value & service impact') },
-                  { key: 'Acceptable', desc: t('การยอมรับจากผู้เกี่ยวข้องและมาตรฐานวิชาชีพ', 'Stakeholder acceptance') },
-                  { key: 'Suitable', desc: t('ความเหมาะสมกับบริบทหน่วยงาน', 'Context suitability') },
-                  { key: 'Feasible', desc: t('ความเป็นไปได้ในการนำไปปฏิบัติจริง', 'Practical feasibility') },
-                  { key: 'Enduring', desc: t('ความยั่งยืนและการขยายผล', 'Sustainability & scalability') },
+                  { key: 'Value' as const, desc: t('คุณค่าและผลกระทบต่อคุณภาพบริการ', 'Value & service impact') },
+                  { key: 'Acceptable' as const, desc: t('การยอมรับจากผู้เกี่ยวข้องและมาตรฐานวิชาชีพ', 'Stakeholder acceptance') },
+                  { key: 'Suitable' as const, desc: t('ความเหมาะสมกับบริบทหน่วยงาน', 'Context suitability') },
+                  { key: 'Feasible' as const, desc: t('ความเป็นไปได้ในการนำไปปฏิบัติจริง', 'Practical feasibility') },
+                  { key: 'Enduring' as const, desc: t('ความยั่งยืนและการขยายผล', 'Sustainability & scalability') },
                 ].map((dim) => (
                   <div
                     key={dim.key}
@@ -794,10 +905,13 @@ export function JudgeFullReviewPage() {
                     className={`${SELECT_CLASS} h-9 text-xs`}
                   >
                     <option value="">{t('เลือกระดับโครงการ...', 'Select Program Level...')}</option>
-                    <option value="SIMPLE_INNOVATIVE">SIMPLE_INNOVATIVE</option>
-                    <option value="CQI_INTERMEDIATE">CQI_INTERMEDIATE</option>
-                    <option value="CQI_STRONGER">CQI_STRONGER</option>
-                    <option value="R2R_RESEARCH">R2R_RESEARCH</option>
+                    {(['SIMPLE_INNOVATIVE', 'CQI_INTERMEDIATE', 'CQI_STRONGER', 'R2R_RESEARCH'] as ProgramLevel[]).map(
+                      (lvl) => (
+                        <option key={lvl} value={lvl}>
+                          {t(PROGRAM_LEVEL_META[lvl].label, PROGRAM_LEVEL_META[lvl].enLabel)}
+                        </option>
+                      ),
+                    )}
                   </select>
                 </div>
 
@@ -843,7 +957,6 @@ export function JudgeFullReviewPage() {
         cancelLabel={t('ยกเลิก', 'Cancel')}
         onConfirm={() => {
           setConfirmEvalOpen(false);
-          setEvalSubmitted(true);
           handleStudyDecision('approved');
         }}
         onCancel={() => setConfirmEvalOpen(false)}

@@ -11,10 +11,12 @@ type DocTab = 'plan' | 'final';
 export function AdminDocumentReviewPage() {
   const { t } = useLanguage();
   const { projects } = useQuality();
-  const [activeTab, setActiveTab] = useState<DocTab>('plan');
 
   const planCount = projects.filter(canAdminReviewAbstract).length;
   const finalCount = projects.filter(canAdminReviewFinal).length;
+  const [activeTab, setActiveTab] = useState<DocTab>(() =>
+    planCount === 0 && finalCount > 0 ? 'final' : 'plan',
+  );
   const totalCount = planCount + finalCount;
 
   const tabs: Array<{ id: DocTab; label: string; count: number }> = [
@@ -25,7 +27,7 @@ export function AdminDocumentReviewPage() {
     },
     {
       id: 'final',
-      label: t('ตรวจเอกสารสุดท้าย (Step 4: CLOSED)', 'Final Document Check (Step 4: CLOSED)'),
+      label: t('ตรวจสอบและปิดโครงการ (Step 4: CLOSED)', 'Verify & Close Project (Step 4: CLOSED)'),
       count: finalCount,
     },
   ];
@@ -46,8 +48,8 @@ export function AdminDocumentReviewPage() {
         </h1>
         <p className="mt-1 text-sm text-slate-600">
           {t(
-            'ตรวจสอบความถูกต้องและความครบถ้วนของเอกสารในขั้น PLAN และเอกสารฉบับสุดท้ายในขั้น CLOSED',
-            'Verify document accuracy and completeness for PLAN screening and CLOSED final submissions.',
+            'ตรวจสอบความถูกต้องและความครบถ้วนของเอกสารในขั้น PLAN และปิดโครงการในขั้น CLOSED',
+            'Verify document accuracy for PLAN screening and close completed projects in CLOSED.',
           )}
         </p>
       </div>

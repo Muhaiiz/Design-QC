@@ -78,6 +78,9 @@ function getWorkingTeamBreadcrumbs(
   if (/^\/judge\/full-reviews\/[^/]+$/.test(pathname)) {
     return [dash, tasks, { label: t('ตรวจ STUDY', 'Review STUDY') }];
   }
+  if (/^\/judge\/projects\/[^/]+$/.test(pathname)) {
+    return [dash, tasks, { label: t('รายละเอียดโครงการ', 'Project Detail') }];
+  }
   return null;
 }
 

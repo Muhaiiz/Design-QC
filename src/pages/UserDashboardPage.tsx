@@ -7,10 +7,12 @@ import {
   FileEdit,
   FilePlus2,
   FolderKanban,
+  RefreshCw,
   Send,
+  Trophy,
   Upload,
 } from 'lucide-react';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ProjectTimelineTracker } from '../components/ui/ProjectTimelineTracker';
 import { StatusBadge, StepTextLabel } from '../components/ui/StatusBadge';
@@ -20,9 +22,9 @@ import { useQuality } from '../context/QualityContext';
 import type { QualityProject } from '../types/quality';
 import {
   canUserEditAbstract,
-  canUserSubmitFinal,
   canUserSubmitFull,
   computeDashboardAnalytics,
+  computeEvaluationSummary,
   formatThaiDateTime,
   getProjectQueuePosition,
   sortQueueOldestFirst,
@@ -30,8 +32,14 @@ import {
 
 export function UserDashboardPage() {
   const navigate = useNavigate();
-  const { currentUser, projects } = useQuality();
+  const {
+    currentUser,
+    projects,
+    submitProjectToContest,
+    startNextProjectCycle,
+  } = useQuality();
   const { lang, t } = useLanguage();
+  const [dashNotice, setDashNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   const scopedProjects = useMemo(() => {
     if (!currentUser) return [];
@@ -40,6 +48,18 @@ export function UserDashboardPage() {
 
   const activeQueueProjects = useMemo(
     () => sortQueueOldestFirst(scopedProjects.filter((p) => p.status !== 'Closed')),
+    [scopedProjects],
+  );
+
+  const closedProjects = useMemo(
+    () =>
+      scopedProjects
+        .filter((p) => p.status === 'Closed')
+        .sort(
+          (a, b) =>
+            new Date(b.closedAt ?? b.updatedAt).getTime() -
+            new Date(a.closedAt ?? a.updatedAt).getTime(),
+        ),
     [scopedProjects],
   );
 
@@ -63,23 +83,13 @@ export function UserDashboardPage() {
         onClick: () => navigate(`/user/projects/${project.id}/full-submission`),
       };
     }
-    if (canUserSubmitFinal(project)) {
-      return {
-        label:
-          project.status === 'Final Revision Required'
-            ? t('แก้ไขเอกสาร (CLOSED)', 'Revise Final File')
-            : t('ยืนยันไฟล์ฉบับสุดท้าย', 'Confirm Final File'),
-        icon: <Send className="h-3.5 w-3.5" aria-hidden="true" />,
-        onClick: () => navigate(`/user/projects/${project.id}/final-submission`),
-      };
-    }
     return null;
   };
 
   const actionRequiredProjects = useMemo(
     () =>
       activeQueueProjects.filter(
-        (p) => canUserEditAbstract(p) || canUserSubmitFull(p) || canUserSubmitFinal(p),
+        (p) => canUserEditAbstract(p) || canUserSubmitFull(p),
       ),
     [activeQueueProjects],
   );
@@ -350,6 +360,151 @@ export function UserDashboardPage() {
           </div>
         )}
       </div>
+
+      {/* Closed Projects: Average Scores, 2/3 Contest Eligibility, and Next Cycle Loop */}
+      {closedProjects.length > 0 && (
+        <div className={`${CARD_CLASS} overflow-hidden`}>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-navy-100 px-5 py-4">
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-hidden="true" />
+              <h2 className="text-sm font-bold text-navy-950">
+                {t('ผลงานที่ปิดโครงการแล้ว & ผลคะแนนเฉลี่ย', 'Completed Projects & Average Evaluation')}
+              </h2>
+              <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 tabular-nums">
+                {closedProjects.length}
+              </span>
+            </div>
+            {dashNotice && (
+              <span
+                className={`text-xs font-semibold ${
+                  dashNotice.type === 'err' ? 'text-crimson-600' : 'text-emerald-700'
+                }`}
+              >
+                {dashNotice.text}
+              </span>
+            )}
+          </div>
+
+          <div className="divide-y divide-navy-100">
+            {closedProjects.map((project) => {
+              const summary = project.evaluationSummary ?? computeEvaluationSummary(project);
+              const cycleNum = project.cycleNumber ?? 1;
+              const hasNextCycle = projects.some((p) => p.previousCycleProjectId === project.id);
+              return (
+                <div
+                  key={project.id}
+                  className="flex flex-col justify-between gap-3 px-5 py-4 sm:flex-row sm:items-center"
+                >
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded-md bg-crimson-50 px-2 py-0.5 font-mono text-xs font-bold text-crimson-700 ring-1 ring-crimson-200/70 tabular-nums">
+                        {project.projectCode}
+                      </span>
+                      <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
+                        Cycle {cycleNum}
+                      </span>
+                      {summary && (
+                        <>
+                          <span className="rounded bg-navy-900 px-2 py-0.5 font-mono text-[11px] font-bold text-white tabular-nums">
+                            {t(`เฉลี่ย ${summary.averageTotalScore}/100`, `Avg ${summary.averageTotalScore}/100`)}
+                          </span>
+                          <span
+                            className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                              summary.contestEligible
+                                ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200'
+                                : 'bg-slate-100 text-slate-700 ring-1 ring-slate-200'
+                            }`}
+                          >
+                            {summary.contestEligible
+                              ? t(
+                                  `ผ่านเกณฑ์ 2 ใน 3 (${summary.passingCount}/${summary.totalEvaluators})`,
+                                  `Pass 2/3 (${summary.passingCount}/${summary.totalEvaluators})`,
+                                )
+                              : t('ไม่ผ่านเกณฑ์', 'Not Passed')}
+                          </span>
+                        </>
+                      )}
+                    </div>
+                    <p className="truncate text-sm font-bold text-navy-950">{project.title}</p>
+                    <p className="text-xs text-slate-500">
+                      {project.category} · {project.department}
+                      {project.closedAt
+                        ? ` · ${t('ปิดโครงการ', 'Closed')} ${formatThaiDateTime(project.closedAt, lang)}`
+                        : ''}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {project.contestEntry?.submitted ? (
+                      <span className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-800">
+                        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+                        <span>{t('ส่งเข้าประกวดแล้ว', 'Entered Contest')}</span>
+                      </span>
+                    ) : (
+                      summary?.contestEligible && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const res = submitProjectToContest(project.id);
+                            setDashNotice(
+                              res.ok
+                                ? {
+                                    type: 'ok',
+                                    text: t(
+                                      `ส่ง ${project.projectCode} เข้าประกวดเรียบร้อยแล้ว`,
+                                      `Submitted ${project.projectCode} to contest.`,
+                                    ),
+                                  }
+                                : {
+                                    type: 'err',
+                                    text: res.error || t('ดำเนินการไม่สำเร็จ', 'Failed'),
+                                  },
+                            );
+                          }}
+                          className={BTN.emeraldSm}
+                        >
+                          <Trophy className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>{t('ส่งเข้าประกวด', 'Submit to Contest')}</span>
+                        </button>
+                      )
+                    )}
+
+                    {!hasNextCycle && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const res = startNextProjectCycle(project.id);
+                          if (res.ok && res.data) {
+                            navigate(`/user/projects/${res.data.id}/edit`);
+                          } else {
+                            setDashNotice({
+                              type: 'err',
+                              text: res.error || t('ไม่สามารถสร้าง Cycle ถัดไปได้', 'Failed'),
+                            });
+                          }
+                        }}
+                        className={BTN.primarySm}
+                      >
+                        <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>{t('ดำเนินการอีกครั้ง', 'Run Next Cycle')}</span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/user/projects/${project.id}`)}
+                      className={BTN.secondarySm}
+                    >
+                      <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{t('รายละเอียด', 'Details')}</span>
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

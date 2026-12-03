@@ -1,5 +1,5 @@
 import { AlertTriangle, X } from 'lucide-react';
-import { useEffect } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { BTN } from './uiTokens';
 
 interface ConfirmDialogProps {
@@ -9,6 +9,7 @@ interface ConfirmDialogProps {
   confirmLabel: string;
   cancelLabel: string;
   tone?: 'primary' | 'danger';
+  children?: ReactNode;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -20,6 +21,7 @@ export function ConfirmDialog({
   confirmLabel,
   cancelLabel,
   tone = 'primary',
+  children,
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
@@ -61,6 +63,7 @@ export function ConfirmDialog({
                 {title}
               </h2>
               <p className="mt-1 text-sm leading-relaxed text-slate-600">{description}</p>
+              {children}
             </div>
           </div>
           <button

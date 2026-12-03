@@ -40,7 +40,6 @@ export function AdminDashboardPage() {
   const navigate = useNavigate();
   const { currentUser, projects } = useQuality();
   const { lang, t } = useLanguage();
-  const [showAllQueue, setShowAllQueue] = useState(false);
   const [fiscalYearFilter, setFiscalYearFilter] = useState<FiscalYearFilter>('2569');
   const [stepFilter, setStepFilter] = useState<'all' | PdcaStep>('all');
   const [tableTerm, setTableTerm] = useState('');
@@ -61,7 +60,10 @@ export function AdminDashboardPage() {
     [scopedProjects],
   );
   const readyToClose = useMemo(
-    () => sortQueueOldestFirst(scopedProjects.filter(canAdminCloseProject)),
+    () =>
+      sortQueueOldestFirst(
+        scopedProjects.filter((p) => canAdminCloseProject(p) && !canAdminReviewFinal(p)),
+      ),
     [scopedProjects],
   );
 
@@ -74,13 +76,13 @@ export function AdminDashboardPage() {
     }[] = [
       ...pendingAbstracts.map((project) => ({
         project,
-        actionLabel: t('ตรวจสอบเอกสาร (PLAN)', 'Review Document (PLAN)'),
+        actionLabel: t('ตรวจสอบเอกสารแผนงาน', 'Review Plan Document'),
         to: `/admin/document-review/${project.id}`,
         icon: ClipboardCheck,
       })),
       ...pendingFinalReview.map((project) => ({
         project,
-        actionLabel: t('ตรวจเอกสารสุดท้าย (CLOSED)', 'Verify Final (CLOSED)'),
+        actionLabel: t('ตรวจสอบและปิดโครงการ', 'Verify & Close Project'),
         to: `/admin/document-review/${project.id}`,
         icon: FileCheck2,
       })),
@@ -98,7 +100,7 @@ export function AdminDashboardPage() {
     );
   }, [pendingAbstracts, pendingFinalReview, readyToClose, t]);
 
-  const visibleQueue = showAllQueue ? actionQueue : actionQueue.slice(0, 3);
+  const visibleQueue = actionQueue.slice(0, 3);
 
   const totalPendingAdminCount =
     pendingAbstracts.length + pendingFinalReview.length + readyToClose.length;
@@ -275,6 +277,7 @@ export function AdminDashboardPage() {
                       {project.projectCode}
                     </span>
                     <StepTextLabel step={project.currentStep} />
+                    <StatusBadge status={project.status} />
                   </div>
                   <button
                     type="button"
@@ -301,23 +304,6 @@ export function AdminDashboardPage() {
               </div>
             ))}
           </div>
-
-          {actionQueue.length > 3 && (
-            <div className="border-t border-navy-100 bg-navy-50/30 px-5 py-2.5 text-center">
-              <button
-                type="button"
-                onClick={() => setShowAllQueue((prev) => !prev)}
-                className={BTN.secondarySm}
-              >
-                {showAllQueue
-                  ? t('ย่อรายการ (แสดง 3 อันดับ)', 'Show less')
-                  : t(
-                      `ดูเพิ่มเติมอีก ${actionQueue.length - 3} โครงการ`,
-                      `Show ${actionQueue.length - 3} more`,
-                    )}
-              </button>
-            </div>
-          )}
         </section>
       )}
 

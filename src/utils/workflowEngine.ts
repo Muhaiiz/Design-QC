@@ -1,12 +1,16 @@
 import type {
   BackDestination,
+  EvaluationDimensionKey,
+  EvaluationSummary,
   MedalTier,
   PdcaStep,
+  ProgramLevel,
   ProjectCategory,
   QualityProject,
   UploadedFileMeta,
   UserRole,
   WorkflowStatus,
+  WorkingTeamEvaluation,
 } from '../types/quality';
 
 export const PROJECT_CATEGORIES: ProjectCategory[] = [
@@ -163,12 +167,12 @@ export const WORKFLOW_STATUS_LIST: WorkflowStatusMeta[] = [
   },
   {
     status: 'Pending Admin Final Review',
-    thaiLabel: 'รอ Admin ตรวจเอกสารฉบับสุดท้าย',
+    thaiLabel: 'ประเมินครบแล้ว · รอ Admin ปิดโครงการ',
     step: 4,
     stepLabel: 'Step 4: Closed',
     tone: 'amber',
-    description: 'User ยืนยันไฟล์ฉบับสุดท้ายแล้ว รอ Admin ตรวจความถูกต้องและครบถ้วนของเอกสาร',
-    enDescription: 'Final file confirmed; awaiting Admin completeness verification.',
+    description: 'Working Team ประเมินผลงานครบแล้ว รอ Admin ตรวจสอบความครบถ้วนและปิดโครงการ (พร้อมคำนวณเกณฑ์ 2 ใน 3)',
+    enDescription: 'Working Team evaluation completed; awaiting Admin verification and closure (with 2/3 rule calculation).',
     responsibleRole: 'admin',
   },
   {
@@ -183,22 +187,22 @@ export const WORKFLOW_STATUS_LIST: WorkflowStatusMeta[] = [
   },
   {
     status: 'Final Approved',
-    thaiLabel: 'เอกสารครบ · รอ Admin นัดวันนำเสนอเพื่อปิดโครงการ',
+    thaiLabel: 'เอกสารครบ · รอ Admin ปิดโครงการ',
     step: 4,
     stepLabel: 'Step 4: Closed',
     tone: 'emerald',
-    description: 'Admin ยืนยันเอกสารครบถ้วนแล้ว รอ Admin กำหนดวัน-เวลานำเสนอ (ส่ง .ics) เพื่อปิดโครงการทันที',
-    enDescription: 'Documents verified; Admin schedules the presentation (.ics) to close the project.',
+    description: 'Admin ตรวจสอบเอกสารครบถ้วนแล้ว รอปิดโครงการและคำนวณผลเกณฑ์ 2 ใน 3',
+    enDescription: 'Documents verified; awaiting Admin closure and 2/3 evaluation calculation.',
     responsibleRole: 'admin',
   },
   {
     status: 'Closed',
-    thaiLabel: 'นัดนำเสนอและปิดโครงการแล้ว (Closed)',
+    thaiLabel: 'ปิดโครงการแล้ว (Closed)',
     step: 4,
     stepLabel: 'Step 4: Closed',
     tone: 'emerald',
-    description: 'กำหนดการนำเสนอ (.ics) เรียบร้อยแล้ว ปิดโครงการ นำผลงานขึ้นคลังและอัปเดตเหรียญระดับขั้นอัตโนมัติ',
-    enDescription: 'Presentation scheduled (.ics); project closed, published to repository, medals updated.',
+    description: 'Admin ปิดโครงการและคำนวณผลเกณฑ์ 2 ใน 3 เรียบร้อยแล้ว นำผลงานขึ้นคลังและอัปเดตเหรียญระดับขั้นอัตโนมัติ',
+    enDescription: 'Project closed with 2/3 evaluation summary, archived to Repository, and department medals updated.',
     responsibleRole: 'completed',
   },
 ];
@@ -292,10 +296,10 @@ export const PDCA_STEPS_META: Array<{
   {
     step: 4,
     code: 'STEP 4: CLOSED',
-    title: 'ส่งผลงานฉบับสุดท้ายและนำเสนอ',
-    enTitle: 'Final File, Presentation & Closure',
-    subtitle: 'ยืนยันไฟล์ที่อนุมัติ/แก้ไขไฟล์ → Admin ตรวจเอกสาร → นัดนำเสนอ (.ics) & ปิดโครงการทันที',
-    enSubtitle: 'Confirm/Replace File → Admin Check → Schedule (.ics) & Auto-Close Project',
+    title: 'ปิดโครงการและสรุปผลประเมิน',
+    enTitle: 'Verify, Close & 2/3 Evaluation',
+    subtitle: 'Working Team ประเมินเสร็จ → Admin ตรวจสอบและปิดโครงการ → คำนวณผล 2 ใน 3 → ส่งประกวด / Loop ถัดไป',
+    enSubtitle: 'Working Team Evaluated → Admin Verifies & Closes → 2/3 Rule → Contest / Next Cycle',
   },
 ];
 
@@ -307,33 +311,146 @@ export function getStatusMeta(status: WorkflowStatus): WorkflowStatusMeta {
   );
 }
 
+const DEFAULT_WORKING_TEAM: Array<{ id: string; name: string }> = [
+  { id: 'jdg-demo-1', name: 'รศ.ดร.นพ.กิตติพงศ์ ปรีชาชาญ' },
+  { id: 'jdg-1', name: 'พญ.อารยา วิทยาคุณ' },
+  { id: 'jdg-2', name: 'ภก.สมชาย ประเสริฐผล' },
+];
+
+function buildBackfillWorkingTeamEvaluations(
+  project: QualityProject,
+): WorkingTeamEvaluation[] {
+  const cycle = project.cycleNumber ?? 1;
+  const latestWorkVer = getLatestStepVersionLabel(project, 2);
+  const targetVer =
+    project.approvedWorkVersion
+      ?.replace(/^Work\s+v/i, 'Result v')
+      .replace(/^(Plan|Result|Final)\s+v(\d+)$/i, (_m, pfx, num) => `${pfx} v${cycle}.${num}`) ??
+    latestWorkVer ??
+    `Result v${cycle}.1`;
+
+  const ids =
+    project.assignedWorkingTeamIds && project.assignedWorkingTeamIds.length > 0
+      ? project.assignedWorkingTeamIds
+      : DEFAULT_WORKING_TEAM.map((m) => m.id);
+  const names =
+    project.assignedWorkingTeamNames && project.assignedWorkingTeamNames.length === ids.length
+      ? project.assignedWorkingTeamNames
+      : ids.map(
+          (id, idx) =>
+            DEFAULT_WORKING_TEAM.find((m) => m.id === id)?.name ??
+            (idx === 0 && project.assignedJudgeName
+              ? project.assignedJudgeName
+              : `Working Team #${idx + 1}`),
+        );
+
+  const codeDigits = Number(project.projectCode.replace(/\D/g, '').slice(-2) || '1');
+  const shouldPassTwoThirds = codeDigits % 3 !== 0;
+
+  const passingLevels: ProgramLevel[] = ['CQI_INTERMEDIATE', 'CQI_STRONGER', 'R2R_RESEARCH'];
+  const step3Comments = (project.comments ?? []).filter(
+    (c) => c.step === 3 && c.authorRole === 'judge',
+  );
+
+  return ids.map((judgeId, idx) => {
+    const judgeName = names[idx] ?? `Working Team #${idx + 1}`;
+    const matchingComment = step3Comments.find((c) => c.authorId === judgeId);
+
+    const level: ProgramLevel = shouldPassTwoThirds
+      ? idx < Math.ceil((ids.length * 2) / 3)
+        ? passingLevels[(codeDigits + idx) % passingLevels.length]
+        : 'SIMPLE_INNOVATIVE'
+      : idx === 0
+        ? 'CQI_INTERMEDIATE'
+        : 'SIMPLE_INNOVATIVE';
+
+    const baseOffset = ((codeDigits + idx * 2) % 4) + (level === 'SIMPLE_INNOVATIVE' ? 13 : 16);
+    const scoreEntries = {
+      Value: { score: Math.min(20, baseOffset + 1) },
+      Acceptable: { score: Math.min(20, baseOffset) },
+      Suitable: { score: Math.min(20, baseOffset + 1) },
+      Feasible: { score: Math.min(20, Math.max(12, baseOffset - 1)) },
+      Enduring: { score: Math.min(20, baseOffset) },
+    };
+    const totalScore =
+      scoreEntries.Value.score +
+      scoreEntries.Acceptable.score +
+      scoreEntries.Suitable.score +
+      scoreEntries.Feasible.score +
+      scoreEntries.Enduring.score;
+
+    return {
+      id: `eval-backfill-${project.id}-${judgeId}`,
+      judgeId,
+      judgeName,
+      fileVersion: targetVer,
+      scores: scoreEntries,
+      totalScore,
+      programLevel: level,
+      comment: matchingComment?.comment,
+      submittedAt: matchingComment?.createdAt ?? project.updatedAt,
+    };
+  });
+}
+
 /**
  * Migrates projects stored with the previous workflow (plan scheduling, Admin screening of
- * full submissions) onto the current statuses. Never deletes data.
+ * full submissions) onto the current statuses, and backfills Step 3 5-dimension evaluations
+ * for any Step 4 / Closed project created before evaluation persistence. Never deletes data.
  */
 export function migrateLegacyProject(project: QualityProject): QualityProject {
+  let migrated: QualityProject;
   switch (project.status) {
     case 'Abstract Approved':
     case 'Planning Scheduled':
-      return { ...project, status: 'In Progress', currentStep: 2 };
+      migrated = { ...project, status: 'In Progress', currentStep: 2 };
+      break;
     case 'Pending Admin Full Submission':
-      return { ...project, status: 'Pending Judge Detailed Review', currentStep: 3 };
+      migrated = { ...project, status: 'Pending Judge Detailed Review', currentStep: 3 };
+      break;
     case 'Full Submission Revision Required':
-      return { ...project, status: 'Detailed Revision Required', currentStep: 2 };
+      migrated = { ...project, status: 'Detailed Revision Required', currentStep: 2 };
+      break;
+    case 'Final Submission':
+    case 'Final Approved':
+    case 'Pending Judge Final Change Review':
+      migrated = { ...project, status: 'Pending Admin Final Review', currentStep: 4 };
+      break;
     case 'Presentation Scheduled': {
       const closedTime =
         project.closedAt ?? project.finalAppointment?.scheduledAt ?? project.updatedAt;
-      return {
+      migrated = {
         ...project,
         status: 'Closed',
         currentStep: 4,
         presentationCompletedAt: project.presentationCompletedAt ?? closedTime,
         closedAt: closedTime,
       };
+      break;
     }
     default:
-      return project;
+      migrated = project;
   }
+
+  if (
+    migrated.currentStep === 4 &&
+    (!migrated.evaluations || migrated.evaluations.length === 0)
+  ) {
+    const backfilled = buildBackfillWorkingTeamEvaluations(migrated);
+    migrated = {
+      ...migrated,
+      evaluations: backfilled,
+    };
+  }
+
+  if (migrated.status === 'Closed' && !migrated.evaluationSummary && migrated.evaluations?.length) {
+    migrated = {
+      ...migrated,
+      evaluationSummary: computeEvaluationSummary(migrated),
+    };
+  }
+
+  return migrated;
 }
 
 // ======================================================
@@ -372,18 +489,39 @@ export function isProjectAssignedToJudge(project: QualityProject, judgeId: strin
   return project.assignedJudgeId === judgeId;
 }
 
-export interface Step1ApprovalProgress {
-  currentPlanVer: string;
+export interface StepApprovalProgress {
+  currentVer: string;
   teamIds: string[];
   approvedJudgeIds: string[];
+  revisionJudgeIds: string[];
+  reviewedJudgeIds: string[];
   requiredCount: number;
   approvedCount: number;
+  reviewedCount: number;
+  allReviewed: boolean;
   allApproved: boolean;
 }
 
-/** Tracks per-member Working Team approvals for the latest Step 1 Plan version (unanimous required). */
-export function getStep1PlanApprovalProgress(project: QualityProject): Step1ApprovalProgress {
-  const currentPlanVer = getLatestStepVersionLabel(project, 1) ?? 'Plan v1';
+export interface Step1ApprovalProgress extends StepApprovalProgress {
+  currentPlanVer: string;
+}
+
+function getStepApprovalProgress(
+  project: QualityProject,
+  fileStep: 1 | 2,
+  commentStep: 1 | 3,
+  fallbackLabel: string,
+): StepApprovalProgress {
+  const cycle = project.cycleNumber ?? 1;
+  const normalizeVer = (ver?: string) => {
+    if (!ver) return ver;
+    let v = fileStep === 2 ? ver.replace(/^Work\s+v/i, 'Result v') : ver;
+    v = v.replace(/^(Plan|Result|Final)\s+v(\d+)$/i, (_m, pfx, num) => `${pfx} v${cycle}.${num}`);
+    return v;
+  };
+
+  const currentVer =
+    normalizeVer(getLatestStepVersionLabel(project, fileStep)) ?? fallbackLabel;
   const teamIds =
     project.assignedWorkingTeamIds && project.assignedWorkingTeamIds.length > 0
       ? project.assignedWorkingTeamIds
@@ -392,34 +530,65 @@ export function getStep1PlanApprovalProgress(project: QualityProject): Step1Appr
         : [];
 
   const approvedSet = new Set<string>();
+  const revisionSet = new Set<string>();
+  const reviewedSet = new Set<string>();
+
   for (const c of project.comments ?? []) {
+    const commentVer = normalizeVer(c.fileVersion) ?? fallbackLabel;
     if (
       c.authorRole === 'judge' &&
-      c.step === 1 &&
-      c.decision === 'approved' &&
-      (c.fileVersion ?? 'Plan v1') === currentPlanVer &&
+      c.step === commentStep &&
+      commentVer === currentVer &&
       (teamIds.length === 0 || teamIds.includes(c.authorId))
     ) {
-      approvedSet.add(c.authorId);
+      if (c.decision === 'approved') {
+        approvedSet.add(c.authorId);
+        reviewedSet.add(c.authorId);
+      } else if (c.decision === 'revision_required') {
+        revisionSet.add(c.authorId);
+        reviewedSet.add(c.authorId);
+      }
     }
   }
 
   const approvedJudgeIds = Array.from(approvedSet);
+  const revisionJudgeIds = Array.from(revisionSet);
+  const reviewedJudgeIds = Array.from(reviewedSet);
   const requiredCount = Math.max(1, teamIds.length);
   const approvedCount = approvedJudgeIds.length;
+  const reviewedCount = reviewedJudgeIds.length;
+  const allReviewed =
+    teamIds.length > 0
+      ? teamIds.every((id) => reviewedSet.has(id))
+      : reviewedCount >= 1;
   const allApproved =
     teamIds.length > 0
       ? teamIds.every((id) => approvedSet.has(id))
       : approvedCount >= 1;
 
   return {
-    currentPlanVer,
+    currentVer,
     teamIds,
     approvedJudgeIds,
+    revisionJudgeIds,
+    reviewedJudgeIds,
     requiredCount,
     approvedCount,
+    reviewedCount,
+    allReviewed,
     allApproved,
   };
+}
+
+/** Tracks per-member Working Team approvals for the latest Step 1 Plan version (unanimous required). */
+export function getStep1PlanApprovalProgress(project: QualityProject): Step1ApprovalProgress {
+  const progress = getStepApprovalProgress(project, 1, 1, 'Plan v1');
+  return { ...progress, currentPlanVer: progress.currentVer };
+}
+
+/** Tracks per-member Working Team approvals for the latest Step 3 Study version (unanimous required). */
+export function getStep3StudyApprovalProgress(project: QualityProject): StepApprovalProgress {
+  return getStepApprovalProgress(project, 2, 3, 'Result v1');
 }
 
 /** Role-based file access check: Closed projects are public in Repository; active ones require owner/Admin/assigned Judge. */
@@ -455,39 +624,189 @@ export function canJudgeReviewFull(project: QualityProject): boolean {
   );
 }
 
-// Step 4: CLOSED
-export function canUserSubmitFinal(project: QualityProject): boolean {
-  return project.status === 'Final Submission' || project.status === 'Final Revision Required';
+// Step 4: CLOSED (Working Team pass -> Admin direct verification & closure; no User re-upload or scheduling)
+export function canUserSubmitFinal(_project: QualityProject): boolean {
+  return false;
 }
 
-export function canJudgeReviewFinalChange(project: QualityProject): boolean {
-  return project.status === 'Pending Judge Final Change Review';
+export function canJudgeReviewFinalChange(_project: QualityProject): boolean {
+  return false;
 }
 
 export function canAdminReviewFinal(project: QualityProject): boolean {
   return project.status === 'Pending Admin Final Review';
 }
 
-export function canAdminScheduleFinal(project: QualityProject): boolean {
-  return project.status === 'Final Approved';
+export function canAdminScheduleFinal(_project: QualityProject): boolean {
+  return false;
 }
 
 export function canUserScheduleFinal(_project: QualityProject): boolean {
   return false;
 }
 
-/** Admin confirms the presentation has been completed; only then can the project be closed. */
+/** Admin verifies completeness and closes the project directly after Working Team STUDY approval. */
 export function canAdminCloseProject(project: QualityProject): boolean {
-  return project.status === 'Presentation Scheduled';
+  return (
+    project.status === 'Pending Admin Final Review' ||
+    project.status === 'Final Approved' ||
+    project.status === 'Presentation Scheduled'
+  );
 }
 
 // ======================================================
-// File Version Helpers (Plan v1/v2, Work v1/v2/v3, Final v1/v2)
+// Evaluation Summary & 2/3 Contest Eligibility Rule
 // ======================================================
 
-export function formatVersionLabel(step: 1 | 2 | 4, version: number): string {
+export const EVALUATION_DIMENSION_KEYS: EvaluationDimensionKey[] = [
+  'Value',
+  'Acceptable',
+  'Suitable',
+  'Feasible',
+  'Enduring',
+];
+
+export const PROGRAM_LEVEL_META: Record<
+  ProgramLevel,
+  {
+    code: ProgramLevel;
+    label: string;
+    shortLabel: string;
+    enLabel: string;
+    passesTwoThirdsRule: boolean;
+  }
+> = {
+  SIMPLE_INNOVATIVE: {
+    code: 'SIMPLE_INNOVATIVE',
+    label: 'Simple / Innovative Project (ไม่ใช่ CQI/R2R)',
+    shortLabel: 'Simple / Innovative',
+    enLabel: 'Simple / Innovative',
+    passesTwoThirdsRule: false,
+  },
+  CQI_INTERMEDIATE: {
+    code: 'CQI_INTERMEDIATE',
+    label: 'CQI ระดับกลาง (Intermediate)',
+    shortLabel: 'CQI (Intermediate)',
+    enLabel: 'CQI Intermediate',
+    passesTwoThirdsRule: true,
+  },
+  CQI_STRONGER: {
+    code: 'CQI_STRONGER',
+    label: 'CQI ระดับเข้มแข็ง (Stronger)',
+    shortLabel: 'CQI (Stronger)',
+    enLabel: 'CQI Stronger',
+    passesTwoThirdsRule: true,
+  },
+  R2R_RESEARCH: {
+    code: 'R2R_RESEARCH',
+    label: 'R2R (Routine to Research)',
+    shortLabel: 'R2R Research',
+    enLabel: 'R2R Research',
+    passesTwoThirdsRule: true,
+  },
+};
+
+/**
+ * Computes average 5-dimension scores and checks the 2/3 contest eligibility rule:
+ * Evaluators choosing non-Simple levels (CQI_INTERMEDIATE, CQI_STRONGER, R2R_RESEARCH)
+ * must be >= ceil((totalEvaluators * 2) / 3).
+ */
+export function computeEvaluationSummary(project: QualityProject): EvaluationSummary | undefined {
+  const rawEvaluations = project.evaluations ?? [];
+  if (rawEvaluations.length === 0) return undefined;
+
+  const cycle = project.cycleNumber ?? 1;
+  const normalizeVer = (ver?: string) =>
+    ver
+      ? ver
+          .replace(/^Work\s+v/i, 'Result v')
+          .replace(/^(Plan|Result|Final)\s+v(\d+)$/i, (_m, pfx, num) => `${pfx} v${cycle}.${num}`)
+      : undefined;
+
+  const targetVer =
+    normalizeVer(project.approvedWorkVersion) ??
+    normalizeVer(getLatestStepVersionLabel(project, 2));
+
+  const matching = targetVer
+    ? rawEvaluations.filter((ev) => normalizeVer(ev.fileVersion) === targetVer)
+    : rawEvaluations;
+  const pool = matching.length > 0 ? matching : rawEvaluations;
+
+  // Keep latest evaluation per judge
+  const byJudge = new Map<string, WorkingTeamEvaluation>();
+  const sorted = [...pool].sort((a, b) => a.submittedAt.localeCompare(b.submittedAt));
+  for (const ev of sorted) {
+    byJudge.set(ev.judgeId, ev);
+  }
+
+  const evaluations = Array.from(byJudge.values());
+  const totalEvaluators = evaluations.length;
+  if (totalEvaluators === 0) return undefined;
+
+  const sumScores: Record<EvaluationDimensionKey, number> = {
+    Value: 0,
+    Acceptable: 0,
+    Suitable: 0,
+    Feasible: 0,
+    Enduring: 0,
+  };
+  const levelCounts: Record<ProgramLevel, number> = {
+    SIMPLE_INNOVATIVE: 0,
+    CQI_INTERMEDIATE: 0,
+    CQI_STRONGER: 0,
+    R2R_RESEARCH: 0,
+  };
+
+  let totalSum = 0;
+  let passingCount = 0;
+
+  for (const ev of evaluations) {
+    for (const key of EVALUATION_DIMENSION_KEYS) {
+      sumScores[key] += ev.scores[key]?.score ?? 0;
+    }
+    totalSum += ev.totalScore;
+    levelCounts[ev.programLevel] = (levelCounts[ev.programLevel] ?? 0) + 1;
+    if (ev.programLevel !== 'SIMPLE_INNOVATIVE') {
+      passingCount += 1;
+    }
+  }
+
+  const round1 = (val: number) => Math.round(val * 10) / 10;
+  const averageScores: Record<EvaluationDimensionKey, number> = {
+    Value: round1(sumScores.Value / totalEvaluators),
+    Acceptable: round1(sumScores.Acceptable / totalEvaluators),
+    Suitable: round1(sumScores.Suitable / totalEvaluators),
+    Feasible: round1(sumScores.Feasible / totalEvaluators),
+    Enduring: round1(sumScores.Enduring / totalEvaluators),
+  };
+  const averageTotalScore = round1(totalSum / totalEvaluators);
+  const requiredPassingCount = Math.ceil((totalEvaluators * 2) / 3);
+  const contestEligible = passingCount >= requiredPassingCount;
+
+  return {
+    fileVersion: targetVer,
+    averageScores,
+    averageTotalScore,
+    totalEvaluators,
+    passingCount,
+    requiredPassingCount,
+    contestEligible,
+    levelCounts,
+    computedAt: new Date().toISOString(),
+  };
+}
+
+// ======================================================
+// File Version Helpers (Plan v1.1/v1.2, Result v1.1/v1.2, Cycle v2.1...)
+// ======================================================
+
+export function formatVersionLabel(
+  step: 1 | 2 | 4,
+  version: number,
+  cycleNumber = 1,
+): string {
   const prefix = step === 1 ? 'Plan' : step === 2 ? 'Result' : 'Final';
-  return `${prefix} v${version}`;
+  return `${prefix} v${cycleNumber}.${version}`;
 }
 
 export interface FileVersionGroup {
@@ -531,6 +850,7 @@ export function getStepFileVersions(
   const chronological = [...collected].sort((a, b) => a.uploadedAt.localeCompare(b.uploadedAt));
   const byVersion = new Map<number, FileVersionGroup>();
 
+  const cycle = project.cycleNumber ?? 1;
   let autoVersion = 0;
   let lastTimestamp = '';
   for (const file of chronological) {
@@ -542,10 +862,10 @@ export function getStepFileVersions(
       }
       ver = Math.max(1, autoVersion);
     }
-    const label =
-      step === 2 && (!file.versionLabel || /^Work\s+v\d+$/i.test(file.versionLabel))
-        ? formatVersionLabel(step, ver)
-        : file.versionLabel || formatVersionLabel(step, ver);
+    const targetLabel = formatVersionLabel(step, ver, cycle);
+    const hasDottedVersion =
+      file.versionLabel && /^(Plan|Result|Final)\s+v\d+\.\d+$/i.test(file.versionLabel);
+    const label = hasDottedVersion ? file.versionLabel! : targetLabel;
     const enriched: UploadedFileMeta = { ...file, version: ver, versionLabel: label };
 
     const existing = byVersion.get(ver);
@@ -583,8 +903,11 @@ export function getNextStepVersionNumber(project: QualityProject, step: 1 | 2 | 
 export function getApprovedWorkGroup(project: QualityProject): FileVersionGroup | null {
   const versions = getStepFileVersions(project, 2);
   if (versions.length === 0) return null;
+  const cycle = project.cycleNumber ?? 1;
   if (project.approvedWorkVersion) {
-    const normalized = project.approvedWorkVersion.replace(/^Work\s+v/i, 'Result v');
+    const normalized = project.approvedWorkVersion
+      .replace(/^Work\s+v/i, 'Result v')
+      .replace(/^(Plan|Result|Final)\s+v(\d+)$/i, (_m, pfx, num) => `${pfx} v${cycle}.${num}`);
     const match = versions.find(
       (v) => v.versionLabel === normalized || v.versionLabel === project.approvedWorkVersion,
     );
@@ -911,13 +1234,8 @@ export function getProjectQueuePosition(
       break;
     case 'Pending Admin Final Review':
       pool = sortQueueOldestFirst(allProjects.filter(canAdminReviewFinal));
-      queueNameTh = 'คิวตรวจเอกสารสุดท้าย (Admin)';
-      queueNameEn = 'Admin Final Check Queue';
-      break;
-    case 'Final Approved':
-      pool = sortQueueOldestFirst(allProjects.filter(canAdminScheduleFinal));
-      queueNameTh = 'คิวรอนัดวันนำเสนอ (Admin)';
-      queueNameEn = 'Presentation Schedule Queue';
+      queueNameTh = 'คิวรอ Admin ปิดโครงการ (Closed)';
+      queueNameEn = 'Admin Closure Queue';
       break;
     default:
       return null;

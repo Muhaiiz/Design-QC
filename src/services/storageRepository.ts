@@ -9,37 +9,41 @@ function enrichFileMeta(
   file: UploadedFileMeta | null | undefined,
   projectId: string,
   fallbackStep: 1 | 2 | 4,
+  cycleNumber = 1,
 ): UploadedFileMeta | null {
   if (!file) return null;
   const step = file.step ?? fallbackStep;
   const version = file.version ?? 1;
+  const hasDottedVersion =
+    file.versionLabel && /^(Plan|Result|Final)\s+v\d+\.\d+$/i.test(file.versionLabel);
   return {
     ...file,
     projectId: file.projectId ?? projectId,
     storagePath: file.storagePath ?? `/api/files/${encodeURIComponent(file.id)}`,
     version,
-    versionLabel:
-      step === 2 && (!file.versionLabel || /^Work\s+v\d+$/i.test(file.versionLabel))
-        ? formatVersionLabel(step, version)
-        : file.versionLabel ?? formatVersionLabel(step, version),
+    versionLabel: hasDottedVersion
+      ? file.versionLabel
+      : formatVersionLabel(step, version, cycleNumber),
   };
 }
 
 export function normalizeProjects(rawProjects: QualityProject[]): QualityProject[] {
   return rawProjects.map((raw) => {
     const project = migrateLegacyProject(raw);
+    const cycle = project.cycleNumber ?? 1;
 
-    const abstractFile = enrichFileMeta(project.abstractFile, project.id, 1);
-    const fullSubmissionFile = enrichFileMeta(project.fullSubmissionFile, project.id, 2);
+    const abstractFile = enrichFileMeta(project.abstractFile, project.id, 1, cycle);
+    const fullSubmissionFile = enrichFileMeta(project.fullSubmissionFile, project.id, 2, cycle);
     const finalSubmissionFile = enrichFileMeta(
       project.finalSubmissionFile,
       project.id,
       project.finalSubmissionFile?.step ?? 4,
+      cycle,
     );
 
     const rawHistory = Array.isArray(project.fileHistory) ? project.fileHistory : [];
     const normalizedHistory = rawHistory
-      .map((f) => enrichFileMeta(f, project.id, f.step))
+      .map((f) => enrichFileMeta(f, project.id, f.step, cycle))
       .filter((f): f is UploadedFileMeta => f !== null);
 
     const seen = new Set(normalizedHistory.map((f) => f.id));
@@ -106,6 +110,9 @@ export class StorageRepository {
           'Planning Scheduled',
           'Pending Admin Full Submission',
           'Full Submission Revision Required',
+          'Final Submission',
+          'Final Approved',
+          'Pending Judge Final Change Review',
           'Presentation Scheduled',
         ].includes(p.status),
       );

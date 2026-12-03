@@ -23,6 +23,7 @@ import { JudgeDashboardPage } from './pages/JudgeDashboardPage';
 import { JudgeFullListPage } from './pages/JudgeFullListPage';
 import { JudgeFullReviewPage } from './pages/JudgeFullReviewPage';
 import { JudgeHistoryPage } from './pages/JudgeHistoryPage';
+import { JudgeProjectDetailPage } from './pages/JudgeProjectDetailPage';
 import { LandingPage } from './pages/LandingPage';
 import { LoginPage } from './pages/LoginPage';
 import { ProfilePage } from './pages/ProfilePage';
@@ -296,6 +297,14 @@ export default function App() {
             element={
               <RoleRoute allowedRole="judge">
                 <JudgeAssignedTasksPage />
+              </RoleRoute>
+            }
+          />
+          <Route
+            path="/judge/projects/:id"
+            element={
+              <RoleRoute allowedRole="judge">
+                <JudgeProjectDetailPage />
               </RoleRoute>
             }
           />

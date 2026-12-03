@@ -108,6 +108,7 @@ export interface ReviewComment {
   fileVersion?: string;
   pageReferences?: PageSlideReference[];
   attachmentFile?: UploadedFileMeta;
+  attachmentFiles?: UploadedFileMeta[];
   createdAt: string;
 }
 
@@ -166,6 +167,58 @@ export interface AppNotification {
   read: boolean;
 }
 
+export type ProgramLevel =
+  | 'SIMPLE_INNOVATIVE'
+  | 'CQI_INTERMEDIATE'
+  | 'CQI_STRONGER'
+  | 'R2R_RESEARCH';
+
+export type EvaluationDimensionKey =
+  | 'Value'
+  | 'Acceptable'
+  | 'Suitable'
+  | 'Feasible'
+  | 'Enduring';
+
+export interface DimensionScoreEntry {
+  score: number;
+  note?: string;
+}
+
+export type DimensionScoreMap = Record<EvaluationDimensionKey, DimensionScoreEntry>;
+
+export interface WorkingTeamEvaluation {
+  id: string;
+  judgeId: string;
+  judgeName: string;
+  fileVersion: string;
+  scores: DimensionScoreMap;
+  totalScore: number;
+  programLevel: ProgramLevel;
+  comment?: string;
+  submittedAt: string;
+}
+
+export interface EvaluationSummary {
+  fileVersion?: string;
+  averageScores: Record<EvaluationDimensionKey, number>;
+  averageTotalScore: number;
+  totalEvaluators: number;
+  passingCount: number;
+  requiredPassingCount: number;
+  contestEligible: boolean;
+  levelCounts: Record<ProgramLevel, number>;
+  computedAt: string;
+}
+
+export interface ContestEntryInfo {
+  submitted: boolean;
+  submittedAt: string;
+  submittedById: string;
+  submittedByName: string;
+  note?: string;
+}
+
 export interface QualityProject {
   id: string;
   projectCode: string;
@@ -180,6 +233,8 @@ export interface QualityProject {
   expectedOutcomes?: string;
   ownerUserId: string;
   ownerName: string;
+  cycleNumber?: number;
+  previousCycleProjectId?: string;
   assignedJudgeId?: string;
   assignedJudgeName?: string;
   assignedWorkingTeamIds?: string[];
@@ -205,6 +260,9 @@ export interface QualityProject {
   planAppointment: AppointmentSlot | null;
   finalAppointment: AppointmentSlot | null;
   comments: ReviewComment[];
+  evaluations?: WorkingTeamEvaluation[];
+  evaluationSummary?: EvaluationSummary;
+  contestEntry?: ContestEntryInfo;
   history: HistoryEntry[];
   closedAt?: string;
   createdAt: string;

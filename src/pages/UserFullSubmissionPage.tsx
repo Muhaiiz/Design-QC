@@ -58,7 +58,7 @@ export function UserFullSubmissionPage() {
   const isOwner = currentUser?.id === project.ownerUserId;
   const allowed = isOwner && canUserSubmitFull(project);
   const nextVersionNumber = getNextStepVersionNumber(project, 2);
-  const nextVersionLabel = formatVersionLabel(2, nextVersionNumber);
+  const nextVersionLabel = formatVersionLabel(2, nextVersionNumber, project.cycleNumber ?? 1);
   const previousVersions = getStepFileVersions(project, 2);
 
   const handleFileChange = async (e: ChangeEvent<HTMLInputElement>) => {

@@ -74,9 +74,6 @@ export function AppShell({ children }: { children: ReactNode }) {
   const userProjects = projects.filter((p) => p.ownerUserId === currentUser.id);
   const pendingAdminAbs = projects.filter((p) => p.status === 'Pending Admin Abstract').length;
   const pendingAdminFinal = projects.filter((p) => p.status === 'Pending Admin Final Review').length;
-  const pendingAdminSchedules = projects.filter(
-    (p) => p.status === 'Final Approved',
-  ).length;
   const pendingJudgeAbs = projects.filter(
     (p) => canJudgeReviewAbstract(p) && isProjectAssignedToJudge(p, currentUser.id),
   ).length;

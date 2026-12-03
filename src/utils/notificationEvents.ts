@@ -61,10 +61,10 @@ const EVENTS: Record<NotificationEventType, EventTemplate> = {
     recipients: ['judge'],
   },
   work_approved: {
-    title: 'Judge อนุมัติผลงาน · เข้าสู่ขั้น CLOSED',
+    title: 'Working Team ประเมินผลงานครบแล้ว · รอ Admin ปิดโครงการ',
     message: (p) =>
-      `ผลงาน ${p.projectCode} ผ่านการพิจารณา (${p.approvedWorkVersion ?? 'ฉบับล่าสุด'}) กรุณายืนยันไฟล์ฉบับสุดท้ายหรือแก้ไขไฟล์`,
-    recipients: ['user', 'admin'],
+      `ผลงาน ${p.projectCode} ผ่านการประเมินจาก Working Team (${p.approvedWorkVersion ?? 'ฉบับล่าสุด'}) แล้ว ส่งต่อให้ Admin ตรวจสอบความครบถ้วนและปิดโครงการ`,
+    recipients: ['admin'],
   },
   final_confirmed_original: {
     title: 'User ยืนยันไฟล์ฉบับสุดท้าย (ไฟล์เดิม)',
@@ -104,9 +104,18 @@ const EVENTS: Record<NotificationEventType, EventTemplate> = {
     hasIcs: true,
   },
   presentation_completed: {
-    title: 'Admin ยืนยันการนำเสนอเสร็จสิ้น · ปิดโครงการ',
-    message: (p) => `${p.projectCode} นำเสนอเสร็จสิ้นและปิดโครงการแล้ว ผลงานขึ้นคลังผลงาน`,
-    recipients: ['user', 'judge'],
+    title: 'ปิดโครงการสมบูรณ์ (Closed) · สรุปผลประเมิน 2 ใน 3',
+    message: (p) =>
+      `${p.projectCode} ปิดโครงการและจัดเก็บเข้าคลังผลงานแล้ว${
+        p.evaluationSummary
+          ? ` (คะแนนเฉลี่ย ${p.evaluationSummary.averageTotalScore}/100 · ${
+              p.evaluationSummary.contestEligible
+                ? 'ผ่านเกณฑ์ 2 ใน 3 ส่งเข้าประกวดได้'
+                : 'ไม่ผ่านเกณฑ์ 2 ใน 3'
+            })`
+          : ''
+      }`,
+    recipients: ['user', 'admin', 'judge'],
   },
 };
 

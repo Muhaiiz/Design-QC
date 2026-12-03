@@ -1,4 +1,5 @@
 import {
+  Award,
   BookOpen,
   Calendar,
   CalendarPlus,
@@ -12,6 +13,7 @@ import {
   MessageSquareText,
   Phone,
   Sparkles,
+  Trophy,
   UserCheck,
   Users,
 } from 'lucide-react';
@@ -23,22 +25,35 @@ import type { QualityProject, UploadedFileMeta } from '../../types/quality';
 import { downloadAppointmentIcs } from '../../utils/icsGenerator';
 import {
   canAccessProjectFiles,
+  canJudgeReviewAbstract,
+  canJudgeReviewFull,
+  computeEvaluationSummary,
+  EVALUATION_DIMENSION_KEYS,
   formatFileSize,
   formatThaiDate,
   formatThaiDateTime,
   getApprovedWorkGroup,
   getFinalDeliverableFiles,
   getProjectDepartmentMedal,
+  getStep1PlanApprovalProgress,
+  getStep3StudyApprovalProgress,
   getStepFileVersions,
 } from '../../utils/workflowEngine';
 import { PdfPreviewModal } from './PdfPreviewModal';
 import { ProjectTimelineTracker } from './ProjectTimelineTracker';
 import { MedalBadge, StatusBadge } from './StatusBadge';
 import { BTN } from './uiTokens';
+import { WorkingTeamEvaluationsPanel } from './WorkingTeamEvaluationsPanel';
 
 type DetailTab = 'overview' | 'documents' | 'feedback' | 'history';
 
-export function ProjectDetailContent({ project }: { project: QualityProject }) {
+export function ProjectDetailContent({
+  project,
+  hideAdminEvaluationsPanel = false,
+}: {
+  project: QualityProject;
+  hideAdminEvaluationsPanel?: boolean;
+}) {
   const { lang, t } = useLanguage();
   const { projects, accounts, currentUser } = useQuality();
   const [previewFile, setPreviewFile] = useState<UploadedFileMeta | null>(null);
@@ -47,6 +62,11 @@ export function ProjectDetailContent({ project }: { project: QualityProject }) {
   const canAccessFiles = canAccessProjectFiles(project, currentUser);
   const approvedWorkGroup = getApprovedWorkGroup(project);
   const finalDeliverables = getFinalDeliverableFiles(project);
+  const ownerAccount = accounts.find((a) => a.id === project.ownerUserId) ?? null;
+  const evalSummary =
+    project.status === 'Closed'
+      ? (project.evaluationSummary ?? computeEvaluationSummary(project))
+      : undefined;
 
   const assignedTeamIds =
     project.assignedWorkingTeamIds && project.assignedWorkingTeamIds.length > 0
@@ -57,6 +77,12 @@ export function ProjectDetailContent({ project }: { project: QualityProject }) {
   const assignedTeamMembers = assignedTeamIds
     .map((memberId) => accounts.find((a) => a.id === memberId))
     .filter((a): a is NonNullable<typeof a> => Boolean(a));
+
+  const activeReviewProgress = canJudgeReviewAbstract(project)
+    ? getStep1PlanApprovalProgress(project)
+    : canJudgeReviewFull(project)
+      ? getStep3StudyApprovalProgress(project)
+      : null;
 
   const planVersions = getStepFileVersions(project, 1);
   const workVersions = getStepFileVersions(project, 2);
@@ -138,6 +164,11 @@ export function ProjectDetailContent({ project }: { project: QualityProject }) {
                 {project.category}
               </span>
               <span className="text-xs text-slate-500">{project.department}</span>
+              {(project.cycleNumber ?? 1) > 1 && (
+                <span className="rounded-md bg-navy-100 px-2 py-0.5 font-mono text-[11px] font-bold text-navy-900">
+                  Cycle {project.cycleNumber}
+                </span>
+              )}
               {deptMedal.tier !== 'None' && (
                 <MedalBadge tier={deptMedal.tier} closedCount={deptMedal.closedCount} />
               )}
@@ -175,10 +206,21 @@ export function ProjectDetailContent({ project }: { project: QualityProject }) {
                 <span className="text-xs text-slate-500">· {project.department}</span>
               </div>
             </div>
-            <span className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-slate-700 tabular-nums">
-              <Phone className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
-              {project.contactPhone || '-'}
-            </span>
+            <div className="flex flex-col items-start gap-1 text-xs text-slate-700 sm:border-l sm:border-slate-200/80 sm:pl-5">
+              <span className="inline-flex items-center gap-1.5 font-mono font-semibold tabular-nums">
+                <Phone className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+                {project.contactPhone || ownerAccount?.phone || '-'}
+              </span>
+              {ownerAccount?.email && (
+                <a
+                  href={`mailto:${ownerAccount.email}`}
+                  className="inline-flex items-center gap-1.5 font-medium text-navy-800 underline-offset-2 hover:text-crimson-600 hover:underline"
+                >
+                  <Mail className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+                  <span>{ownerAccount.email}</span>
+                </a>
+              )}
+            </div>
           </div>
 
           {/* Working Team Contact Box (for User to contact directly) */}
@@ -194,7 +236,7 @@ export function ProjectDetailContent({ project }: { project: QualityProject }) {
                 </span>
               </p>
               {(assignedTeamMembers.length > 0 || project.assignedJudgeName) && (
-                <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-200/70">
+                <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-200/70">
                   {assignedTeamMembers.length > 0
                     ? t(`มอบหมายแล้ว (${assignedTeamMembers.length} คน)`, `Assigned (${assignedTeamMembers.length})`)
                     : t('มอบหมายแล้ว', 'Assigned')}
@@ -203,44 +245,68 @@ export function ProjectDetailContent({ project }: { project: QualityProject }) {
             </div>
 
             {assignedTeamMembers.length > 0 ? (
-              <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-                {assignedTeamMembers.map((member, idx) => (
-                  <div
-                    key={member.id}
-                    className="flex flex-col justify-between rounded-lg border border-slate-200/70 bg-white px-3.5 py-2.5"
-                  >
-                    <div>
-                      <p className="text-xs font-bold text-navy-950">
-                        <span className="mr-1.5 font-mono text-[11px] font-semibold text-slate-400">
-                          {idx + 1}.
-                        </span>
-                        {member.name}
-                      </p>
-                      <p className="mt-0.5 text-[11px] text-slate-500">
-                        {member.specialty || member.department}
-                      </p>
-                    </div>
-                    {(member.phone || member.email) && (
-                      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-slate-600">
-                        {member.phone && (
-                          <span className="inline-flex items-center gap-1 font-mono tabular-nums">
-                            <Phone className="h-3 w-3 text-slate-400" aria-hidden="true" />
-                            {member.phone}
+              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {assignedTeamMembers.map((member, idx) => {
+                  const hasReviewed = Boolean(
+                    activeReviewProgress?.reviewedJudgeIds.includes(member.id),
+                  );
+                  return (
+                    <div
+                      key={member.id}
+                      className="flex flex-col justify-between rounded-xl border border-slate-200/70 bg-white px-4 py-3"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono text-xs font-semibold text-slate-400">
+                            #{idx + 1}
                           </span>
-                        )}
-                        {member.email && (
-                          <a
-                            href={`mailto:${member.email}`}
-                            className="inline-flex items-center gap-1 truncate text-navy-800 underline-offset-2 hover:text-crimson-600 hover:underline"
-                          >
-                            <Mail className="h-3 w-3 shrink-0 text-slate-400" aria-hidden="true" />
-                            <span className="truncate">{member.email}</span>
-                          </a>
-                        )}
+                          {activeReviewProgress && (
+                            <span
+                              className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                                hasReviewed
+                                  ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
+                                  : 'bg-amber-50 text-amber-800 ring-1 ring-amber-200'
+                              }`}
+                            >
+                              {hasReviewed && (
+                                <CheckCircle2
+                                  className="h-3 w-3 text-emerald-600"
+                                  aria-hidden="true"
+                                />
+                              )}
+                              {hasReviewed
+                                ? t('ดำเนินการแล้ว', 'Done')
+                                : t('รอตรวจ', 'Pending')}
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-1.5 text-sm font-bold text-navy-950">{member.name}</p>
+                        <p className="mt-0.5 text-xs text-slate-500">
+                          {member.specialty || member.department}
+                        </p>
                       </div>
-                    )}
-                  </div>
-                ))}
+                      {(member.phone || member.email) && (
+                        <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
+                          {member.phone && (
+                            <span className="inline-flex items-center gap-1 font-mono tabular-nums">
+                              <Phone className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+                              {member.phone}
+                            </span>
+                          )}
+                          {member.email && (
+                            <a
+                              href={`mailto:${member.email}`}
+                              className="inline-flex items-center gap-1 truncate text-navy-800 underline-offset-2 hover:text-crimson-600 hover:underline"
+                            >
+                              <Mail className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true" />
+                              <span className="truncate">{member.email}</span>
+                            </a>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             ) : project.assignedJudgeName ? (
               <div className="mt-1">
@@ -350,6 +416,95 @@ export function ProjectDetailContent({ project }: { project: QualityProject }) {
       {/* Tab 1: Focused Project Overview */}
       {activeTab === 'overview' && (
         <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-2xs sm:p-6 space-y-5">
+          {/* Admin-only Individual Evaluations Breakdown (shown once Step 3 completed or Closed) */}
+          {!hideAdminEvaluationsPanel &&
+            currentUser?.role === 'admin' &&
+            ((project.evaluations?.length ?? 0) > 0 ||
+              project.status === 'Pending Admin Final Review' ||
+              project.status === 'Closed') && (
+              <WorkingTeamEvaluationsPanel project={project} />
+            )}
+
+          {/* Evaluation Summary (Visible to User/all after project is Closed; shows averages only) */}
+          {project.status === 'Closed' && evalSummary && currentUser?.role !== 'admin' && (
+            <div className="rounded-xl border border-navy-200 bg-navy-50/45 p-4 space-y-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Award className="h-4 w-4 text-navy-800" aria-hidden="true" />
+                  <h3 className="text-xs font-bold text-navy-950">
+                    {t(
+                      `ผลคะแนนประเมินเฉลี่ย (ผู้ประเมิน ${evalSummary.totalEvaluators} ท่าน)`,
+                      `Average Evaluation Scores (${evalSummary.totalEvaluators} Evaluators)`,
+                    )}
+                  </h3>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-lg bg-navy-900 px-2.5 py-1 font-mono text-xs font-bold text-white tabular-nums">
+                    {t(
+                      `คะแนนเฉลี่ยรวม ${evalSummary.averageTotalScore} / 100`,
+                      `Avg Total ${evalSummary.averageTotalScore} / 100`,
+                    )}
+                  </span>
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold ${
+                      evalSummary.contestEligible
+                        ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200'
+                        : 'bg-slate-100 text-slate-700 ring-1 ring-slate-200'
+                    }`}
+                  >
+                    {evalSummary.contestEligible
+                      ? t(
+                          `ผ่านเกณฑ์ 2 ใน 3 (${evalSummary.passingCount}/${evalSummary.totalEvaluators}) · ส่งเข้าประกวดได้`,
+                          `Passes 2/3 (${evalSummary.passingCount}/${evalSummary.totalEvaluators}) · Contest Eligible`,
+                        )
+                      : t('ไม่ผ่านเกณฑ์', 'Not Passed')}
+                  </span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-5">
+                {EVALUATION_DIMENSION_KEYS.map((key) => {
+                  const avg = evalSummary.averageScores[key] ?? 0;
+                  const pct = Math.min(100, Math.round((avg / 20) * 100));
+                  return (
+                    <div
+                      key={key}
+                      className="rounded-lg border border-slate-200/80 bg-white px-3 py-2.5"
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-[11px] font-bold text-navy-900">{key}</span>
+                        <span className="font-mono text-xs font-bold text-navy-950 tabular-nums">
+                          {avg}/20
+                        </span>
+                      </div>
+                      <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                        <div
+                          className="h-full rounded-full bg-navy-800 transition-all"
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {project.contestEntry?.submitted && (
+                <div className="flex flex-wrap items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50/80 px-3 py-2 text-xs text-emerald-900">
+                  <Trophy className="h-4 w-4 text-emerald-600" aria-hidden="true" />
+                  <span className="font-bold">
+                    {t('ส่งผลงานเข้าร่วมเวทีประกวดเรียบร้อยแล้ว', 'Submitted to Quality Contest')}
+                  </span>
+                  <span className="text-emerald-700 tabular-nums">
+                    · {formatThaiDateTime(project.contestEntry.submittedAt, lang)}
+                  </span>
+                  {project.contestEntry.note && (
+                    <span className="text-emerald-800">({project.contestEntry.note})</span>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
           {/* AI Summary */}
           {summaryText && (
             <div className="rounded-xl border border-indigo-100 bg-indigo-50/35 p-4 space-y-1.5">
@@ -610,42 +765,55 @@ export function ProjectDetailContent({ project }: { project: QualityProject }) {
                     </div>
                   )}
 
-                  {cmt.attachmentFile && (
-                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5">
-                      <div className="flex min-w-0 items-center gap-2">
-                        <FileText className="h-4 w-4 shrink-0 text-crimson-600" aria-hidden="true" />
-                        <div className="min-w-0">
-                          <p className="truncate text-xs font-semibold text-navy-950">
-                            {cmt.attachmentFile.fileName}
-                          </p>
-                          <p className="text-[11px] text-slate-400 tabular-nums">
-                            {t('ไฟล์ PDF แนบประกอบการพิจารณา', 'Annotated Feedback PDF')} ·{' '}
-                            {formatFileSize(cmt.attachmentFile.fileSizeBytes)}
-                          </p>
-                        </div>
+                  {(() => {
+                    const commentAttachments = cmt.attachmentFiles?.length
+                      ? cmt.attachmentFiles
+                      : cmt.attachmentFile
+                        ? [cmt.attachmentFile]
+                        : [];
+                    if (commentAttachments.length === 0) return null;
+                    return (
+                      <div className="mt-3 space-y-2">
+                        {commentAttachments.map((att) => (
+                          <div
+                            key={att.id}
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5"
+                          >
+                            <div className="flex min-w-0 items-center gap-2">
+                              <FileText className="h-4 w-4 shrink-0 text-crimson-600" aria-hidden="true" />
+                              <div className="min-w-0">
+                                <p className="truncate text-xs font-semibold text-navy-950">
+                                  {att.fileName}
+                                </p>
+                                <p className="text-[11px] text-slate-400 tabular-nums">
+                                  {t('ไฟล์ PDF แนบประกอบการพิจารณา', 'Annotated Feedback PDF')} ·{' '}
+                                  {formatFileSize(att.fileSizeBytes)}
+                                </p>
+                              </div>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setPreviewFile(att)}
+                                className={BTN.secondarySm}
+                              >
+                                <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>{t('เปิดดู', 'Preview')}</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void downloadProjectDocument(project, att, true)}
+                                className={BTN.secondarySm}
+                              >
+                                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>{t('ดาวน์โหลด', 'Download')}</span>
+                              </button>
+                            </div>
+                          </div>
+                        ))}
                       </div>
-                      <div className="flex shrink-0 items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setPreviewFile(cmt.attachmentFile!)}
-                          className={BTN.secondarySm}
-                        >
-                          <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>{t('เปิดดู', 'Preview')}</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void downloadProjectDocument(project, cmt.attachmentFile!, true)
-                          }
-                          className={BTN.primarySm}
-                        >
-                          <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>{t('ดาวน์โหลด', 'Download')}</span>
-                        </button>
-                      </div>
-                    </div>
-                  )}
+                    );
+                  })()}
                 </div>
               ))}
             </div>

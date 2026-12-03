@@ -4,9 +4,11 @@ import { storageRepository } from '../services/storageRepository';
 import type {
   AppNotification,
   AppointmentSlot,
+  DimensionScoreMap,
   NotificationEventType,
   PageSlideReference,
   PdcaStep,
+  ProgramLevel,
   ProjectCategory,
   QualityProject,
   QualityStoreState,
@@ -16,6 +18,7 @@ import type {
   UserAccount,
   UserRole,
   WorkflowStatus,
+  WorkingTeamEvaluation,
 } from '../types/quality';
 import { appendDeduplicatedNotifications } from '../utils/notificationEvents';
 import {
@@ -30,13 +33,16 @@ import {
   canUserEditAbstract,
   canUserSubmitFinal,
   canUserSubmitFull,
+  computeEvaluationSummary,
   detectAbstractFileType,
   detectAllowedPresentationFileType,
+  EVALUATION_DIMENSION_KEYS,
   formatVersionLabel,
   getApprovedWorkGroup,
   getLatestStepVersionLabel,
   getNextStepVersionNumber,
   getStep1PlanApprovalProgress,
+  getStep3StudyApprovalProgress,
   isProjectAssignedToJudge,
 } from '../utils/workflowEngine';
 
@@ -103,7 +109,7 @@ interface QualityContextValue {
     projectId: string,
     decision: 'approved' | 'revision_required',
     comment: string,
-    attachmentFile?: SubmissionFileInput,
+    attachmentFile?: SubmissionFileInput | SubmissionFileInput[],
   ) => ActionResult<QualityProject>;
   adminAssignPlanAppointment: (
     projectId: string,
@@ -120,7 +126,8 @@ interface QualityContextValue {
     decision: 'approved' | 'revision_required',
     comment: string,
     pageReferences?: PageSlideReference[],
-    attachmentFile?: SubmissionFileInput,
+    attachmentFile?: SubmissionFileInput | SubmissionFileInput[],
+    evaluation?: { scores: DimensionScoreMap; programLevel: ProgramLevel },
   ) => ActionResult<QualityProject>;
   confirmApprovedFinalFile: (projectId: string) => ActionResult<QualityProject>;
   uploadReplacedFinalFile: (
@@ -155,6 +162,8 @@ interface QualityContextValue {
     slot: Omit<AppointmentSlot, 'id' | 'activityType' | 'scheduledBy' | 'scheduledAt'>,
   ) => ActionResult<QualityProject>;
   adminCloseProject: (projectId: string, comment?: string) => ActionResult<QualityProject>;
+  submitProjectToContest: (projectId: string, note?: string) => ActionResult<QualityProject>;
+  startNextProjectCycle: (projectId: string) => ActionResult<QualityProject>;
   createAccount: (input: Omit<UserAccount, 'id' | 'createdAt' | 'active'>) => ActionResult<UserAccount>;
   registerUserAccount: (input: {
     name: string;
@@ -449,9 +458,10 @@ export function QualityProvider({ children }: { children: ReactNode }) {
         input.abstractFile.fileType ??
         detectAbstractFileType(input.abstractFile.fileName) ??
         'PDF';
+      const cycleNum = existingTarget?.cycleNumber ?? 1;
       const nextVersion = existingTarget ? getNextStepVersionNumber(existingTarget, 1) : 1;
-      const versionLabel = formatVersionLabel(1, nextVersion);
-      const fileId = `file-plan-v${nextVersion}-${Date.now()}`;
+      const versionLabel = formatVersionLabel(1, nextVersion, cycleNum);
+      const fileId = `file-plan-v${cycleNum}.${nextVersion}-${Date.now()}`;
       newAbstractFileMeta = {
         id: fileId,
         projectId: targetProjectId,
@@ -558,6 +568,7 @@ export function QualityProvider({ children }: { children: ReactNode }) {
       expectedOutcomes: (input.expectedOutcomes ?? '').trim() || undefined,
       ownerUserId: currentUser.id,
       ownerName: currentUser.name,
+      cycleNumber: 1,
       aiDataConfirmedAt: input.submitMode === 'submit' ? now : undefined,
       abstractText: normalizedAbstractText,
       aiSummary: fallbackSummary,
@@ -741,7 +752,7 @@ export function QualityProvider({ children }: { children: ReactNode }) {
     projectId: string,
     decision: 'approved' | 'revision_required',
     comment: string,
-    attachmentFile?: SubmissionFileInput,
+    attachmentFile?: SubmissionFileInput | SubmissionFileInput[],
   ): ActionResult<QualityProject> => {
     if (!currentUser || currentUser.role !== 'judge') {
       return { ok: false, error: 'เฉพาะกรรมการ (Judge) เท่านั้นที่สามารถพิจารณาแผนงานได้' };
@@ -759,57 +770,62 @@ export function QualityProvider({ children }: { children: ReactNode }) {
     }
 
     const progress = getStep1PlanApprovalProgress(target);
-    if (decision === 'approved' && progress.approvedJudgeIds.includes(currentUser.id)) {
+    if (progress.reviewedJudgeIds.includes(currentUser.id)) {
       return {
         ok: false,
-        error: 'คุณได้อนุมัติแผนงานเวอร์ชันนี้แล้ว (รอสมาชิก Working Team ท่านอื่นพิจารณา)',
+        error: 'คุณได้บันทึกผลการพิจารณาแผนงานเวอร์ชันนี้แล้ว (รอสมาชิก Working Team ท่านอื่น)',
       };
     }
 
     const now = new Date().toISOString();
     const currentPlanVer = progress.currentPlanVer;
-    const willAllApprove =
-      decision === 'approved' &&
-      (progress.teamIds.length === 0 ||
-        progress.teamIds.every(
-          (id) => id === currentUser.id || progress.approvedJudgeIds.includes(id),
-        ));
-    const nextApprovedCount =
-      decision === 'approved'
-        ? Math.min(progress.requiredCount, progress.approvedCount + 1)
-        : progress.approvedCount;
-
-    const nextStatus: WorkflowStatus =
-      decision === 'approved'
-        ? willAllApprove
-          ? 'In Progress'
-          : 'Pending Judge Abstract'
-        : 'Abstract Revision Required';
-    const nextStep: PdcaStep = willAllApprove ? 2 : 1;
-    const reviewStatus =
-      decision === 'approved'
-        ? willAllApprove
-          ? ('approved' as const)
-          : ('pending' as const)
-        : ('revision_requested' as const);
-    const eventSuffix = `${currentPlanVer}-${target.history.length + 1}`;
-    const attachmentMeta: UploadedFileMeta | undefined = attachmentFile
-      ? {
-          id: `file-cmt-${Date.now()}`,
-          fileName: attachmentFile.fileName,
-          fileType: attachmentFile.fileType,
-          fileSizeBytes: attachmentFile.fileSizeBytes,
-          uploadedAt: now,
-          uploadedBy: currentUser.name,
-          mockUrl: `https://quality-center.hospital.local/files/${encodeURIComponent(attachmentFile.fileName)}`,
-          step: 1,
-        }
-      : undefined;
-    if (attachmentMeta && attachmentFile?.blob) {
-      void import('../services/pdfDocumentService').then(({ saveUploadedFileBlob }) =>
-        saveUploadedFileBlob(attachmentMeta.id, attachmentFile.blob!),
+    const willAllReview =
+      progress.teamIds.length === 0 ||
+      progress.teamIds.every(
+        (id) => id === currentUser.id || progress.reviewedJudgeIds.includes(id),
       );
-    }
+    const willAnyRevision =
+      decision === 'revision_required' || progress.revisionJudgeIds.length > 0;
+    const willAllApprove = willAllReview && !willAnyRevision;
+    const willReturnRevision = willAllReview && willAnyRevision;
+    const nextReviewedCount = Math.min(progress.requiredCount, progress.reviewedCount + 1);
+
+    const nextStatus: WorkflowStatus = willAllApprove
+      ? 'In Progress'
+      : willReturnRevision
+        ? 'Abstract Revision Required'
+        : 'Pending Judge Abstract';
+    const nextStep: PdcaStep = willAllApprove ? 2 : 1;
+    const reviewStatus = willAllApprove
+      ? ('approved' as const)
+      : willReturnRevision
+        ? ('revision_requested' as const)
+        : ('pending' as const);
+    const eventSuffix = `${currentPlanVer}-${target.history.length + 1}`;
+    const attachmentInputs = Array.isArray(attachmentFile)
+      ? attachmentFile
+      : attachmentFile
+        ? [attachmentFile]
+        : [];
+    const attachmentMetas: UploadedFileMeta[] = attachmentInputs.map((file, idx) => {
+      const meta: UploadedFileMeta = {
+        id: `file-cmt-${Date.now()}-${idx}`,
+        fileName: file.fileName,
+        fileType: file.fileType,
+        fileSizeBytes: file.fileSizeBytes,
+        uploadedAt: now,
+        uploadedBy: currentUser.name,
+        mockUrl: `https://quality-center.hospital.local/files/${encodeURIComponent(file.fileName)}`,
+        step: 1,
+      };
+      if (file.blob) {
+        void import('../services/pdfDocumentService').then(({ saveUploadedFileBlob }) =>
+          saveUploadedFileBlob(meta.id, file.blob!),
+        );
+      }
+      return meta;
+    });
+    const attachmentMeta = attachmentMetas[0];
 
     const updated = updateProjectWithNotifications(
       projectId,
@@ -834,6 +850,7 @@ export function QualityProvider({ children }: { children: ReactNode }) {
             comment: trimmed,
             fileVersion: currentPlanVer,
             attachmentFile: attachmentMeta,
+            attachmentFiles: attachmentMetas.length > 0 ? attachmentMetas : undefined,
             createdAt: now,
           },
         ],
@@ -841,12 +858,11 @@ export function QualityProvider({ children }: { children: ReactNode }) {
           ...p.history,
           {
             id: `his-${Date.now()}`,
-            action:
-              decision === 'approved'
-                ? willAllApprove
-                  ? 'Working Team อนุมัติแผนงานครบทุกคน · เปลี่ยนสถานะเข้าสู่ขั้นตอน DO อัตโนมัติ'
-                  : `${currentUser.name} อนุมัติแผนงาน (${nextApprovedCount}/${progress.requiredCount} คน) · รอสมาชิก Working Team ท่านอื่น`
-                : 'Working Team ส่งแผนงานกลับให้ User แก้ไขและส่งใหม่',
+            action: willAllApprove
+              ? 'Working Team อนุมัติแผนงานครบทุกคน · เปลี่ยนสถานะเข้าสู่ขั้นตอน DO อัตโนมัติ'
+              : willReturnRevision
+                ? 'Working Team สรุปผลให้แก้ไขแผนงาน · ส่งกลับให้ User แก้ไขและส่งใหม่'
+                : `${currentUser.name} บันทึกผลพิจารณาแผนงาน (${nextReviewedCount}/${progress.requiredCount} คน) · รอสมาชิก Working Team ท่านอื่น`,
             fromStatus: p.status,
             toStatus: nextStatus,
             actorName: currentUser.name,
@@ -856,9 +872,9 @@ export function QualityProvider({ children }: { children: ReactNode }) {
           },
         ],
       }),
-      decision === 'revision_required' || willAllApprove
+      willAllApprove || willReturnRevision
         ? {
-            type: decision === 'approved' ? 'plan_approved' : 'plan_rejected',
+            type: willAllApprove ? 'plan_approved' : 'plan_rejected',
             suffix: eventSuffix,
             nowIso: now,
           }
@@ -917,8 +933,9 @@ export function QualityProvider({ children }: { children: ReactNode }) {
 
     const now = new Date().toISOString();
     const baseTs = Date.now();
+    const cycleNum = target.cycleNumber ?? 1;
     const nextVersion = getNextStepVersionNumber(target, 2);
-    const versionLabel = formatVersionLabel(2, nextVersion);
+    const versionLabel = formatVersionLabel(2, nextVersion, cycleNum);
 
     const uploadedMetas: UploadedFileMeta[] = files.map((file, idx) => {
       const fileId = `file-work-v${nextVersion}-${baseTs}-${idx}`;
@@ -1025,7 +1042,8 @@ export function QualityProvider({ children }: { children: ReactNode }) {
     decision: 'approved' | 'revision_required',
     comment: string,
     pageReferences: PageSlideReference[] = [],
-    attachmentFile?: SubmissionFileInput,
+    attachmentFile?: SubmissionFileInput | SubmissionFileInput[],
+    evaluation?: { scores: DimensionScoreMap; programLevel: ProgramLevel },
   ): ActionResult<QualityProject> => {
     if (!currentUser || currentUser.role !== 'judge') {
       return { ok: false, error: 'เฉพาะกรรมการ (Judge) เท่านั้นที่สามารถตรวจผลงานในขั้น STUDY ได้' };
@@ -1056,13 +1074,46 @@ export function QualityProvider({ children }: { children: ReactNode }) {
         error: 'กรณีส่งกลับให้ปรับปรุง กรุณาระบุเลขหน้า PDF หรือหมายเลขสไลด์ PPT อย่างน้อย 1 รายการ',
       };
     }
+    if (decision === 'approved' && !evaluation) {
+      return {
+        ok: false,
+        error: 'กรุณากรอกคะแนนประเมิน 5 ด้านและเลือกระดับโครงการก่อนบันทึกผลการพิจารณา',
+      };
+    }
+
+    const progress = getStep3StudyApprovalProgress(target);
+    if (progress.reviewedJudgeIds.includes(currentUser.id)) {
+      return {
+        ok: false,
+        error: 'คุณได้บันทึกผลการพิจารณาผลงานเวอร์ชันนี้แล้ว (รอสมาชิก Working Team ท่านอื่น)',
+      };
+    }
 
     const now = new Date().toISOString();
-    const currentWorkVersion = getLatestStepVersionLabel(target, 2) ?? 'Result v1';
-    const nextStatus: WorkflowStatus =
-      decision === 'approved' ? 'Final Submission' : 'Detailed Revision Required';
-    const nextStep: PdcaStep = decision === 'approved' ? 4 : 2;
-    const reviewStatus = decision === 'approved' ? ('approved' as const) : ('revision_requested' as const);
+    const currentWorkVersion = progress.currentVer;
+    const willAllReview =
+      progress.teamIds.length === 0 ||
+      progress.teamIds.every(
+        (id) => id === currentUser.id || progress.reviewedJudgeIds.includes(id),
+      );
+    const willAnyRevision =
+      decision === 'revision_required' || progress.revisionJudgeIds.length > 0;
+    const willAllApprove = willAllReview && !willAnyRevision;
+    const willReturnRevision = willAllReview && willAnyRevision;
+    const nextReviewedCount = Math.min(progress.requiredCount, progress.reviewedCount + 1);
+
+    // Working Team pass -> goes directly to Admin verification & closure (no User step)
+    const nextStatus: WorkflowStatus = willAllApprove
+      ? 'Pending Admin Final Review'
+      : willReturnRevision
+        ? 'Detailed Revision Required'
+        : 'Judge Reviewing';
+    const nextStep: PdcaStep = willAllApprove ? 4 : willReturnRevision ? 2 : 3;
+    const reviewStatus = willAllApprove
+      ? ('approved' as const)
+      : willReturnRevision
+        ? ('revision_requested' as const)
+        : ('pending' as const);
 
     const finalCommentText =
       trimmed ||
@@ -1073,92 +1124,136 @@ export function QualityProvider({ children }: { children: ReactNode }) {
         )
         .join(' | ');
 
-    const attachmentMeta: UploadedFileMeta | undefined = attachmentFile
-      ? {
-          id: `file-cmt-${Date.now()}`,
-          fileName: attachmentFile.fileName,
-          fileType: attachmentFile.fileType,
-          fileSizeBytes: attachmentFile.fileSizeBytes,
-          uploadedAt: now,
-          uploadedBy: currentUser.name,
-          mockUrl: `https://quality-center.hospital.local/files/${encodeURIComponent(attachmentFile.fileName)}`,
-          step: 2,
-        }
-      : undefined;
-    if (attachmentMeta && attachmentFile?.blob) {
-      void import('../services/pdfDocumentService').then(({ saveUploadedFileBlob }) =>
-        saveUploadedFileBlob(attachmentMeta.id, attachmentFile.blob!),
+    let newEvaluation: WorkingTeamEvaluation | undefined;
+    if (decision === 'approved' && evaluation) {
+      const totalScore = EVALUATION_DIMENSION_KEYS.reduce(
+        (sum, key) => sum + (evaluation.scores[key]?.score ?? 0),
+        0,
       );
+      newEvaluation = {
+        id: `eval-${Date.now()}-${currentUser.id}`,
+        judgeId: currentUser.id,
+        judgeName: currentUser.name,
+        fileVersion: currentWorkVersion,
+        scores: evaluation.scores,
+        totalScore,
+        programLevel: evaluation.programLevel,
+        comment: finalCommentText,
+        submittedAt: now,
+      };
     }
+
+    const attachmentInputs = Array.isArray(attachmentFile)
+      ? attachmentFile
+      : attachmentFile
+        ? [attachmentFile]
+        : [];
+    const attachmentMetas: UploadedFileMeta[] = attachmentInputs.map((file, idx) => {
+      const meta: UploadedFileMeta = {
+        id: `file-cmt-${Date.now()}-${idx}`,
+        fileName: file.fileName,
+        fileType: file.fileType,
+        fileSizeBytes: file.fileSizeBytes,
+        uploadedAt: now,
+        uploadedBy: currentUser.name,
+        mockUrl: `https://quality-center.hospital.local/files/${encodeURIComponent(file.fileName)}`,
+        step: 2,
+      };
+      if (file.blob) {
+        void import('../services/pdfDocumentService').then(({ saveUploadedFileBlob }) =>
+          saveUploadedFileBlob(meta.id, file.blob!),
+        );
+      }
+      return meta;
+    });
+    const attachmentMeta = attachmentMetas[0];
 
     const updated = updateProjectWithNotifications(
       projectId,
-      (p) => ({
-        ...p,
-        status: nextStatus,
-        currentStep: nextStep,
-        approvedWorkVersion: decision === 'approved' ? currentWorkVersion : p.approvedWorkVersion,
-        finalFileStatus: decision === 'approved' ? 'Pending Confirm' : p.finalFileStatus,
-        fullSubmissionFile: p.fullSubmissionFile
-          ? {
-              ...p.fullSubmissionFile,
-              reviewStatus,
-              isApprovedStudyFile: decision === 'approved',
-            }
-          : null,
-        fullSubmissionFiles: p.fullSubmissionFiles?.map((f) => ({
-          ...f,
-          reviewStatus,
-          isApprovedStudyFile: decision === 'approved',
-        })),
-        fileHistory: p.fileHistory.map((f) =>
-          f.step === 2 && f.versionLabel === currentWorkVersion
+      (p) => {
+        const nextEvaluations = newEvaluation
+          ? [
+              ...(p.evaluations ?? []).filter(
+                (ev) => !(ev.judgeId === currentUser.id && ev.fileVersion === currentWorkVersion),
+              ),
+              newEvaluation,
+            ]
+          : p.evaluations;
+
+        return {
+          ...p,
+          status: nextStatus,
+          currentStep: nextStep,
+          approvedWorkVersion: willAllApprove ? currentWorkVersion : p.approvedWorkVersion,
+          finalFileStatus: undefined,
+          evaluations: nextEvaluations,
+          fullSubmissionFile: p.fullSubmissionFile
             ? {
-                ...f,
+                ...p.fullSubmissionFile,
                 reviewStatus,
-                isApprovedStudyFile: decision === 'approved',
+                isApprovedStudyFile: willAllApprove,
               }
-            : f,
-        ),
-        updatedAt: now,
-        comments: [
-          ...p.comments,
-          {
-            id: `cmt-${Date.now()}`,
-            authorId: currentUser.id,
-            authorName: currentUser.name,
-            authorRole: 'judge',
-            step: 3,
-            decision,
-            comment: finalCommentText,
-            fileVersion: currentWorkVersion,
-            pageReferences: cleanedRefs.length > 0 ? cleanedRefs : undefined,
-            attachmentFile: attachmentMeta,
-            createdAt: now,
-          },
-        ],
-        history: [
-          ...p.history,
-          {
-            id: `his-${Date.now()}`,
-            action:
-              decision === 'approved'
-                ? `Judge อนุมัติผลงาน (${currentWorkVersion}) · เข้าสู่ขั้นตอน CLOSED อัตโนมัติ`
-                : `Judge ส่งกลับปรับปรุง (${currentWorkVersion} · ${cleanedRefs.length} จุดแก้ไข) กลับขั้นตอน DO`,
-            fromStatus: p.status,
-            toStatus: nextStatus,
-            actorName: currentUser.name,
-            actorRole: 'judge',
-            note: finalCommentText,
-            createdAt: now,
-          },
-        ],
-      }),
-      {
-        type: decision === 'approved' ? 'work_approved' : 'work_revision_requested',
-        suffix: `${currentWorkVersion}-${target.history.length + 1}`,
-        nowIso: now,
+            : null,
+          fullSubmissionFiles: p.fullSubmissionFiles?.map((f) => ({
+            ...f,
+            reviewStatus,
+            isApprovedStudyFile: willAllApprove,
+          })),
+          fileHistory: p.fileHistory.map((f) =>
+            f.step === 2 &&
+            (f.versionLabel === currentWorkVersion ||
+              f.versionLabel?.replace(/^Work\s+v/i, 'Result v') === currentWorkVersion)
+              ? {
+                  ...f,
+                  reviewStatus,
+                  isApprovedStudyFile: willAllApprove,
+                }
+              : f,
+          ),
+          updatedAt: now,
+          comments: [
+            ...p.comments,
+            {
+              id: `cmt-${Date.now()}`,
+              authorId: currentUser.id,
+              authorName: currentUser.name,
+              authorRole: 'judge',
+              step: 3,
+              decision,
+              comment: finalCommentText,
+              fileVersion: currentWorkVersion,
+              pageReferences: cleanedRefs.length > 0 ? cleanedRefs : undefined,
+              attachmentFile: attachmentMeta,
+              attachmentFiles: attachmentMetas.length > 0 ? attachmentMetas : undefined,
+              createdAt: now,
+            },
+          ],
+          history: [
+            ...p.history,
+            {
+              id: `his-${Date.now()}`,
+              action: willAllApprove
+                ? `Working Team ประเมินผลงาน (${currentWorkVersion}) ครบทุกคน · ส่งตรงให้ Admin ปิดโครงการ`
+                : willReturnRevision
+                  ? `Working Team สรุปผลส่งกลับปรับปรุง (${currentWorkVersion}) กลับขั้นตอน DO`
+                  : `${currentUser.name} บันทึกผลประเมินผลงาน (${currentWorkVersion}) (${nextReviewedCount}/${progress.requiredCount} คน) · รอสมาชิก Working Team ท่านอื่น`,
+              fromStatus: p.status,
+              toStatus: nextStatus,
+              actorName: currentUser.name,
+              actorRole: 'judge',
+              note: finalCommentText,
+              createdAt: now,
+            },
+          ],
+        };
       },
+      willAllApprove || willReturnRevision
+        ? {
+            type: willAllApprove ? 'work_approved' : 'work_revision_requested',
+            suffix: `${currentWorkVersion}-${target.history.length + 1}`,
+            nowIso: now,
+          }
+        : undefined,
     );
 
     return updated ? { ok: true, data: updated } : { ok: false, error: 'บันทึกผลการพิจารณาไม่สำเร็จ' };
@@ -1491,67 +1586,63 @@ export function QualityProvider({ children }: { children: ReactNode }) {
     decision: 'approved' | 'revision_required',
     comment: string,
   ): ActionResult<QualityProject> => {
+    if (decision === 'approved') {
+      return adminCloseProject(projectId, comment);
+    }
     if (!currentUser || currentUser.role !== 'admin') {
-      return { ok: false, error: 'เฉพาะ Admin เท่านั้นที่สามารถตรวจเอกสารฉบับสุดท้ายได้' };
+      return { ok: false, error: 'เฉพาะ Admin เท่านั้นที่สามารถตรวจเอกสารในขั้น CLOSED ได้' };
     }
     const target = store.projects.find((p) => p.id === projectId);
     if (!target || !canAdminReviewFinal(target)) {
-      return { ok: false, error: 'โครงการไม่อยู่ในขั้นตอนรอ Admin ตรวจเอกสารฉบับสุดท้าย' };
+      return { ok: false, error: 'โครงการไม่อยู่ในขั้นตอนรอ Admin ตรวจสอบและปิดโครงการ' };
     }
     const trimmed = comment.trim();
-    if (decision === 'revision_required' && !trimmed) {
-      return { ok: false, error: 'กรุณาระบุรายการเอกสารหรือข้อมูลที่ต้องแก้ไขในขั้น CLOSED' };
+    if (!trimmed) {
+      return { ok: false, error: 'กรุณาระบุเหตุผลในการส่งกลับแก้ไขผลงานในขั้น DO' };
     }
 
     const now = new Date().toISOString();
-    const nextStatus: WorkflowStatus =
-      decision === 'approved' ? 'Final Approved' : 'Final Revision Required';
-    const currentFinalVer =
-      getLatestStepVersionLabel(target, 4) ?? target.approvedWorkVersion ?? 'Result v1';
+    const currentWorkVer =
+      getLatestStepVersionLabel(target, 2) ?? target.approvedWorkVersion ?? 'Result v1.1';
 
     const updated = updateProjectWithNotifications(
       projectId,
       (p) => ({
         ...p,
-        status: nextStatus,
-        currentStep: 4,
+        status: 'Detailed Revision Required',
+        currentStep: 2,
         updatedAt: now,
-        comments: trimmed
-          ? [
-              ...p.comments,
-              {
-                id: `cmt-${Date.now()}`,
-                authorId: currentUser.id,
-                authorName: currentUser.name,
-                authorRole: 'admin',
-                step: 4,
-                decision,
-                comment: trimmed,
-                fileVersion: currentFinalVer,
-                createdAt: now,
-              },
-            ]
-          : p.comments,
+        comments: [
+          ...p.comments,
+          {
+            id: `cmt-${Date.now()}`,
+            authorId: currentUser.id,
+            authorName: currentUser.name,
+            authorRole: 'admin',
+            step: 4,
+            decision: 'revision_required',
+            comment: trimmed,
+            fileVersion: currentWorkVer,
+            createdAt: now,
+          },
+        ],
         history: [
           ...p.history,
           {
             id: `his-${Date.now()}`,
-            action:
-              decision === 'approved'
-                ? 'Admin ยืนยันเอกสารฉบับสุดท้ายครบถ้วน · พร้อมจัดคิวนำเสนอผลงาน'
-                : 'Admin ส่งกลับให้ User แก้ไขเอกสารภายในขั้น CLOSED (ไม่ย้อนกลับ DO/STUDY)',
+            action: 'Admin ส่งกลับให้ User แก้ไขผลงานฉบับเต็ม (ขั้น DO)',
             fromStatus: p.status,
-            toStatus: nextStatus,
+            toStatus: 'Detailed Revision Required',
             actorName: currentUser.name,
             actorRole: 'admin',
-            note: trimmed || undefined,
+            note: trimmed,
             createdAt: now,
           },
         ],
       }),
       {
-        type: decision === 'approved' ? 'final_verified' : 'final_returned_by_admin',
-        suffix: `${currentFinalVer}-${target.history.length + 1}`,
+        type: 'final_returned_by_admin',
+        suffix: `${currentWorkVer}-${target.history.length + 1}`,
         nowIso: now,
       },
     );
@@ -1644,13 +1735,13 @@ export function QualityProvider({ children }: { children: ReactNode }) {
    */
   const adminCloseProject = (projectId: string, comment = ''): ActionResult<QualityProject> => {
     if (!currentUser || currentUser.role !== 'admin') {
-      return { ok: false, error: 'เฉพาะ Admin เท่านั้นที่สามารถยืนยันการนำเสนอและปิดโครงการได้' };
+      return { ok: false, error: 'เฉพาะ Admin เท่านั้นที่สามารถปิดโครงการได้' };
     }
     const target = store.projects.find((p) => p.id === projectId);
     if (!target || !canAdminCloseProject(target)) {
       return {
         ok: false,
-        error: 'การปิดโครงการต้องเกิดขึ้นหลังจากจัดคิวนำเสนอและนำเสนอผลงานเสร็จสิ้นเท่านั้น',
+        error: 'โครงการไม่อยู่ในขั้นตอนรอ Admin ตรวจสอบความครบถ้วนและปิดโครงการ',
       };
     }
 
@@ -1658,44 +1749,52 @@ export function QualityProvider({ children }: { children: ReactNode }) {
     const trimmed = comment.trim();
     const updated = updateProjectWithNotifications(
       projectId,
-      (p) => ({
-        ...p,
-        status: 'Closed',
-        currentStep: 4,
-        presentationCompletedAt: now,
-        closedAt: now,
-        updatedAt: now,
-        comments: trimmed
-          ? [
-              ...p.comments,
-              {
-                id: `cmt-${Date.now()}`,
-                authorId: currentUser.id,
-                authorName: currentUser.name,
-                authorRole: 'admin',
-                step: 4,
-                decision: 'closed',
-                comment: trimmed,
-                fileVersion: getLatestStepVersionLabel(p, 4) ?? p.approvedWorkVersion,
-                createdAt: now,
-              },
-            ]
-          : p.comments,
-        history: [
-          ...p.history,
-          {
-            id: `his-${Date.now()}`,
-            action:
-              'Admin ยืนยันการนำเสนอเสร็จสิ้น · ปิดโครงการ (Closed) นำผลงานขึ้นคลังและอัปเดตเหรียญอัตโนมัติ',
-            fromStatus: p.status,
-            toStatus: 'Closed',
-            actorName: currentUser.name,
-            actorRole: 'admin',
-            note: trimmed || undefined,
-            createdAt: now,
-          },
-        ],
-      }),
+      (p) => {
+        const summary = computeEvaluationSummary(p);
+        const summaryLabel = summary
+          ? ` (เกณฑ์ 2 ใน 3: ${summary.passingCount}/${summary.totalEvaluators} คน · ${
+              summary.contestEligible ? 'ผ่าน' : 'ไม่ผ่าน'
+            } · คะแนนเฉลี่ย ${summary.averageTotalScore}/100)`
+          : '';
+        return {
+          ...p,
+          status: 'Closed',
+          currentStep: 4,
+          evaluationSummary: summary,
+          presentationCompletedAt: p.presentationCompletedAt ?? now,
+          closedAt: now,
+          updatedAt: now,
+          comments: trimmed
+            ? [
+                ...p.comments,
+                {
+                  id: `cmt-${Date.now()}`,
+                  authorId: currentUser.id,
+                  authorName: currentUser.name,
+                  authorRole: 'admin',
+                  step: 4,
+                  decision: 'closed',
+                  comment: trimmed,
+                  fileVersion: getLatestStepVersionLabel(p, 2) ?? p.approvedWorkVersion,
+                  createdAt: now,
+                },
+              ]
+            : p.comments,
+          history: [
+            ...p.history,
+            {
+              id: `his-${Date.now()}`,
+              action: `Admin ตรวจสอบครบถ้วนและปิดโครงการ (Closed) · จัดเก็บเข้าคลังผลงาน${summaryLabel}`,
+              fromStatus: p.status,
+              toStatus: 'Closed',
+              actorName: currentUser.name,
+              actorRole: 'admin',
+              note: trimmed || undefined,
+              createdAt: now,
+            },
+          ],
+        };
+      },
       {
         type: 'presentation_completed',
         suffix: 'closed',
@@ -1704,6 +1803,144 @@ export function QualityProvider({ children }: { children: ReactNode }) {
     );
 
     return updated ? { ok: true, data: updated } : { ok: false, error: 'ปิดโครงการไม่สำเร็จ' };
+  };
+
+  /** Post-Closure (User): Submit eligible Closed project to Contest (when 2/3 rule passed). */
+  const submitProjectToContest = (
+    projectId: string,
+    note = '',
+  ): ActionResult<QualityProject> => {
+    if (!currentUser || currentUser.role !== 'user') {
+      return { ok: false, error: 'เฉพาะเจ้าของผลงาน (User) เท่านั้นที่สามารถส่งผลงานเข้าประกวดได้' };
+    }
+    const target = store.projects.find((p) => p.id === projectId);
+    if (!target || target.ownerUserId !== currentUser.id) {
+      return { ok: false, error: 'ไม่พบโครงการหรือคุณไม่ใช่เจ้าของโครงการนี้' };
+    }
+    if (target.status !== 'Closed') {
+      return { ok: false, error: 'ต้องปิดโครงการ (Closed) ก่อนจึงจะส่งเข้าประกวดได้' };
+    }
+    const summary = target.evaluationSummary ?? computeEvaluationSummary(target);
+    if (!summary?.contestEligible) {
+      return {
+        ok: false,
+        error: 'โครงการนี้ไม่ผ่านเกณฑ์ 2 ใน 3 (ไม่เป็น Simple/Innovative) จึงไม่สามารถส่งเข้าประกวดได้',
+      };
+    }
+    if (target.contestEntry?.submitted) {
+      return { ok: true, data: target };
+    }
+
+    const now = new Date().toISOString();
+    const trimmed = note.trim();
+    const updated = updateProjectWithNotifications(projectId, (p) => ({
+      ...p,
+      evaluationSummary: p.evaluationSummary ?? summary,
+      contestEntry: {
+        submitted: true,
+        submittedAt: now,
+        submittedById: currentUser.id,
+        submittedByName: currentUser.name,
+        note: trimmed || undefined,
+      },
+      updatedAt: now,
+      history: [
+        ...p.history,
+        {
+          id: `his-${Date.now()}`,
+          action: 'User ยืนยันส่งผลงานเข้าร่วมเวทีประกวด (ผ่านเกณฑ์ 2 ใน 3)',
+          fromStatus: p.status,
+          toStatus: p.status,
+          actorName: currentUser.name,
+          actorRole: 'user',
+          note: trimmed || undefined,
+          createdAt: now,
+        },
+      ],
+    }));
+
+    return updated ? { ok: true, data: updated } : { ok: false, error: 'บันทึกการส่งเข้าประกวดไม่สำเร็จ' };
+  };
+
+  /** Post-Closure (User): Start Continuous Improvement Loop (Cycle N+1, starting at Step 1 PLAN v{N+1}.1). */
+  const startNextProjectCycle = (projectId: string): ActionResult<QualityProject> => {
+    if (!currentUser || currentUser.role !== 'user') {
+      return { ok: false, error: 'เฉพาะเจ้าของผลงาน (User) เท่านั้นที่สามารถเริ่ม Loop ถัดไปได้' };
+    }
+    const target = store.projects.find((p) => p.id === projectId);
+    if (!target || target.ownerUserId !== currentUser.id) {
+      return { ok: false, error: 'ไม่พบโครงการหรือคุณไม่ใช่เจ้าของโครงการนี้' };
+    }
+    if (target.status !== 'Closed') {
+      return { ok: false, error: 'สามารถเริ่ม Loop ใหม่ได้เมื่อโครงการเดิมปิดสมบูรณ์แล้วเท่านั้น' };
+    }
+
+    const existingChild = store.projects.find(
+      (p) => p.previousCycleProjectId === target.id && p.status !== 'Closed',
+    );
+    if (existingChild) {
+      return { ok: true, data: existingChild };
+    }
+
+    const nextCycle = (target.cycleNumber ?? 1) + 1;
+    const baseCode = target.projectCode.replace(/-C\d+$/i, '');
+    const now = new Date().toISOString();
+    const newProjectId = `proj-${Date.now()}`;
+
+    const nextCycleProject: QualityProject = {
+      id: newProjectId,
+      projectCode: `${baseCode}-C${nextCycle}`,
+      title: target.title,
+      category: target.category,
+      department: target.department,
+      projectLeader: target.projectLeader,
+      members: [...target.members],
+      memberDetails: target.memberDetails ? target.memberDetails.map((m) => ({ ...m })) : undefined,
+      contactPhone: target.contactPhone,
+      objectives: target.objectives,
+      expectedOutcomes: target.expectedOutcomes,
+      ownerUserId: currentUser.id,
+      ownerName: currentUser.name,
+      cycleNumber: nextCycle,
+      previousCycleProjectId: target.id,
+      abstractText: target.abstractText,
+      aiSummary: target.aiSummary,
+      abstractFile: null,
+      finalAbstractText: '',
+      usedOriginalAbstract: null,
+      status: 'Draft',
+      currentStep: 1,
+      fullSubmissionFile: null,
+      fullSubmissionFiles: [],
+      finalSubmissionFile: null,
+      finalSubmissionFiles: [],
+      fileHistory: [],
+      planAppointment: null,
+      finalAppointment: null,
+      comments: [],
+      evaluations: [],
+      history: [
+        {
+          id: `his-${Date.now()}`,
+          action: `เริ่ม Continuous Improvement Loop (Cycle ${nextCycle}) ต่อเนื่องจาก ${target.projectCode}`,
+          fromStatus: null,
+          toStatus: 'Draft',
+          actorName: currentUser.name,
+          actorRole: 'user',
+          note: `ไฟล์แผนใหม่จะเริ่มต้นที่ Plan v${nextCycle}.1 โดยยังคงโครงการเดิม (${target.projectCode}) ไว้ในคลังผลงาน`,
+          createdAt: now,
+        },
+      ],
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    setStore((prev) => ({
+      ...prev,
+      projects: [nextCycleProject, ...prev.projects],
+    }));
+
+    return { ok: true, data: nextCycleProject };
   };
 
   // ======================================================
@@ -1892,6 +2129,8 @@ export function QualityProvider({ children }: { children: ReactNode }) {
         adminReviewFinalSubmission,
         adminAssignFinalAppointment,
         adminCloseProject,
+        submitProjectToContest,
+        startNextProjectCycle,
         createAccount,
         registerUserAccount,
         updateAccount,

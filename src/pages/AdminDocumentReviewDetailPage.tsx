@@ -9,6 +9,7 @@ import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { PageBackBottom, PageBackTop } from '../components/ui/PageBackNav';
 import { ProjectDetailContent } from '../components/ui/ProjectDetailContent';
+import { WorkingTeamEvaluationsPanel } from '../components/ui/WorkingTeamEvaluationsPanel';
 import { BTN, CARD_CLASS, INPUT_CLASS, SELECT_CLASS } from '../components/ui/uiTokens';
 import { useLanguage } from '../context/LanguageContext';
 import { useQuality } from '../context/QualityContext';
@@ -92,17 +93,24 @@ export function AdminDocumentReviewDetailPage() {
       return;
     }
     setComment('');
+    const summary = res.data?.evaluationSummary;
     setNotice({
       type: 'ok',
       text:
         decision === 'approved'
           ? t(
-              `ยืนยันเอกสารฉบับสุดท้าย ${project.projectCode} ครบถ้วนแล้ว — พร้อมปิด Cycle โครงการ`,
-              `Final documents for ${project.projectCode} verified — ready to close cycle.`,
+              `ตรวจสอบครบถ้วนและปิดโครงการ ${project.projectCode} เรียบร้อยแล้ว${
+                summary
+                  ? ` (เกณฑ์ 2 ใน 3: ${summary.passingCount}/${summary.totalEvaluators} คน · ${
+                      summary.contestEligible ? 'ผ่านส่งเข้าประกวดได้' : 'ไม่ผ่านเกณฑ์ 2 ใน 3'
+                    } · คะแนนเฉลี่ย ${summary.averageTotalScore}/100)`
+                  : ''
+              }`,
+              `Verified and closed ${project.projectCode} successfully.`,
             )
           : t(
-              'ส่งกลับให้ User แก้ไขเอกสารภายในขั้น CLOSED เรียบร้อยแล้ว (ไม่ย้อนกลับ DO / STUDY)',
-              'Returned to submitter for revision within Step 4 (Closed).',
+              'ส่งกลับให้ User แก้ไขผลงาน (ขั้น DO) เรียบร้อยแล้ว',
+              'Returned to submitter for revision (Step 2: DO).',
             ),
     });
   };
@@ -153,11 +161,13 @@ export function AdminDocumentReviewDetailPage() {
                     'Screen Plan & Assign Working Team · Step 1: PLAN',
                   )
                 : t(
-                    'ตรวจสอบความครบถ้วนเอกสารฉบับสุดท้าย · Step 4: CLOSED',
-                    'Verify Final Package Completeness · Step 4: CLOSED',
+                    'ตรวจสอบความครบถ้วนและปิดโครงการ (คำนวณผล 2 ใน 3) · Step 4: CLOSED',
+                    'Verify Completeness & Close Project (2/3 Calculation) · Step 4: CLOSED',
                   )}
             </h2>
           </div>
+
+          {canReviewFinal && <WorkingTeamEvaluationsPanel project={project} />}
 
           {canReviewAbs && (
             <div>
@@ -297,15 +307,15 @@ export function AdminDocumentReviewDetailPage() {
                   className={BTN.dangerSoft}
                 >
                   <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{t('ข้อมูลไม่ครบ · ส่งแก้ในขั้น CLOSED', 'Incomplete · Return in CLOSED')}</span>
+                  <span>{t('ไม่ครบถ้วน · ส่งกลับ User แก้ไข (DO)', 'Incomplete · Return to DO')}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => handleFinalReviewDecision('approved')}
                   className={BTN.emerald}
                 >
-                  <span>{t('เอกสารครบถ้วน · พร้อมจัดคิวนำเสนอ', 'Complete · Ready to Schedule')}</span>
-                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{t('ตรวจสอบครบถ้วน · ปิดโครงการ (Closed)', 'Verify & Close Project (Closed)')}</span>
                 </button>
               </>
             )}
@@ -313,7 +323,7 @@ export function AdminDocumentReviewDetailPage() {
         </div>
       )}
 
-      <ProjectDetailContent project={project} />
+      <ProjectDetailContent project={project} hideAdminEvaluationsPanel={canReviewFinal} />
 
       <PageBackBottom />
     </div>
