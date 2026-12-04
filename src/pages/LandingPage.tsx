@@ -227,15 +227,15 @@ export function LandingPage() {
                 transition={{ duration: 0.45, ease: 'easeOut' }}
                 className="flex flex-col justify-center lg:col-span-5"
               >
-                <div className="inline-flex w-fit items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3.5 py-1.5 text-xs font-medium text-navy-100 backdrop-blur-xs">
-                  <ShieldCheck className="h-3.5 w-3.5 text-sky-300" aria-hidden="true" />
-                  <span>
-                    {t(
-                      'โรงพยาบาลกรุงเทพภูเก็ต · ศูนย์พัฒนาคุณภาพ',
-                      'Bangkok Hospital Phuket · Quality Center',
-                    )}
+                <p className="text-sm tracking-wide sm:text-[15px]">
+                  <span className="font-bold text-white drop-shadow-xs">
+                    {t('โรงพยาบาลกรุงเทพภูเก็ต', 'Bangkok Hospital Phuket')}
                   </span>
-                </div>
+                  <span className="mx-2 font-bold text-crimson-400">/</span>
+                  <span className="font-semibold text-sky-300">
+                    {t('ศูนย์พัฒนาคุณภาพ', 'Quality Center')}
+                  </span>
+                </p>
 
                 <h1 className="mt-4 text-3xl font-bold tracking-tight text-white sm:text-4xl lg:text-[40px] lg:leading-[1.18] [text-wrap:balance]">
                   {t(

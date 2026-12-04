@@ -104,7 +104,7 @@ export function LoginPage() {
   };
 
   const inputClass =
-    'block min-h-[48px] w-full rounded-2xl border border-navy-200/90 bg-navy-50/35 pl-11 pr-5 py-2.5 text-sm font-medium text-navy-950 placeholder:text-slate-400 transition-all duration-150 focus:border-navy-800 focus:bg-white focus:ring-4 focus:ring-navy-900/10 focus:outline-none';
+    'block min-h-[48px] w-full rounded-xl border border-slate-200/90 bg-slate-50/70 pl-11 pr-4 py-2.5 text-sm font-medium text-navy-950 placeholder:text-slate-400 transition-all duration-150 focus:border-navy-900 focus:bg-white focus:ring-4 focus:ring-navy-900/8 focus:outline-none';
 
   return (
     <div className="relative flex min-h-screen flex-col justify-center overflow-hidden bg-gradient-to-br from-[#F9FBFE] via-[#EEF3FA] to-[#F6F8FB] px-4 py-8 sm:px-6 lg:px-8">
@@ -152,13 +152,13 @@ export function LoginPage() {
         </div>
 
         {/* Main Floating Split Login Card */}
-        <div className="overflow-hidden rounded-3xl border border-navy-200/70 bg-white/95 shadow-[0_32px_80px_-20px_rgba(9,24,48,0.34),0_12px_28px_-12px_rgba(9,24,48,0.16)] ring-1 ring-white/70 backdrop-blur-md">
+        <div className="overflow-hidden rounded-[28px] border border-navy-200/70 bg-white/95 shadow-[0_32px_80px_-20px_rgba(9,24,48,0.34),0_12px_28px_-12px_rgba(9,24,48,0.16)] ring-1 ring-white/70 backdrop-blur-md">
           <div className="grid min-h-[570px] grid-cols-1 lg:grid-cols-12">
             {/* Left Deep Navy Showcase Panel */}
             <div
               onMouseMove={handlePanelMouseMove}
               onMouseLeave={() => setSpotlight((prev) => ({ ...prev, active: false }))}
-              className="relative flex flex-col items-center justify-center overflow-hidden bg-gradient-to-br from-[#091830] via-[#0F2547] to-[#173768] p-8 text-center text-white sm:p-10 lg:col-span-6 lg:p-12"
+              className="relative flex flex-col items-center justify-center overflow-hidden bg-gradient-to-br from-[#08162C] via-[#112B54] to-[#1C437D] p-8 text-center text-white sm:p-10 lg:col-span-6 lg:p-12"
             >
               {/* Mouse-follow Interactive Spotlight */}
               <div
@@ -184,10 +184,13 @@ export function LoginPage() {
                 className="pointer-events-none absolute -top-20 -right-16 h-60 w-60 rounded-full bg-sky-400/15 blur-3xl"
               />
 
-              <div className="relative z-10 inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-4 py-1.5 text-xs font-semibold tracking-wide text-white/95 shadow-2xs backdrop-blur-sm">
-                <ShieldCheck className="h-3.5 w-3.5 text-sky-300" aria-hidden="true" />
-                <span>Bangkok Hospital Phuket · Quality Center</span>
-              </div>
+              <p className="relative z-10 text-sm tracking-wide sm:text-[15px]">
+                <span className="font-bold text-white drop-shadow-xs">
+                  Bangkok Hospital Phuket
+                </span>
+                <span className="mx-2 font-bold text-crimson-400">/</span>
+                <span className="font-semibold text-sky-300">Quality Center</span>
+              </p>
 
               {/* Floating Bangkok Hospital Phuket Photo Frame */}
               <div className="relative z-10 my-7 flex w-full flex-col items-center justify-center">
@@ -357,7 +360,7 @@ export function LoginPage() {
                       whileHover={{ scale: 1.01 }}
                       whileTap={{ scale: 0.985 }}
                       type="submit"
-                      className="group relative inline-flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 overflow-hidden rounded-2xl bg-gradient-to-r from-navy-950 via-navy-900 to-[#16366B] px-6 py-3 text-sm font-bold text-white shadow-[0_12px_24px_-10px_rgba(9,24,48,0.55)] transition-all hover:shadow-[0_16px_28px_-10px_rgba(9,24,48,0.65)]"
+                      className="group relative inline-flex min-h-[48px] w-full cursor-pointer items-center justify-center overflow-hidden rounded-xl bg-gradient-to-r from-[#08162C] via-[#112B54] to-[#1C437D] px-6 py-3 text-sm font-bold text-white shadow-[0_12px_28px_-8px_rgba(9,24,48,0.5)] transition-all hover:shadow-[0_16px_32px_-8px_rgba(9,24,48,0.62)]"
                     >
                       <span
                         aria-hidden="true"
