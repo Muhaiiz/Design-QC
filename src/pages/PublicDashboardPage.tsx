@@ -1,15 +1,15 @@
 import {
   Award,
+  BarChart3,
   CheckCircle2,
   ClipboardCheck,
   Clock,
   FilePlus2,
   FolderKanban,
-  Home,
   LogIn,
   PlayCircle,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type MouseEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   DashboardOverviewCards,
@@ -21,8 +21,8 @@ import {
   type DashboardKpiCard,
   type FiscalYearFilter,
 } from '../components/dashboard/DashboardSections';
+import { BrandLogo } from '../components/ui/BrandLogo';
 import { PublicNavbar } from '../components/ui/PublicNavbar';
-import { SELECT_CLASS } from '../components/ui/uiTokens';
 import { useLanguage } from '../context/LanguageContext';
 import { useQuality } from '../context/QualityContext';
 import type { PdcaStep, QualityProject } from '../types/quality';
@@ -47,6 +47,14 @@ export function PublicDashboardPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [stepFilter, setStepFilter] = useState<'all' | PdcaStep>('all');
+  const [spotlight, setSpotlight] = useState({ x: 50, y: 40, active: false });
+
+  const handleHeroMouseMove = (e: MouseEvent<HTMLElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = ((e.clientX - rect.left) / rect.width) * 100;
+    const y = ((e.clientY - rect.top) / rect.height) * 100;
+    setSpotlight({ x, y, active: true });
+  };
 
   const roleScopedProjects = useMemo(() => {
     if (!currentUser) {
@@ -359,39 +367,90 @@ export function PublicDashboardPage() {
     <div className="flex min-h-screen flex-col bg-[#F6F8FB] text-navy-950">
       <PublicNavbar active="dashboard" />
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
-        <div className="space-y-6">
-          {/* Header */}
-          <div className="flex flex-col gap-4 border-b border-navy-200/70 pb-5 sm:flex-row sm:items-end sm:justify-between">
-            <div className="flex items-center gap-3.5">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-navy-900 text-white shadow-[0_6px_16px_-6px_rgba(9,24,48,0.45)]">
-                <Home className="h-5 w-5" aria-hidden="true" />
+      <main className="flex-1">
+        {/* Deep Navy Analytics Hero Header */}
+        <section
+          onMouseMove={handleHeroMouseMove}
+          onMouseLeave={() => setSpotlight((prev) => ({ ...prev, active: false }))}
+          className="relative overflow-hidden bg-gradient-to-br from-[#08162C] via-[#112B54] to-[#1C437D] pt-8 pb-16 text-white sm:pt-10 sm:pb-20"
+        >
+          {/* Mouse-follow Interactive Spotlight */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 transition-opacity duration-300"
+            style={{
+              opacity: spotlight.active ? 1 : 0,
+              background: `radial-gradient(420px circle at ${spotlight.x}% ${spotlight.y}%, rgba(255,255,255,0.13), transparent 70%)`,
+            }}
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 opacity-[0.06]"
+            style={{
+              backgroundImage:
+                'radial-gradient(circle at 1px 1px, rgba(255,255,255,0.85) 1px, transparent 0)',
+              backgroundSize: '24px 24px',
+            }}
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-24 right-0 h-72 w-72 rounded-full bg-sky-400/15 blur-3xl"
+          />
+
+          <div className="relative mx-auto flex max-w-7xl flex-col gap-5 px-4 sm:px-6 lg:flex-row lg:items-end lg:justify-between lg:px-8">
+            <div className="flex items-center gap-4">
+              <div className="relative flex h-13 w-13 shrink-0 items-center justify-center rounded-2xl border border-white/20 bg-white/10 text-white shadow-[0_12px_28px_-8px_rgba(0,0,0,0.45)] backdrop-blur-md">
+                <BarChart3 className="h-6 w-6 text-sky-300" aria-hidden="true" />
               </div>
               <div>
-                <p className="text-xs font-semibold text-crimson-600">
-                  {t('ศูนย์พัฒนาคุณภาพโรงพยาบาล · PDCA Quality Center', 'Hospital Quality Center · PDCA Overview')}
+                <p className="text-xs tracking-wide sm:text-sm">
+                  <span className="font-bold text-white">
+                    {t('ศูนย์พัฒนาคุณภาพโรงพยาบาล', 'Hospital Quality Center')}
+                  </span>
+                  <span className="mx-2 font-bold text-crimson-400">/</span>
+                  <span className="font-semibold text-sky-300">PDCA Quality Center</span>
                 </p>
-                <h1 className="mt-0.5 text-xl font-bold tracking-tight text-navy-950 sm:text-2xl">
+                <h1 className="mt-1 text-2xl font-bold tracking-tight text-white sm:text-3xl">
                   {t('แดชบอร์ดภาพรวมผลงานคุณภาพ', 'Quality Center Dashboard')}
                 </h1>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5">
-              <select
-                value={fiscalYearFilter}
-                onChange={(e) => setFiscalYearFilter(e.target.value as FiscalYearFilter)}
-                aria-label={t('เลือกปีงบประมาณ', 'Select fiscal year')}
-                className={`${SELECT_CLASS} h-10 py-1.5 text-xs font-semibold`}
-              >
-                <option value="2569">{t('ปีงบประมาณ 2569', 'FY 2569 (2026)')}</option>
-                <option value="2568">{t('ปีงบประมาณ 2568', 'FY 2568 (2025)')}</option>
-                <option value="2567">{t('ปีงบประมาณ 2567', 'FY 2567 (2024)')}</option>
-                <option value="all">{t('ทุกปีงบประมาณ', 'All Fiscal Years')}</option>
-              </select>
+            {/* Interactive Fiscal Year Pill Switcher */}
+            <div
+              role="group"
+              aria-label={t('เลือกปีงบประมาณ', 'Select fiscal year')}
+              className="inline-flex w-fit flex-wrap items-center gap-1 rounded-2xl border border-white/15 bg-white/10 p-1 backdrop-blur-md"
+            >
+              {(
+                [
+                  { value: '2569', label: t('ปีงบ 2569', 'FY 2569') },
+                  { value: '2568', label: t('ปีงบ 2568', 'FY 2568') },
+                  { value: '2567', label: t('ปีงบ 2567', 'FY 2567') },
+                  { value: 'all', label: t('ทุกปี', 'All Years') },
+                ] as const
+              ).map((item) => {
+                const isActive = fiscalYearFilter === item.value;
+                return (
+                  <button
+                    key={item.value}
+                    type="button"
+                    onClick={() => setFiscalYearFilter(item.value)}
+                    className={`cursor-pointer rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-all duration-150 ${
+                      isActive
+                        ? 'bg-white text-navy-950 shadow-xs'
+                        : 'text-navy-100 hover:bg-white/10 hover:text-white'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
             </div>
           </div>
+        </section>
 
+        <div className="relative z-10 mx-auto -mt-9 w-full max-w-7xl px-4 pb-12 sm:px-6 lg:px-8">
           <div className="space-y-6">
             <DashboardOverviewCards
               cards={kpiCards}
@@ -456,6 +515,19 @@ export function PublicDashboardPage() {
           </div>
         </div>
       </main>
+
+      {/* Deep Navy Institutional Footer */}
+      <footer className="border-t border-navy-900 bg-navy-950 py-8 text-navy-200">
+        <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
+          <BrandLogo variant="footer" />
+          <p className="text-xs text-navy-300">
+            {t(
+              'โรงพยาบาลกรุงเทพภูเก็ต · ระบบบริหารจัดการโครงการพัฒนาคุณภาพ (PDCA)',
+              'Bangkok Hospital Phuket · Quality Center PDCA Management System',
+            )}
+          </p>
+        </div>
+      </footer>
     </div>
   );
 }
