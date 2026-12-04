@@ -27,6 +27,8 @@ import {
   computeEvaluationSummary,
   formatThaiDate,
   formatThaiDateTime,
+  getSummaryProgramLevel,
+  PROGRAM_LEVEL_META,
 } from '../utils/workflowEngine';
 
 export function UserProjectsPage() {
@@ -106,7 +108,6 @@ export function UserProjectsPage() {
   const renderProjectCard = (project: QualityProject) => {
     const action = getPrimaryAction(project);
     const nextAppointment = project.finalAppointment ?? project.planAppointment;
-    const cycleNum = project.cycleNumber ?? 1;
     const evalSummary =
       project.status === 'Closed'
         ? (project.evaluationSummary ?? computeEvaluationSummary(project))
@@ -114,6 +115,9 @@ export function UserProjectsPage() {
     const hasNextCycle =
       project.status === 'Closed' &&
       projects.some((p) => p.previousCycleProjectId === project.id);
+    const previousCycleProject = project.previousCycleProjectId
+      ? projects.find((p) => p.id === project.previousCycleProjectId)
+      : undefined;
 
     return (
       <article
@@ -126,14 +130,11 @@ export function UserProjectsPage() {
               <span className="rounded-md bg-crimson-50 px-2 py-0.5 font-mono text-[11px] font-bold text-crimson-700 ring-1 ring-crimson-200/70 tabular-nums">
                 {project.projectCode}
               </span>
-              <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
-                Cycle {cycleNum}
-              </span>
               <StatusBadge status={project.status} />
               {evalSummary && (
                 <>
                   <span className="rounded bg-navy-900 px-2 py-0.5 font-mono text-[11px] font-bold text-white tabular-nums">
-                    {t(`เฉลี่ย ${evalSummary.averageTotalScore}/100`, `Avg ${evalSummary.averageTotalScore}/100`)}
+                    {t(`คะแนน ${evalSummary.averageTotalScore}/100`, `Score ${evalSummary.averageTotalScore}/100`)}
                   </span>
                   <span
                     className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
@@ -143,8 +144,11 @@ export function UserProjectsPage() {
                     }`}
                   >
                     {evalSummary.contestEligible
-                      ? t('ผ่านเกณฑ์ 2 ใน 3', 'Pass 2/3 Rule')
-                      : t('ไม่ผ่านเกณฑ์', 'Not Passed')}
+                      ? t(
+                          PROGRAM_LEVEL_META[getSummaryProgramLevel(evalSummary)].shortLabel,
+                          PROGRAM_LEVEL_META[getSummaryProgramLevel(evalSummary)].enLabel,
+                        )
+                      : 'Simple / Innovative'}
                   </span>
                 </>
               )}
@@ -163,6 +167,11 @@ export function UserProjectsPage() {
               <span className="tabular-nums">
                 · {t('อัปเดตล่าสุด', 'Updated')} {formatThaiDateTime(project.updatedAt, lang)}
               </span>
+              {previousCycleProject && (
+                <span className="font-medium text-navy-700">
+                  · {t(`ต่อยอดจาก ${previousCycleProject.projectCode}`, `Follow-up to ${previousCycleProject.projectCode}`)}
+                </span>
+              )}
               {nextAppointment && (
                 <span className="inline-flex items-center gap-1 font-medium text-navy-800 tabular-nums">
                   · <Calendar className="h-3 w-3 text-crimson-600" aria-hidden="true" />

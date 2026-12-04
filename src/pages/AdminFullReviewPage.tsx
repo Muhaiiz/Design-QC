@@ -6,6 +6,7 @@ import {
   Download,
   Eye,
   FileText,
+  RefreshCw,
   RotateCcw,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -131,6 +132,11 @@ export function AdminFullReviewPage({ embedded = false }: { embedded?: boolean }
           {queue.map((project) => {
             const isExpanded = expandedId === project.id;
             const finalFiles = getFinalDeliverableFiles(project);
+            const previousCycleProject = project.previousCycleProjectId
+              ? projects.find((p) => p.id === project.previousCycleProjectId)
+              : undefined;
+            const isFollowUpCycle =
+              (project.cycleNumber ?? 1) > 1 || Boolean(previousCycleProject);
             const verLabel =
               project.finalFileStatus === 'Confirmed Original'
                 ? (project.approvedWorkVersion ?? 'Result v1')
@@ -154,6 +160,22 @@ export function AdminFullReviewPage({ embedded = false }: { embedded?: boolean }
                       <span className="rounded bg-navy-900 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
                         {verLabel}
                       </span>
+                      {isFollowUpCycle && (
+                        <span className="inline-flex items-center gap-1 rounded-md border border-indigo-200/80 bg-indigo-50/80 px-2 py-0.5 text-[11px] font-semibold text-indigo-800">
+                          <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                          <span>
+                            {previousCycleProject
+                              ? t(
+                                  `พัฒนาต่อเนื่องรอบที่ ${project.cycleNumber ?? 2} (ต่อจาก ${previousCycleProject.projectCode})`,
+                                  `Cycle ${project.cycleNumber ?? 2} (Follow-up to ${previousCycleProject.projectCode})`,
+                                )
+                              : t(
+                                  `พัฒนาต่อเนื่องรอบที่ ${project.cycleNumber ?? 2}`,
+                                  `Cycle ${project.cycleNumber ?? 2}`,
+                                )}
+                          </span>
+                        </span>
+                      )}
                     </div>
                     <button
                       type="button"

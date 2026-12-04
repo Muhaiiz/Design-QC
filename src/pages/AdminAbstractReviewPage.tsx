@@ -5,6 +5,7 @@ import {
   Download,
   Eye,
   FileText,
+  RefreshCw,
   RotateCcw,
   Sparkles,
   UserCheck,
@@ -41,10 +42,21 @@ export function AdminAbstractReviewPage({ embedded = false }: { embedded?: boole
     file: UploadedFileMeta;
   } | null>(null);
 
-  const getSelectedTeamIds = (project: QualityProject): string[] =>
-    teamIdsById[project.id] ??
-    project.assignedWorkingTeamIds ??
-    (project.assignedJudgeId ? [project.assignedJudgeId] : []);
+  const getSelectedTeamIds = (project: QualityProject): string[] => {
+    if (teamIdsById[project.id]) return teamIdsById[project.id];
+    if (project.assignedWorkingTeamIds && project.assignedWorkingTeamIds.length > 0) {
+      return project.assignedWorkingTeamIds;
+    }
+    if (project.assignedJudgeId) return [project.assignedJudgeId];
+    if (project.previousCycleProjectId) {
+      const prev = projects.find((p) => p.id === project.previousCycleProjectId);
+      if (prev?.assignedWorkingTeamIds && prev.assignedWorkingTeamIds.length > 0) {
+        return prev.assignedWorkingTeamIds;
+      }
+      if (prev?.assignedJudgeId) return [prev.assignedJudgeId];
+    }
+    return [];
+  };
 
   const handleAddTeamMember = (project: QualityProject, memberId: string) => {
     if (!memberId) return;
@@ -143,6 +155,11 @@ export function AdminAbstractReviewPage({ embedded = false }: { embedded?: boole
         <div className="space-y-5">
           {queue.map((project, index) => {
             const isExpanded = expandedId === project.id;
+            const previousCycleProject = project.previousCycleProjectId
+              ? projects.find((p) => p.id === project.previousCycleProjectId)
+              : undefined;
+            const isFollowUpCycle =
+              (project.cycleNumber ?? 1) > 1 || Boolean(previousCycleProject);
             const summaryText = (project.aiSummary || project.abstractText || '').trim();
             const hasDistinctAbstract =
               Boolean(project.abstractText?.trim()) &&
@@ -167,6 +184,22 @@ export function AdminAbstractReviewPage({ embedded = false }: { embedded?: boole
                       </span>
                       <span>·</span>
                       <span className="font-medium text-slate-700">{project.department}</span>
+                      {isFollowUpCycle && (
+                        <span className="inline-flex items-center gap-1 rounded-md border border-indigo-200/80 bg-indigo-50/80 px-2 py-0.5 text-[11px] font-semibold text-indigo-800">
+                          <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                          <span>
+                            {previousCycleProject
+                              ? t(
+                                  `พัฒนาต่อเนื่องรอบที่ ${project.cycleNumber ?? 2} (ต่อจาก ${previousCycleProject.projectCode})`,
+                                  `Cycle ${project.cycleNumber ?? 2} (Follow-up to ${previousCycleProject.projectCode})`,
+                                )
+                              : t(
+                                  `พัฒนาต่อเนื่องรอบที่ ${project.cycleNumber ?? 2}`,
+                                  `Cycle ${project.cycleNumber ?? 2}`,
+                                )}
+                          </span>
+                        </span>
+                      )}
                     </div>
 
                     <span className="text-xs text-slate-400 tabular-nums">

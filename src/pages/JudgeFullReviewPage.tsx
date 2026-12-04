@@ -13,7 +13,7 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { PageBackBottom, PageBackTop } from '../components/ui/PageBackNav';
@@ -25,6 +25,7 @@ import { useQuality } from '../context/QualityContext';
 import { downloadProjectDocument } from '../services/pdfDocumentService';
 import type {
   DimensionScoreMap,
+  EvaluationFormConfig,
   PageSlideReference,
   ProgramLevel,
   UploadedFileMeta,
@@ -33,15 +34,53 @@ import {
   canJudgeReviewFinalChange,
   canJudgeReviewFull,
   canJudgeStartReviewFull,
-  EVALUATION_DIMENSION_KEYS,
   formatFileSize,
   formatThaiDateTime,
   getApprovedWorkGroup,
+  getEvaluationConfigMaxTotal,
+  getItemMaxScore,
+  getSectionEffectiveMaxScore,
   getStepFileVersions,
   getStep3StudyApprovalProgress,
   isProjectAssignedToJudge,
-  PROGRAM_LEVEL_META,
 } from '../utils/workflowEngine';
+
+function buildInitialScoresFromConfig(config: EvaluationFormConfig): DimensionScoreMap {
+  const map: DimensionScoreMap = {};
+  for (const sec of config.sections) {
+    if (sec.subItems.length > 0) {
+      const sectionRatingFallback =
+        sec.scoreType === 'rating' ? sec.ratingOptions : undefined;
+      for (const sub of sec.subItems) {
+        const subOpts =
+          sub.ratingOptions && sub.ratingOptions.length > 0
+            ? sub.ratingOptions
+            : sectionRatingFallback;
+        map[sub.id] = {
+          score: 0,
+          note: '',
+          title: sub.title,
+          maxScore:
+            sec.scoreType === 'rating'
+              ? getItemMaxScore({
+                  scoreType: 'rating',
+                  maxScore: sub.maxScore,
+                  ratingOptions: subOpts,
+                })
+              : Math.max(0, Number(sub.maxScore) || 0),
+        };
+      }
+    } else {
+      map[sec.id] = {
+        score: 0,
+        note: '',
+        title: sec.title,
+        maxScore: getSectionEffectiveMaxScore(sec),
+      };
+    }
+  }
+  return map;
+}
 
 export function JudgeFullReviewPage() {
   const { id } = useParams<{ id: string }>();
@@ -50,6 +89,7 @@ export function JudgeFullReviewPage() {
   const {
     projects,
     accounts,
+    evaluationConfig,
     currentUser,
     judgeStartDetailedReview,
     judgeReviewDetailed,
@@ -66,19 +106,57 @@ export function JudgeFullReviewPage() {
   const [previewFile, setPreviewFile] = useState<UploadedFileMeta | null>(null);
   const [studyPhase, setStudyPhase] = useState<'review' | 'evaluate'>('review');
 
-  // STUDY Step 2: 5-Dimension Evaluation & Program Level
-  const [scores, setScores] = useState<DimensionScoreMap>({
-    Value: { score: 0, note: '' },
-    Acceptable: { score: 0, note: '' },
-    Suitable: { score: 0, note: '' },
-    Feasible: { score: 0, note: '' },
-    Enduring: { score: 0, note: '' },
-  });
+  // STUDY Step 2: Dynamic Criteria Evaluation & Mandatory Program Level
+  const [scores, setScores] = useState<DimensionScoreMap>(() =>
+    buildInitialScoresFromConfig(evaluationConfig),
+  );
+  const [scoreInputs, setScoreInputs] = useState<Record<string, string>>({});
   const [programLevel, setProgramLevel] = useState<'' | ProgramLevel>('');
   const [evalSubmitted, setEvalSubmitted] = useState(false);
   const [confirmEvalOpen, setConfirmEvalOpen] = useState(false);
-  const evaluationTotalScore = EVALUATION_DIMENSION_KEYS.reduce(
-    (sum, k) => sum + (scores[k]?.score ?? 0),
+
+  useEffect(() => {
+    if (!evalSubmitted) {
+      setScores(buildInitialScoresFromConfig(evaluationConfig));
+      setScoreInputs({});
+    }
+  }, [evaluationConfig, evalSubmitted]);
+
+  const handleNumericScoreChange = (
+    itemId: string,
+    title: string,
+    maxScore: number,
+    raw: string,
+  ) => {
+    const digitsOnly = raw.replace(/\D/g, '');
+    if (digitsOnly === '') {
+      setScoreInputs((prev) => ({ ...prev, [itemId]: '' }));
+      setScores((prev) => ({
+        ...prev,
+        [itemId]: { ...prev[itemId], score: 0, title, maxScore },
+      }));
+      return;
+    }
+    const clamped = Math.min(maxScore, Math.max(0, Number(digitsOnly)));
+    setScoreInputs((prev) => ({ ...prev, [itemId]: String(clamped) }));
+    setScores((prev) => ({
+      ...prev,
+      [itemId]: { ...prev[itemId], score: clamped, title, maxScore },
+    }));
+  };
+
+  const clearNumericScoreDraft = (itemId: string) => {
+    setScoreInputs((prev) => {
+      if (!(itemId in prev)) return prev;
+      const next = { ...prev };
+      delete next[itemId];
+      return next;
+    });
+  };
+
+  const evaluationMaxTotal = getEvaluationConfigMaxTotal(evaluationConfig);
+  const evaluationTotalScore = Object.values(scores).reduce(
+    (sum, entry) => sum + (entry?.score ?? 0),
     0,
   );
 
@@ -813,8 +891,8 @@ export function JudgeFullReviewPage() {
                 <div>
                   <h3 className="text-sm font-bold text-navy-950">
                     {t(
-                      'แบบประเมินผลงาน 5 ด้าน และระดับโครงการ (STUDY - ประเมินคะแนน)',
-                      '5-Dimension Evaluation & Program Level (STUDY Scoring)',
+                      'แบบประเมินผลงาน และระดับโครงการ (STUDY - ประเมินคะแนน)',
+                      'Evaluation Criteria & Program Level (STUDY Scoring)',
                     )}
                   </h3>
                   <p className="mt-0.5 text-xs text-slate-500">
@@ -826,7 +904,10 @@ export function JudgeFullReviewPage() {
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="rounded-full bg-navy-50 px-3 py-1 font-mono text-xs font-bold text-navy-900 ring-1 ring-navy-200">
-                    {t(`รวมคะแนน: ${evaluationTotalScore} / 100`, `Total: ${evaluationTotalScore} / 100`)}
+                    {t(
+                      `รวมคะแนน: ${evaluationTotalScore} / ${evaluationMaxTotal}`,
+                      `Total: ${evaluationTotalScore} / ${evaluationMaxTotal}`,
+                    )}
                   </span>
                   {evalSubmitted && (
                     <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200">
@@ -837,81 +918,342 @@ export function JudgeFullReviewPage() {
               </div>
 
               <div className="grid grid-cols-1 gap-3">
-                {[
-                  { key: 'Value' as const, desc: t('คุณค่าและผลกระทบต่อคุณภาพบริการ', 'Value & service impact') },
-                  { key: 'Acceptable' as const, desc: t('การยอมรับจากผู้เกี่ยวข้องและมาตรฐานวิชาชีพ', 'Stakeholder acceptance') },
-                  { key: 'Suitable' as const, desc: t('ความเหมาะสมกับบริบทหน่วยงาน', 'Context suitability') },
-                  { key: 'Feasible' as const, desc: t('ความเป็นไปได้ในการนำไปปฏิบัติจริง', 'Practical feasibility') },
-                  { key: 'Enduring' as const, desc: t('ความยั่งยืนและการขยายผล', 'Sustainability & scalability') },
-                ].map((dim) => (
-                  <div
-                    key={dim.key}
-                    className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200/80 bg-white p-3.5 sm:grid-cols-12 sm:items-center"
-                  >
-                    <div className="sm:col-span-4">
-                      <p className="text-xs font-bold text-navy-950">{dim.key}</p>
-                      <p className="text-[11px] text-slate-500">{dim.desc}</p>
+                {evaluationConfig.sections.map((section, secIdx) => {
+                  const secMax = getSectionEffectiveMaxScore(section);
+                  const hasSubItems = section.subItems.length > 0;
+                  const sectionScore = hasSubItems
+                    ? section.subItems.reduce((sum, si) => sum + (scores[si.id]?.score ?? 0), 0)
+                    : (scores[section.id]?.score ?? 0);
+                  const secEntry = scores[section.id] ?? {
+                    score: 0,
+                    note: '',
+                    title: section.title,
+                    maxScore: secMax,
+                  };
+
+                  return (
+                    <div
+                      key={section.id}
+                      className="space-y-3 rounded-xl border border-slate-200/80 bg-white p-4"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs font-bold text-navy-950">
+                            {evaluationConfig.sections.length > 1
+                              ? `${secIdx + 1}. ${section.title}`
+                              : section.title}
+                          </p>
+                          {section.description && (
+                            <p className="mt-0.5 text-[11px] text-slate-500">{section.description}</p>
+                          )}
+                        </div>
+                        <span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-mono text-xs font-bold text-navy-900">
+                          {sectionScore} / {secMax}
+                        </span>
+                      </div>
+
+                      {!hasSubItems && section.scoreType === 'numeric' && (
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-12 sm:items-center">
+                          <div className="flex items-center gap-2 sm:col-span-3">
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              disabled={evalSubmitted}
+                              value={scoreInputs[section.id] ?? String(secEntry.score)}
+                              onFocus={(e) => e.currentTarget.select()}
+                              onChange={(e) =>
+                                handleNumericScoreChange(
+                                  section.id,
+                                  section.title,
+                                  secMax,
+                                  e.target.value,
+                                )
+                              }
+                              onBlur={() => clearNumericScoreDraft(section.id)}
+                              aria-label={`${section.title} score`}
+                              className={`${INPUT_CLASS} h-9 text-center font-mono text-sm font-semibold`}
+                              placeholder={`0-${secMax}`}
+                            />
+                            <span className="shrink-0 font-mono text-xs text-slate-500">/ {secMax}</span>
+                          </div>
+                          <div className="sm:col-span-9">
+                            <input
+                              type="text"
+                              disabled={evalSubmitted}
+                              value={secEntry.note ?? ''}
+                              onChange={(e) =>
+                                setScores((prev) => ({
+                                  ...prev,
+                                  [section.id]: {
+                                    ...prev[section.id],
+                                    note: e.target.value,
+                                    title: section.title,
+                                    maxScore: secMax,
+                                  },
+                                }))
+                              }
+                              placeholder={t(
+                                `ข้อเสนอแนะด้าน ${section.title}...`,
+                                `Comment for ${section.title}...`,
+                              )}
+                              className={`${INPUT_CLASS} h-9 text-xs`}
+                            />
+                          </div>
+                        </div>
+                      )}
+
+                      {!hasSubItems && section.scoreType === 'rating' && (
+                        <div className="space-y-2">
+                          <div className="flex flex-wrap gap-2">
+                            {(section.ratingOptions ?? []).map((opt) => {
+                              const selected =
+                                secEntry.ratingLabel === opt.label && secEntry.score === opt.score;
+                              return (
+                                <button
+                                  key={opt.id}
+                                  type="button"
+                                  disabled={evalSubmitted}
+                                  onClick={() =>
+                                    setScores((prev) => ({
+                                      ...prev,
+                                      [section.id]: {
+                                        ...prev[section.id],
+                                        score: opt.score,
+                                        ratingLabel: opt.label,
+                                        title: section.title,
+                                        maxScore: secMax,
+                                      },
+                                    }))
+                                  }
+                                  className={`cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-semibold transition-all ${
+                                    selected
+                                      ? 'border-navy-900 bg-navy-900 text-white shadow-2xs'
+                                      : 'border-slate-200 bg-slate-50 text-navy-900 hover:border-navy-300 hover:bg-navy-50/50'
+                                  }`}
+                                >
+                                  {opt.label}{' '}
+                                  <span className="font-mono opacity-80">({opt.score})</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                          <input
+                            type="text"
+                            disabled={evalSubmitted}
+                            value={secEntry.note ?? ''}
+                            onChange={(e) =>
+                              setScores((prev) => ({
+                                ...prev,
+                                [section.id]: {
+                                  ...prev[section.id],
+                                  note: e.target.value,
+                                  title: section.title,
+                                  maxScore: secMax,
+                                },
+                              }))
+                            }
+                            placeholder={t(
+                              `ข้อเสนอแนะด้าน ${section.title}...`,
+                              `Comment for ${section.title}...`,
+                            )}
+                            className={`${INPUT_CLASS} h-9 text-xs`}
+                          />
+                        </div>
+                      )}
+
+                      {hasSubItems && (
+                        <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
+                          {section.subItems.map((sub, subIdx) => {
+                            const subScoreType = section.scoreType;
+                            const subRatingOpts =
+                              sub.ratingOptions && sub.ratingOptions.length > 0
+                                ? sub.ratingOptions
+                                : section.ratingOptions ?? [];
+                            const subMax =
+                              subScoreType === 'rating'
+                                ? getItemMaxScore({
+                                    scoreType: 'rating',
+                                    maxScore: section.maxScore,
+                                    ratingOptions: subRatingOpts,
+                                  })
+                                : Math.max(0, Number(sub.maxScore) || 0);
+                            const currentSub = scores[sub.id] ?? {
+                              score: 0,
+                              note: '',
+                              title: sub.title,
+                              maxScore: subMax,
+                            };
+
+                            return subScoreType === 'numeric' ? (
+                              <div
+                                key={sub.id}
+                                className="grid grid-cols-1 gap-3 p-3.5 sm:grid-cols-12 sm:items-center"
+                              >
+                                <div className="min-w-0 sm:col-span-5">
+                                  <p className="text-xs font-bold text-navy-950">
+                                    {subIdx + 1}. {sub.title}
+                                  </p>
+                                  {sub.description && (
+                                    <p className="mt-0.5 text-[11px] text-slate-500">
+                                      {sub.description}
+                                    </p>
+                                  )}
+                                </div>
+                                <div className="flex items-center gap-1.5 sm:col-span-2 sm:justify-center">
+                                  <input
+                                    type="text"
+                                    inputMode="numeric"
+                                    disabled={evalSubmitted}
+                                    value={scoreInputs[sub.id] ?? String(currentSub.score)}
+                                    onFocus={(e) => e.currentTarget.select()}
+                                    onChange={(e) =>
+                                      handleNumericScoreChange(
+                                        sub.id,
+                                        sub.title,
+                                        subMax,
+                                        e.target.value,
+                                      )
+                                    }
+                                    onBlur={() => clearNumericScoreDraft(sub.id)}
+                                    aria-label={`${sub.title} score`}
+                                    placeholder={`0-${subMax}`}
+                                    className="h-9 w-16 rounded-lg border border-slate-200 bg-white px-2 text-center font-mono text-sm font-semibold text-navy-950 focus:border-navy-500 focus:outline-none"
+                                  />
+                                  <span className="shrink-0 font-mono text-xs text-slate-400">
+                                    / {subMax}
+                                  </span>
+                                </div>
+                                <div className="sm:col-span-5">
+                                  <input
+                                    type="text"
+                                    disabled={evalSubmitted}
+                                    value={currentSub.note ?? ''}
+                                    onChange={(e) =>
+                                      setScores((prev) => ({
+                                        ...prev,
+                                        [sub.id]: {
+                                          ...prev[sub.id],
+                                          note: e.target.value,
+                                          title: sub.title,
+                                          maxScore: subMax,
+                                        },
+                                      }))
+                                    }
+                                    placeholder={t(
+                                      `ข้อเสนอแนะด้าน ${sub.title}...`,
+                                      `Comment for ${sub.title}...`,
+                                    )}
+                                    className={`${INPUT_CLASS} h-9 text-xs`}
+                                  />
+                                </div>
+                              </div>
+                            ) : (
+                              <div key={sub.id} className="space-y-2.5 p-3.5">
+                                <div className="flex flex-wrap items-start justify-between gap-2">
+                                  <div className="min-w-0 flex-1">
+                                    <p className="text-xs font-bold text-navy-950">
+                                      {subIdx + 1}. {sub.title}
+                                    </p>
+                                    {sub.description && (
+                                      <p className="mt-0.5 text-[11px] text-slate-500">
+                                        {sub.description}
+                                      </p>
+                                    )}
+                                  </div>
+                                  <span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-mono text-xs font-bold text-navy-900">
+                                    {currentSub.score} / {subMax}
+                                  </span>
+                                </div>
+                                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                                  <div className="flex flex-wrap gap-1.5">
+                                    {subRatingOpts.map((opt) => {
+                                      const selected =
+                                        currentSub.ratingLabel === opt.label &&
+                                        currentSub.score === opt.score;
+                                      return (
+                                        <button
+                                          key={opt.id}
+                                          type="button"
+                                          disabled={evalSubmitted}
+                                          onClick={() =>
+                                            setScores((prev) => ({
+                                              ...prev,
+                                              [sub.id]: {
+                                                ...prev[sub.id],
+                                                score: opt.score,
+                                                ratingLabel: opt.label,
+                                                title: sub.title,
+                                                maxScore: subMax,
+                                              },
+                                            }))
+                                          }
+                                          className={`cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-semibold transition-all ${
+                                            selected
+                                              ? 'border-navy-900 bg-navy-900 text-white'
+                                              : 'border-slate-200 bg-slate-50 text-navy-900 hover:bg-navy-50'
+                                          }`}
+                                        >
+                                          {opt.label}{' '}
+                                          <span className="font-mono opacity-75">({opt.score})</span>
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                  <input
+                                    type="text"
+                                    disabled={evalSubmitted}
+                                    value={currentSub.note ?? ''}
+                                    onChange={(e) =>
+                                      setScores((prev) => ({
+                                        ...prev,
+                                        [sub.id]: {
+                                          ...prev[sub.id],
+                                          note: e.target.value,
+                                          title: sub.title,
+                                          maxScore: subMax,
+                                        },
+                                      }))
+                                    }
+                                    placeholder={t(
+                                      `ข้อเสนอแนะด้าน ${sub.title}...`,
+                                      `Comment for ${sub.title}...`,
+                                    )}
+                                    className={`${INPUT_CLASS} h-9 text-xs sm:max-w-xs`}
+                                  />
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
-                    <div className="sm:col-span-2">
-                      <input
-                        type="number"
-                        min={0}
-                        max={20}
-                        disabled={evalSubmitted}
-                        value={scores[dim.key]?.score ?? 0}
-                        onChange={(e) =>
-                          setScores((prev) => ({
-                            ...prev,
-                            [dim.key]: {
-                              ...prev[dim.key],
-                              score: Math.min(20, Math.max(0, Number(e.target.value) || 0)),
-                            },
-                          }))
-                        }
-                        aria-label={`${dim.key} score`}
-                        className={`${INPUT_CLASS} h-9 text-center font-mono text-xs`}
-                        placeholder="0-20"
-                      />
-                    </div>
-                    <div className="sm:col-span-6">
-                      <input
-                        type="text"
-                        disabled={evalSubmitted}
-                        value={scores[dim.key]?.note ?? ''}
-                        onChange={(e) =>
-                          setScores((prev) => ({
-                            ...prev,
-                            [dim.key]: { ...prev[dim.key], note: e.target.value },
-                          }))
-                        }
-                        placeholder={t(`ข้อเสนอแนะด้าน ${dim.key}...`, `Comment for ${dim.key}...`)}
-                        className={`${INPUT_CLASS} h-9 text-xs`}
-                      />
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
 
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex flex-wrap items-center gap-2">
-                  <label htmlFor="programLevelSelect" className="text-xs font-semibold text-navy-900">
-                    {t('ระดับโครงการ (Program Level):', 'Program Level:')}
+              <div className="flex flex-col gap-3 rounded-xl border border-navy-200 bg-navy-50/40 p-3.5 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-col gap-1">
+                  <label htmlFor="programLevelSelect" className="text-xs font-bold text-navy-950">
+                    {evaluationConfig.programLevelTitle}:
                   </label>
+                  {evaluationConfig.programLevelDescription && (
+                    <p className="text-[11px] text-slate-600">
+                      {evaluationConfig.programLevelDescription}
+                    </p>
+                  )}
                   <select
                     id="programLevelSelect"
                     disabled={evalSubmitted}
                     value={programLevel}
                     onChange={(e) => setProgramLevel(e.target.value as typeof programLevel)}
-                    className={`${SELECT_CLASS} h-9 text-xs`}
+                    className={`${SELECT_CLASS} mt-1 h-9 text-xs sm:max-w-md`}
                   >
                     <option value="">{t('เลือกระดับโครงการ...', 'Select Program Level...')}</option>
-                    {(['SIMPLE_INNOVATIVE', 'CQI_INTERMEDIATE', 'CQI_STRONGER', 'R2R_RESEARCH'] as ProgramLevel[]).map(
-                      (lvl) => (
-                        <option key={lvl} value={lvl}>
-                          {t(PROGRAM_LEVEL_META[lvl].label, PROGRAM_LEVEL_META[lvl].enLabel)}
-                        </option>
-                      ),
-                    )}
+                    {evaluationConfig.programLevelOptions.map((opt) => (
+                      <option key={opt.code} value={opt.code}>
+                        {opt.label}
+                      </option>
+                    ))}
                   </select>
                 </div>
 

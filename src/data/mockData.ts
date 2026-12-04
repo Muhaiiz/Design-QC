@@ -1,4 +1,5 @@
 import type { QualityProject, QualityStoreState, ScheduleSlot, UserAccount } from '../types/quality';
+import { createDefaultEvaluationConfig } from '../utils/workflowEngine';
 import { migrateLegacyProject } from '../utils/workflowEngine';
 
 export const MOCK_ACCOUNTS: UserAccount[] = [
@@ -1460,6 +1461,7 @@ export function createInitialMockStore(): QualityStoreState {
         read: false,
       },
     ],
+    evaluationConfig: createDefaultEvaluationConfig(),
     currentUserId: null,
   };
 }

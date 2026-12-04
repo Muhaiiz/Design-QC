@@ -12,6 +12,7 @@ import {
   Mail,
   MessageSquareText,
   Phone,
+  RefreshCw,
   Sparkles,
   Trophy,
   UserCheck,
@@ -34,14 +35,15 @@ import {
   formatThaiDateTime,
   getApprovedWorkGroup,
   getFinalDeliverableFiles,
-  getProjectDepartmentMedal,
   getStep1PlanApprovalProgress,
   getStep3StudyApprovalProgress,
   getStepFileVersions,
+  getSummaryProgramLevel,
+  PROGRAM_LEVEL_META,
 } from '../../utils/workflowEngine';
 import { PdfPreviewModal } from './PdfPreviewModal';
 import { ProjectTimelineTracker } from './ProjectTimelineTracker';
-import { MedalBadge, StatusBadge } from './StatusBadge';
+import { StatusBadge } from './StatusBadge';
 import { BTN } from './uiTokens';
 import { WorkingTeamEvaluationsPanel } from './WorkingTeamEvaluationsPanel';
 
@@ -63,6 +65,10 @@ export function ProjectDetailContent({
   const approvedWorkGroup = getApprovedWorkGroup(project);
   const finalDeliverables = getFinalDeliverableFiles(project);
   const ownerAccount = accounts.find((a) => a.id === project.ownerUserId) ?? null;
+  const previousCycleProject = project.previousCycleProjectId
+    ? projects.find((p) => p.id === project.previousCycleProjectId)
+    : undefined;
+  const isFollowUpCycle = (project.cycleNumber ?? 1) > 1 || Boolean(previousCycleProject);
   const evalSummary =
     project.status === 'Closed'
       ? (project.evaluationSummary ?? computeEvaluationSummary(project))
@@ -114,8 +120,6 @@ export function ProjectDetailContent({
     0,
   );
 
-  const deptMedal = getProjectDepartmentMedal(project, projects);
-
   const summaryText = (project.aiSummary || project.abstractText || '').trim();
   const hasDistinctAbstract =
     Boolean(project.abstractText?.trim()) &&
@@ -164,13 +168,21 @@ export function ProjectDetailContent({
                 {project.category}
               </span>
               <span className="text-xs text-slate-500">{project.department}</span>
-              {(project.cycleNumber ?? 1) > 1 && (
-                <span className="rounded-md bg-navy-100 px-2 py-0.5 font-mono text-[11px] font-bold text-navy-900">
-                  Cycle {project.cycleNumber}
+              {isFollowUpCycle && (
+                <span className="inline-flex items-center gap-1 rounded-md border border-indigo-200/80 bg-indigo-50/80 px-2 py-0.5 text-xs font-semibold text-indigo-800">
+                  <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                  <span>
+                    {previousCycleProject
+                      ? t(
+                          `พัฒนาต่อเนื่องรอบที่ ${project.cycleNumber ?? 2} (ต่อจาก ${previousCycleProject.projectCode})`,
+                          `Cycle ${project.cycleNumber ?? 2} (Follow-up to ${previousCycleProject.projectCode})`,
+                        )
+                      : t(
+                          `พัฒนาต่อเนื่องรอบที่ ${project.cycleNumber ?? 2}`,
+                          `Cycle ${project.cycleNumber ?? 2}`,
+                        )}
+                  </span>
                 </span>
-              )}
-              {deptMedal.tier !== 'None' && (
-                <MedalBadge tier={deptMedal.tier} closedCount={deptMedal.closedCount} />
               )}
             </div>
             <h2 className="mt-2 text-lg font-bold leading-snug tracking-tight text-navy-950 sm:text-xl">
@@ -441,8 +453,8 @@ export function ProjectDetailContent({
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="rounded-lg bg-navy-900 px-2.5 py-1 font-mono text-xs font-bold text-white tabular-nums">
                     {t(
-                      `คะแนนเฉลี่ยรวม ${evalSummary.averageTotalScore} / 100`,
-                      `Avg Total ${evalSummary.averageTotalScore} / 100`,
+                      `คะแนนเฉลี่ยรวม ${evalSummary.averageTotalScore} / ${evalSummary.maxTotalScore ?? 100}`,
+                      `Avg Total ${evalSummary.averageTotalScore} / ${evalSummary.maxTotalScore ?? 100}`,
                     )}
                   </span>
                   <span
@@ -454,27 +466,33 @@ export function ProjectDetailContent({
                   >
                     {evalSummary.contestEligible
                       ? t(
-                          `ผ่านเกณฑ์ 2 ใน 3 (${evalSummary.passingCount}/${evalSummary.totalEvaluators}) · ส่งเข้าประกวดได้`,
-                          `Passes 2/3 (${evalSummary.passingCount}/${evalSummary.totalEvaluators}) · Contest Eligible`,
+                          PROGRAM_LEVEL_META[getSummaryProgramLevel(evalSummary)].shortLabel,
+                          PROGRAM_LEVEL_META[getSummaryProgramLevel(evalSummary)].enLabel,
                         )
-                      : t('ไม่ผ่านเกณฑ์', 'Not Passed')}
+                      : 'Simple / Innovative'}
                   </span>
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-5">
-                {EVALUATION_DIMENSION_KEYS.map((key) => {
-                  const avg = evalSummary.averageScores[key] ?? 0;
-                  const pct = Math.min(100, Math.round((avg / 20) * 100));
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
+                {(evalSummary.sectionMeta && evalSummary.sectionMeta.length > 0
+                  ? evalSummary.sectionMeta
+                  : EVALUATION_DIMENSION_KEYS.map((k) => ({ id: k, title: k, maxScore: 20 }))
+                ).map((sec) => {
+                  const avg = evalSummary.averageScores[sec.id] ?? 0;
+                  const pct =
+                    sec.maxScore > 0 ? Math.min(100, Math.round((avg / sec.maxScore) * 100)) : 0;
                   return (
                     <div
-                      key={key}
+                      key={sec.id}
                       className="rounded-lg border border-slate-200/80 bg-white px-3 py-2.5"
                     >
                       <div className="flex items-center justify-between gap-1">
-                        <span className="text-[11px] font-bold text-navy-900">{key}</span>
-                        <span className="font-mono text-xs font-bold text-navy-950 tabular-nums">
-                          {avg}/20
+                        <span className="truncate text-[11px] font-bold text-navy-900" title={sec.title}>
+                          {sec.title}
+                        </span>
+                        <span className="shrink-0 font-mono text-xs font-bold text-navy-950 tabular-nums">
+                          {avg}/{sec.maxScore}
                         </span>
                       </div>
                       <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">

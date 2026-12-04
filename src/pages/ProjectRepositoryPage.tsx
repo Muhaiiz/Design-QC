@@ -1,6 +1,5 @@
 import {
   ArrowLeft,
-  Award,
   BookMarked,
   Download,
   Eye,
@@ -12,7 +11,7 @@ import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { PdfPreviewModal } from '../components/ui/PdfPreviewModal';
 import { PublicNavbar } from '../components/ui/PublicNavbar';
-import { MedalBadge, StatusBadge } from '../components/ui/StatusBadge';
+import { StatusBadge } from '../components/ui/StatusBadge';
 import { BTN, CARD_CLASS, SELECT_CLASS } from '../components/ui/uiTokens';
 import { useLanguage } from '../context/LanguageContext';
 import { useQuality } from '../context/QualityContext';
@@ -21,11 +20,10 @@ import { downloadProjectDocument } from '../services/pdfDocumentService';
 import type { QualityProject, UploadedFileMeta } from '../types/quality';
 import {
   PROJECT_CATEGORIES,
-  computeDepartmentMedals,
+  computeEvaluationSummary,
   formatFileSize,
   formatThaiDateTime,
   getFinalDeliverableFiles,
-  getProjectDepartmentMedal,
 } from '../utils/workflowEngine';
 
 export function ProjectRepositoryPage() {
@@ -46,11 +44,6 @@ export function ProjectRepositoryPage() {
       projects
         .filter((p) => p.status === 'Closed')
         .sort((a, b) => (b.closedAt ?? b.updatedAt).localeCompare(a.closedAt ?? a.updatedAt)),
-    [projects],
-  );
-
-  const departmentMedals = useMemo(
-    () => computeDepartmentMedals(projects).filter((d) => d.closedCount > 0),
     [projects],
   );
 
@@ -141,58 +134,15 @@ export function ProjectRepositoryPage() {
               </span>
             </div>
             <h1 className="mt-3 text-2xl font-bold tracking-tight sm:text-3xl">
-              {t('คลังผลงานคุณภาพและเหรียญระดับขั้นหน่วยงาน', 'Quality Project Repository & Department Medals')}
+              {t('คลังผลงานพัฒนาคุณภาพ', 'Quality Project Repository')}
             </h1>
             <p className="mt-2 max-w-3xl text-sm leading-relaxed text-navy-100/85">
               {t(
-                'รวบรวมผลงานพัฒนาคุณภาพที่ผ่านครบทั้ง 4 ขั้นตอน PDCA และปิดโครงการแล้ว พร้อมอัปเดตเหรียญระดับขั้นของหน่วยงานอัตโนมัติ (1 = Bronze · 2 = Silver · 3 = Gold · 4+ = Platinum)',
-                'Showcase of completed PDCA quality improvement projects with automatic Department Medal Tiers (1 = Bronze, 2 = Silver, 3 = Gold, 4+ = Platinum).',
+                'รวบรวมผลงานพัฒนาคุณภาพที่ผ่านครบทั้ง 4 ขั้นตอน PDCA และปิดโครงการแล้ว พร้อมสรุปผลคะแนนเฉลี่ยและเกณฑ์ 2 ใน 3',
+                'Showcase of completed PDCA quality improvement projects with average evaluation scores and 2/3 contest eligibility.',
               )}
             </p>
           </div>
-
-          {/* Automated Department Medal Tier Board */}
-          <section className={`${CARD_CLASS} p-5 sm:p-6`}>
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-navy-100 pb-3">
-              <div className="flex items-center gap-2">
-                <Award className="h-5 w-5 text-amber-500" aria-hidden="true" />
-                <h2 className="text-base font-bold text-navy-950">
-                  {t('เหรียญระดับขั้นของหน่วยงาน (อัปเดตอัตโนมัติเมื่อปิดโครงการ)', 'Department Medal Tiers (Auto-Updated on Closure)')}
-                </h2>
-              </div>
-              <span className="text-xs text-slate-500">
-                {t('1 = Bronze · 2 = Silver · 3 = Gold · 4+ = Platinum', '1 = Bronze · 2 = Silver · 3 = Gold · 4+ = Platinum')}
-              </span>
-            </div>
-
-            {departmentMedals.length === 0 ? (
-              <p className="py-6 text-center text-sm text-slate-500">
-                {t('ยังไม่มีหน่วยงานที่ปิดโครงการสมบูรณ์', 'No departments with closed projects yet.')}
-              </p>
-            ) : (
-              <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {departmentMedals.map((dept) => (
-                  <div
-                    key={dept.department}
-                    className="flex flex-col justify-between gap-2 rounded-xl border border-navy-200/80 bg-navy-50/35 p-4"
-                  >
-                    <div>
-                      <p className="text-sm font-bold text-navy-950">{dept.department}</p>
-                      <p className="mt-0.5 text-xs text-slate-600 tabular-nums">
-                        {t(
-                          `ปิดโครงการแล้ว ${dept.closedCount} จากทั้งหมด ${dept.totalCount} โครงการ`,
-                          `${dept.closedCount} closed of ${dept.totalCount} total project(s)`,
-                        )}
-                      </p>
-                    </div>
-                    <div>
-                      <MedalBadge tier={dept.tier} closedCount={dept.closedCount} />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
 
           {/* Search & Filter */}
           <div className={`grid grid-cols-1 gap-3 ${CARD_CLASS} p-4 md:grid-cols-4`}>
@@ -245,10 +195,11 @@ export function ProjectRepositoryPage() {
           ) : (
             <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
               {filteredProjects.map((project) => {
-                const medal = getProjectDepartmentMedal(project, projects);
                 const finalFiles = getFinalDeliverableFiles(project);
                 const showcaseFile =
                   finalFiles[0] ?? project.fullSubmissionFile ?? project.abstractFile;
+                const evalSummary =
+                  project.evaluationSummary ?? computeEvaluationSummary(project);
 
                 return (
                   <article
@@ -264,7 +215,11 @@ export function ProjectRepositoryPage() {
                           <span className="rounded-md bg-navy-50 px-2 py-0.5 text-xs font-semibold text-navy-800 ring-1 ring-navy-200/70">
                             {project.category}
                           </span>
-                          <MedalBadge tier={medal.tier} />
+                          {evalSummary && (
+                            <span className="rounded-md bg-navy-900 px-2 py-0.5 font-mono text-xs font-bold text-white tabular-nums">
+                              {t(`คะแนน ${evalSummary.averageTotalScore}/100`, `Score ${evalSummary.averageTotalScore}/100`)}
+                            </span>
+                          )}
                         </div>
                         <StatusBadge status={project.status} />
                       </div>

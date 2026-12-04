@@ -1,24 +1,48 @@
 import {
   Bell,
   Building2,
+  Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   ClipboardList,
   FolderKanban,
+  Lock,
+  Pencil,
   Plus,
+  RotateCcw,
+  Save,
+  Trash2,
   Users,
 } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { PageBackTop } from '../components/ui/PageBackNav';
 import { BTN, CARD_CLASS, INPUT_CLASS } from '../components/ui/uiTokens';
 import { useLanguage } from '../context/LanguageContext';
-import { HOSPITAL_DEPARTMENTS, PROJECT_CATEGORIES } from '../utils/workflowEngine';
+import { useQuality } from '../context/QualityContext';
+import type {
+  EvaluationCriterionSection,
+  EvaluationFormConfig,
+  EvaluationRatingOption,
+  EvaluationScoreType,
+  EvaluationSubCriterion,
+} from '../types/quality';
+import {
+  createDefaultRatingOptions,
+  getEvaluationConfigMaxTotal,
+  getItemMaxScore,
+  getSectionEffectiveMaxScore,
+  HOSPITAL_DEPARTMENTS,
+  PROJECT_CATEGORIES,
+} from '../utils/workflowEngine';
 import { AdminUsersPage } from './AdminUsersPage';
 
 type SettingsTab = 'users' | 'departments' | 'categories' | 'criteria' | 'notifications';
 
 export function AdminSettingsPage() {
   const { t } = useLanguage();
+  const { evaluationConfig, updateEvaluationConfig, resetEvaluationConfig } = useQuality();
   const [activeTab, setActiveTab] = useState<SettingsTab>('users');
 
   // Departments state (local preview/customization)
@@ -29,41 +53,148 @@ export function AdminSettingsPage() {
   const [categories, setCategories] = useState<string[]>(PROJECT_CATEGORIES);
   const [newCategory, setNewCategory] = useState('');
 
-  // Evaluation criteria state (5 Official Dimensions)
-  const [criteria, setCriteria] = useState<
-    Array<{ key: string; name: string; description: string; maxScore: number }>
-  >([
-    {
-      key: 'Value',
-      name: 'Value (คุณค่าต่อผู้ป่วยและองค์กร)',
-      description: 'ความคุ้มค่าและผลกระทบเชิงบวกต่อคุณภาพบริการและความปลอดภัยผู้ป่วย',
+  // Dynamic evaluation criteria draft state
+  const [draftConfig, setDraftConfig] = useState<EvaluationFormConfig>(() =>
+    structuredClone(evaluationConfig),
+  );
+  const [criteriaDirty, setCriteriaDirty] = useState(false);
+  const [criteriaError, setCriteriaError] = useState<string | null>(null);
+  const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
+  const [editingId, setEditingId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!criteriaDirty) {
+      setDraftConfig(structuredClone(evaluationConfig));
+    }
+  }, [evaluationConfig, criteriaDirty]);
+
+  const mutateDraft = (updater: (prev: EvaluationFormConfig) => EvaluationFormConfig) => {
+    setDraftConfig((prev) => updater(prev));
+    setCriteriaDirty(true);
+    setCriteriaError(null);
+  };
+
+  const handleSaveCriteria = () => {
+    const res = updateEvaluationConfig(draftConfig);
+    if (!res.ok) {
+      setCriteriaError(res.error ?? t('ไม่สามารถบันทึกเกณฑ์ประเมินได้', 'Unable to save criteria'));
+      return;
+    }
+    setCriteriaDirty(false);
+    setCriteriaError(null);
+    triggerSaved();
+  };
+
+  const handleAddSection = () => {
+    const idx = draftConfig.sections.length + 1;
+    const newSec: EvaluationCriterionSection = {
+      id: `sec-${Date.now()}-${idx}`,
+      title: `หัวข้อใหญ่ที่ ${idx}`,
+      description: '',
+      scoreType: 'numeric',
       maxScore: 20,
-    },
-    {
-      key: 'Acceptable',
-      name: 'Acceptable (การยอมรับจากผู้เกี่ยวข้อง)',
-      description: 'ความสอดคล้องกับมาตรฐานวิชาชีพและการยอมรับจากทีมสหสาขาวิชาชีพ',
-      maxScore: 20,
-    },
-    {
-      key: 'Suitable',
-      name: 'Suitable (ความเหมาะสมกับบริบท)',
-      description: 'ความเหมาะสมของแนวทางแก้ไขปัญหาต่อบริบทของหน่วยงานและโรงพยาบาล',
-      maxScore: 20,
-    },
-    {
-      key: 'Feasible',
-      name: 'Feasible (ความเป็นไปได้ในการปฏิบัติ)',
-      description: 'ความสามารถในการนำไปใช้จริงด้วยทรัพยากรและระยะเวลาที่มีอยู่',
-      maxScore: 20,
-    },
-    {
-      key: 'Enduring',
-      name: 'Enduring (ความยั่งยืนและการขยายผล)',
-      description: 'ความต่อเนื่องหลังสิ้นสุดโครงการและศักยภาพในการขยายผลสู่หน่วยงานอื่น',
-      maxScore: 20,
-    },
-  ]);
+      ratingOptions: createDefaultRatingOptions(20),
+      subItems: [],
+    };
+    mutateDraft((prev) => ({
+      ...prev,
+      sections: [...prev.sections, newSec],
+    }));
+  };
+
+  const handleAddSubItem = (secId: string) => {
+    mutateDraft((prev) => ({
+      ...prev,
+      sections: prev.sections.map((sec) => {
+        if (sec.id !== secId) return sec;
+        const nextIdx = sec.subItems.length + 1;
+        const newSub: EvaluationSubCriterion = {
+          id: `sub-${Date.now()}-${nextIdx}`,
+          title: `ข้อย่อย ${nextIdx}`,
+          description: '',
+          scoreType: sec.scoreType,
+          maxScore: 20,
+          ratingOptions: sec.ratingOptions ?? createDefaultRatingOptions(20),
+        };
+        return { ...sec, subItems: [...sec.subItems, newSub] };
+      }),
+    }));
+    setCollapsedSections((prev) => ({ ...prev, [secId]: false }));
+  };
+
+  const renderRatingEditor = (
+    options: EvaluationRatingOption[] | undefined,
+    onChange: (nextOptions: EvaluationRatingOption[]) => void,
+  ) => {
+    const opts = options && options.length > 0 ? options : createDefaultRatingOptions(20);
+    return (
+      <div className="mt-2 space-y-2 rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+        <div className="flex items-center justify-between">
+          <span className="text-[11px] font-semibold text-slate-600">
+            {t('ตัวเลือกระดับคุณภาพและคะแนนเทียบเท่า', 'Quality rating tiers & point equivalents')}
+          </span>
+          <button
+            type="button"
+            onClick={() =>
+              onChange([
+                ...opts,
+                { id: `opt-${Date.now()}`, label: 'ระดับใหม่', score: 0 },
+              ])
+            }
+            className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-navy-800 hover:bg-slate-100"
+          >
+            <Plus className="h-3 w-3" />
+            {t('เพิ่มระดับ', 'Add tier')}
+          </button>
+        </div>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {opts.map((opt, optIdx) => (
+            <div
+              key={opt.id}
+              className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2 py-1.5"
+            >
+              <input
+                type="text"
+                value={opt.label}
+                onChange={(e) =>
+                  onChange(
+                    opts.map((o, i) => (i === optIdx ? { ...o, label: e.target.value } : o)),
+                  )
+                }
+                placeholder={t('ชื่อระดับ (เช่น ดีมาก)', 'Tier label')}
+                className="min-w-0 flex-1 rounded border border-slate-200 px-2 py-1 text-xs text-navy-950"
+              />
+              <input
+                type="number"
+                min={0}
+                max={100}
+                value={opt.score}
+                onChange={(e) =>
+                  onChange(
+                    opts.map((o, i) =>
+                      i === optIdx ? { ...o, score: Math.max(0, Number(e.target.value) || 0) } : o,
+                    ),
+                  )
+                }
+                className="w-14 rounded border border-slate-200 px-1.5 py-1 text-center font-mono text-xs font-semibold text-navy-950"
+              />
+              <span className="text-[11px] text-slate-500">{t('คะแนน', 'pts')}</span>
+              {opts.length > 2 && (
+                <button
+                  type="button"
+                  onClick={() => onChange(opts.filter((_, i) => i !== optIdx))}
+                  className="cursor-pointer rounded p-1 text-slate-400 hover:bg-crimson-50 hover:text-crimson-600"
+                  title={t('ลบระดับ', 'Remove tier')}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  };
   const [confirmAction, setConfirmAction] = useState<{
     title: string;
     description: string;
@@ -117,11 +248,10 @@ export function AdminSettingsPage() {
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id)}
-              className={`inline-flex cursor-pointer items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-all ${
-                isSelected
-                  ? 'bg-navy-900 text-white shadow-xs'
-                  : 'border border-navy-200 bg-white text-navy-800 hover:bg-navy-50'
-              }`}
+              className={`inline-flex cursor-pointer items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-all ${isSelected
+                ? 'bg-navy-900 text-white shadow-xs'
+                : 'border border-navy-200 bg-white text-navy-800 hover:bg-navy-50'
+                }`}
             >
               {tab.icon}
               <span>{tab.label}</span>
@@ -241,56 +371,678 @@ export function AdminSettingsPage() {
       )}
 
       {activeTab === 'criteria' && (
-        <div className={`${CARD_CLASS} p-6 space-y-4`}>
+        <div className="space-y-4">
+          {/* 1. Clean Top Action Row outside cards: Add Section + Reset + Save */}
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-base font-bold text-navy-950">
-                {t('เกณฑ์ประเมินผลงานคุณภาพ 5 ด้าน (Working Team)', '5-Dimension Evaluation Criteria')}
-              </h2>
-              <p className="mt-0.5 text-xs text-slate-500">
-                {t(
-                  'กำหนดคำอธิบาย คะแนนสูงสุด และลำดับการแสดงผลสำหรับขั้นตอน STUDY - ประเมินคะแนน',
-                  'Configure descriptions, max scores, and display order for STUDY scoring.',
-                )}
-              </p>
-            </div>
             <span className="rounded-full bg-navy-50 px-3 py-1 font-mono text-xs font-semibold text-navy-800">
-              {t('คะแนนรวมสูงสุด', 'Total Max')}: {criteria.reduce((sum, c) => sum + c.maxScore, 0)}
+              {t('คะแนนรวมสูงสุด', 'Total Max')}: {getEvaluationConfigMaxTotal(draftConfig)}
             </span>
-          </div>
-          <div className="divide-y divide-slate-100 rounded-xl border border-slate-200">
-            {criteria.map((item, idx) => (
-              <div
-                key={item.key}
-                className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleAddSection}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-navy-200 bg-white px-3.5 py-2 text-xs font-semibold text-navy-900 shadow-2xs hover:bg-navy-50"
               >
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-semibold text-navy-950">
-                    {idx + 1}. {item.name}
-                  </p>
-                  <p className="mt-0.5 text-xs text-slate-500">{item.description}</p>
+                <Plus className="h-3.5 w-3.5" />
+                {t('เพิ่มหัวข้อ', 'Add Section')}
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setConfirmAction({
+                    title: t('รีเซ็ตเกณฑ์ประเมินเป็นค่าเริ่มต้น?', 'Reset evaluation criteria to default?'),
+                    description: t(
+                      'เกณฑ์ประเมินทั้งหมดจะกลับไปเป็น 5 ด้านมาตรฐาน (20 คะแนนต่อด้าน) และเกณฑ์ Simple มาตรฐาน',
+                      'All custom sections and sub-items will revert to the standard 5 dimensions and Simple rule.',
+                    ),
+                    onConfirm: () => {
+                      const res = resetEvaluationConfig();
+                      if (res.ok && res.data) {
+                        setDraftConfig(structuredClone(res.data));
+                        setCriteriaDirty(false);
+                        setCriteriaError(null);
+                        triggerSaved();
+                      }
+                      setConfirmAction(null);
+                    },
+                  })
+                }
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-500 hover:bg-slate-50"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                {t('ค่าเริ่มต้น', 'Reset')}
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveCriteria}
+                className={BTN.primary}
+              >
+                <Save className="h-3.5 w-3.5" />
+                {t('บันทึก', 'Save')}
+              </button>
+            </div>
+          </div>
+
+          {criteriaError && (
+            <div className="rounded-xl border border-crimson-200 bg-crimson-50 px-4 py-2.5 text-xs font-semibold text-crimson-700">
+              {criteriaError}
+            </div>
+          )}
+
+          {criteriaDirty && (
+            <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-xs font-medium text-amber-800">
+              {t(
+                'มีการแก้ไขเกณฑ์ที่ยังไม่ได้บันทึก กรุณากดปุ่ม "บันทึกเกณฑ์ประเมิน" เพื่อนำไปใช้งานจริง',
+                'You have unsaved criteria changes. Click "Save Criteria" to apply.',
+              )}
+            </div>
+          )}
+
+          {/* 2. Each Major Section as its own Card */}
+          <div className="space-y-4">
+            {draftConfig.sections.map((section, secIdx) => {
+              const effectiveMax = getSectionEffectiveMaxScore(section);
+              const hasSubItems = section.subItems.length > 0;
+              const isCollapsed = !!collapsedSections[section.id];
+              const ratingTierMax = getItemMaxScore({
+                scoreType: 'rating',
+                maxScore: section.maxScore,
+                ratingOptions: section.ratingOptions,
+              });
+
+              return (
+                <div
+                  key={section.id}
+                  className={`${CARD_CLASS} p-6 space-y-4`}
+                >
+                  {/* Clean Section Header (matches original uncluttered aesthetic) */}
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="min-w-0 flex-1 space-y-1">
+                      {editingId === section.id ? (
+                        <div className="space-y-1.5">
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="text"
+                              autoFocus
+                              value={section.title}
+                              onChange={(e) =>
+                                mutateDraft((prev) => ({
+                                  ...prev,
+                                  sections: prev.sections.map((s) =>
+                                    s.id === section.id ? { ...s, title: e.target.value } : s,
+                                  ),
+                                }))
+                              }
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') setEditingId(null);
+                              }}
+                              placeholder={t('ชื่อหัวข้อการประเมิน', 'Criterion section title')}
+                              className={`${INPUT_CLASS} font-bold`}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setEditingId(null)}
+                              className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg bg-navy-900 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-navy-800"
+                            >
+                              <Check className="h-3.5 w-3.5" />
+                              {t('เสร็จ', 'Done')}
+                            </button>
+                          </div>
+                          <input
+                            type="text"
+                            value={section.description ?? ''}
+                            onChange={(e) =>
+                              mutateDraft((prev) => ({
+                                ...prev,
+                                sections: prev.sections.map((s) =>
+                                  s.id === section.id ? { ...s, description: e.target.value } : s,
+                                ),
+                              }))
+                            }
+                            placeholder={t('กำหนดคำอธิบาย คะแนนสูงสุด และลำดับการแสดงผล...', 'Description (optional)')}
+                            className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-xs text-slate-600 focus:border-navy-400 focus:outline-none"
+                          />
+                        </div>
+                      ) : (
+                        <>
+                          <div className="flex items-center gap-1.5">
+                            <h2 className="text-base font-bold text-navy-950">{section.title}</h2>
+                            <button
+                              type="button"
+                              onClick={() => setEditingId(section.id)}
+                              className="cursor-pointer rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-navy-800"
+                              title={t('แก้ไขหัวข้อ', 'Edit section')}
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                          {section.description && (
+                            <p className="text-xs text-slate-500">{section.description}</p>
+                          )}
+                        </>
+                      )}
+                    </div>
+
+                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                      <span className="rounded-full bg-navy-50 px-3 py-1 font-mono text-xs font-semibold text-navy-800">
+                        {t('คะแนนรวมสูงสุด', 'Total Max')}: {effectiveMax}
+                      </span>
+                      <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+                        {(['numeric', 'rating'] as EvaluationScoreType[]).map((mode) => (
+                          <button
+                            key={mode}
+                            type="button"
+                            onClick={() =>
+                              mutateDraft((prev) => ({
+                                ...prev,
+                                sections: prev.sections.map((s) =>
+                                  s.id === section.id
+                                    ? {
+                                      ...s,
+                                      scoreType: mode,
+                                      ratingOptions:
+                                        s.ratingOptions && s.ratingOptions.length > 0
+                                          ? s.ratingOptions
+                                          : createDefaultRatingOptions(20),
+                                    }
+                                    : s,
+                                ),
+                              }))
+                            }
+                            className={`cursor-pointer rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors ${section.scoreType === mode
+                              ? 'bg-navy-900 text-white'
+                              : 'text-slate-600 hover:bg-white'
+                              }`}
+                          >
+                            {mode === 'numeric'
+                              ? t('ตัวเลข', 'Numeric')
+                              : t('ระดับคุณภาพ', 'Quality Scale')}
+                          </button>
+                        ))}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleAddSubItem(section.id)}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-navy-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-navy-800 hover:bg-navy-50"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        {t('เพิ่มข้อ', 'Add Item')}
+                      </button>
+                      {hasSubItems && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setCollapsedSections((prev) => ({
+                              ...prev,
+                              [section.id]: !prev[section.id],
+                            }))
+                          }
+                          className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                        >
+                          {isCollapsed ? (
+                            <>
+                              <ChevronDown className="h-3.5 w-3.5" />
+                              {t(`ขยาย (${section.subItems.length})`, `Show (${section.subItems.length})`)}
+                            </>
+                          ) : (
+                            <>
+                              <ChevronUp className="h-3.5 w-3.5" />
+                              {t('ย่อ', 'Collapse')}
+                            </>
+                          )}
+                        </button>
+                      )}
+                      {draftConfig.sections.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            mutateDraft((prev) => ({
+                              ...prev,
+                              sections: prev.sections.filter((s) => s.id !== section.id),
+                            }))
+                          }
+                          className="cursor-pointer rounded-lg p-1.5 text-slate-400 hover:bg-crimson-50 hover:text-crimson-600"
+                          title={t('ลบหัวข้อ', 'Delete section')}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Direct max score when no sub-items in numeric mode */}
+                  {section.scoreType === 'numeric' && !hasSubItems && (
+                    <div className="flex items-center justify-end gap-2 rounded-xl border border-slate-200 px-4 py-3">
+                      <label className="text-xs font-medium text-slate-600">
+                        {t('คะแนนสูงสุด', 'Max Score')}:
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={100}
+                        value={section.maxScore}
+                        onChange={(e) => {
+                          const val = Math.max(1, Number(e.target.value) || 0);
+                          mutateDraft((prev) => ({
+                            ...prev,
+                            sections: prev.sections.map((s) =>
+                              s.id === section.id ? { ...s, maxScore: val } : s,
+                            ),
+                          }));
+                        }}
+                        className="w-20 rounded-lg border border-slate-200 px-2.5 py-1.5 text-center font-mono text-xs font-semibold text-navy-950"
+                      />
+                    </div>
+                  )}
+
+                  {/* Quality scale tiers editor when section has no sub-items */}
+                  {section.scoreType === 'rating' && !hasSubItems &&
+                    renderRatingEditor(section.ratingOptions, (nextOpts) =>
+                      mutateDraft((prev) => ({
+                        ...prev,
+                        sections: prev.sections.map((s) =>
+                          s.id === section.id
+                            ? {
+                              ...s,
+                              ratingOptions: nextOpts,
+                              maxScore: getItemMaxScore({
+                                scoreType: 'rating',
+                                maxScore: s.maxScore,
+                                ratingOptions: nextOpts,
+                              }),
+                            }
+                            : s,
+                        ),
+                      })),
+                    )}
+
+                  {/* Sub-items list (clean white divide-y table like the original design) */}
+                  {hasSubItems && !isCollapsed && (
+                    <div className="divide-y divide-slate-100 rounded-xl border border-slate-200">
+                      {section.subItems.map((sub, subIdx) => (
+                        <div
+                          key={sub.id}
+                          className={`flex flex-col gap-2.5 p-4 ${section.scoreType === 'numeric'
+                            ? 'sm:flex-row sm:items-center sm:justify-between'
+                            : ''
+                            }`}
+                        >
+                          <div className="flex items-start justify-between gap-3 min-w-0 flex-1">
+                            <div className="min-w-0 flex-1 space-y-1">
+                              {editingId === sub.id ? (
+                                <div className="space-y-1.5">
+                                  <div className="flex items-center gap-2">
+                                    <span className="shrink-0 text-sm font-semibold text-navy-950">
+                                      {subIdx + 1}.
+                                    </span>
+                                    <input
+                                      type="text"
+                                      autoFocus
+                                      value={sub.title}
+                                      onChange={(e) =>
+                                        mutateDraft((prev) => ({
+                                          ...prev,
+                                          sections: prev.sections.map((s) =>
+                                            s.id === section.id
+                                              ? {
+                                                ...s,
+                                                subItems: s.subItems.map((si) =>
+                                                  si.id === sub.id ? { ...si, title: e.target.value } : si,
+                                                ),
+                                              }
+                                              : s,
+                                          ),
+                                        }))
+                                      }
+                                      onKeyDown={(e) => {
+                                        if (e.key === 'Enter') setEditingId(null);
+                                      }}
+                                      placeholder={t('ชื่อข้อย่อย', 'Sub-item title')}
+                                      className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-sm font-semibold text-navy-950 focus:border-navy-400 focus:outline-none"
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={() => setEditingId(null)}
+                                      className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg bg-navy-900 px-2.5 py-1 text-xs font-semibold text-white hover:bg-navy-800"
+                                    >
+                                      <Check className="h-3 w-3" />
+                                      {t('เสร็จ', 'Done')}
+                                    </button>
+                                  </div>
+                                  <input
+                                    type="text"
+                                    value={sub.description ?? ''}
+                                    onChange={(e) =>
+                                      mutateDraft((prev) => ({
+                                        ...prev,
+                                        sections: prev.sections.map((s) =>
+                                          s.id === section.id
+                                            ? {
+                                              ...s,
+                                              subItems: s.subItems.map((si) =>
+                                                si.id === sub.id
+                                                  ? { ...si, description: e.target.value }
+                                                  : si,
+                                              ),
+                                            }
+                                            : s,
+                                        ),
+                                      }))
+                                    }
+                                    placeholder={t('คำอธิบายเพิ่มเติม (ถ้ามี)', 'Description (optional)')}
+                                    className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-600 focus:border-navy-400 focus:outline-none"
+                                  />
+                                </div>
+                              ) : (
+                                <>
+                                  <div className="flex items-center gap-1.5">
+                                    <p className="text-sm font-semibold text-navy-950">
+                                      {subIdx + 1}. {sub.title}
+                                    </p>
+                                    <button
+                                      type="button"
+                                      onClick={() => setEditingId(sub.id)}
+                                      className="shrink-0 cursor-pointer rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-navy-800"
+                                      title={t('แก้ไขข้อย่อย', 'Edit item')}
+                                    >
+                                      <Pencil className="h-3.5 w-3.5" />
+                                    </button>
+                                  </div>
+                                  {sub.description && (
+                                    <p className="text-xs text-slate-500">{sub.description}</p>
+                                  )}
+                                </>
+                              )}
+                            </div>
+
+                            {section.scoreType === 'rating' && (() => {
+                              const currentOpts =
+                                sub.ratingOptions && sub.ratingOptions.length > 0
+                                  ? sub.ratingOptions
+                                  : section.ratingOptions ?? createDefaultRatingOptions(20);
+                              return (
+                                <div className="flex shrink-0 items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      mutateDraft((prev) => ({
+                                        ...prev,
+                                        sections: prev.sections.map((s) =>
+                                          s.id === section.id
+                                            ? {
+                                              ...s,
+                                              subItems: s.subItems.map((si) =>
+                                                si.id === sub.id
+                                                  ? {
+                                                    ...si,
+                                                    ratingOptions: [
+                                                      ...currentOpts,
+                                                      {
+                                                        id: `opt-${Date.now()}`,
+                                                        label: 'ระดับใหม่',
+                                                        score: 0,
+                                                      },
+                                                    ],
+                                                  }
+                                                  : si,
+                                              ),
+                                            }
+                                            : s,
+                                        ),
+                                      }))
+                                    }
+                                    className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-dashed border-navy-200 bg-white px-2.5 py-1 text-xs font-semibold text-navy-800 hover:bg-navy-50"
+                                    title={t('เพิ่มระดับ', 'Add tier')}
+                                  >
+                                    <Plus className="h-3 w-3" />
+                                    {t('เพิ่มระดับ', 'Add tier')}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      mutateDraft((prev) => ({
+                                        ...prev,
+                                        sections: prev.sections.map((s) =>
+                                          s.id === section.id
+                                            ? {
+                                              ...s,
+                                              subItems: s.subItems.filter((si) => si.id !== sub.id),
+                                            }
+                                            : s,
+                                        ),
+                                      }))
+                                    }
+                                    className="cursor-pointer rounded-lg p-1.5 text-slate-300 hover:bg-crimson-50 hover:text-crimson-600"
+                                    title={t('ลบข้อย่อย', 'Remove sub-item')}
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </button>
+                                </div>
+                              );
+                            })()}
+                          </div>
+
+                          {section.scoreType === 'numeric' ? (
+                            <div className="flex shrink-0 items-center gap-2">
+                              <label className="text-xs font-medium text-slate-600">
+                                {t('คะแนนสูงสุด', 'Max')}:
+                              </label>
+                              <input
+                                type="number"
+                                min={1}
+                                max={100}
+                                value={sub.maxScore}
+                                onChange={(e) => {
+                                  const val = Math.max(1, Number(e.target.value) || 0);
+                                  mutateDraft((prev) => ({
+                                    ...prev,
+                                    sections: prev.sections.map((s) =>
+                                      s.id === section.id
+                                        ? {
+                                          ...s,
+                                          subItems: s.subItems.map((si) =>
+                                            si.id === sub.id ? { ...si, maxScore: val } : si,
+                                          ),
+                                        }
+                                        : s,
+                                    ),
+                                  }));
+                                }}
+                                className="w-20 rounded-lg border border-slate-200 px-2.5 py-1.5 text-center font-mono text-xs font-semibold text-navy-950"
+                              />
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  mutateDraft((prev) => ({
+                                    ...prev,
+                                    sections: prev.sections.map((s) =>
+                                      s.id === section.id
+                                        ? {
+                                          ...s,
+                                          subItems: s.subItems.filter((si) => si.id !== sub.id),
+                                        }
+                                        : s,
+                                    ),
+                                  }))
+                                }
+                                className="cursor-pointer rounded-lg p-1.5 text-slate-300 hover:bg-crimson-50 hover:text-crimson-600"
+                                title={t('ลบข้อย่อย', 'Remove sub-item')}
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          ) : (
+                            (() => {
+                              const currentOpts =
+                                sub.ratingOptions && sub.ratingOptions.length > 0
+                                  ? sub.ratingOptions
+                                  : section.ratingOptions ?? createDefaultRatingOptions(20);
+                              const setSubOpts = (nextOpts: EvaluationRatingOption[]) =>
+                                mutateDraft((prev) => ({
+                                  ...prev,
+                                  sections: prev.sections.map((s) =>
+                                    s.id === section.id
+                                      ? {
+                                        ...s,
+                                        subItems: s.subItems.map((si) =>
+                                          si.id === sub.id ? { ...si, ratingOptions: nextOpts } : si,
+                                        ),
+                                      }
+                                      : s,
+                                  ),
+                                }));
+
+                              return (
+                                <div className="grid grid-cols-1 gap-2 pl-4 sm:grid-cols-2 lg:grid-cols-4">
+                                  {currentOpts.map((opt, optIdx) => (
+                                    <div
+                                      key={opt.id}
+                                      className="flex items-center justify-between gap-1.5 rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-1.5"
+                                    >
+                                      <input
+                                        type="text"
+                                        value={opt.label}
+                                        onChange={(e) =>
+                                          setSubOpts(
+                                            currentOpts.map((o, i) =>
+                                              i === optIdx ? { ...o, label: e.target.value } : o,
+                                            ),
+                                          )
+                                        }
+                                        className="min-w-0 flex-1 bg-transparent text-xs font-medium text-navy-950 focus:outline-none"
+                                      />
+                                      <input
+                                        type="number"
+                                        min={0}
+                                        max={100}
+                                        value={opt.score}
+                                        onChange={(e) =>
+                                          setSubOpts(
+                                            currentOpts.map((o, i) =>
+                                              i === optIdx
+                                                ? {
+                                                  ...o,
+                                                  score: Math.max(0, Number(e.target.value) || 0),
+                                                }
+                                                : o,
+                                            ),
+                                          )
+                                        }
+                                        className="w-12 shrink-0 rounded-md border border-slate-200 bg-white px-1 py-0.5 text-center font-mono text-xs font-semibold text-navy-950"
+                                      />
+                                      {currentOpts.length > 2 && (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setSubOpts(currentOpts.filter((_, i) => i !== optIdx))
+                                          }
+                                          className="shrink-0 cursor-pointer rounded px-0.5 text-xs font-bold text-slate-400 hover:bg-crimson-50 hover:text-crimson-600"
+                                          title={t('ลบระดับนี้', 'Remove tier')}
+                                        >
+                                          ×
+                                        </button>
+                                      )}
+                                    </div>
+                                  ))}
+                                </div>
+                              );
+                            })()
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  <label className="text-xs font-medium text-slate-600">
-                    {t('คะแนนสูงสุด', 'Max')}:
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={100}
-                    value={item.maxScore}
-                    onChange={(e) => {
-                      const val = Math.max(1, Number(e.target.value) || 0);
-                      setCriteria((prev) =>
-                        prev.map((c, i) => (i === idx ? { ...c, maxScore: val } : c)),
-                      );
-                      triggerSaved();
-                    }}
-                    className="w-20 rounded-lg border border-slate-200 px-2.5 py-1.5 text-center font-mono text-xs font-semibold text-navy-950"
-                  />
-                </div>
+              );
+            })}
+          </div>
+
+          {/* Mandatory Final Section Card: Simple / Program Level */}
+          <div className={`${CARD_CLASS} border-2 border-navy-200 bg-navy-50/40 p-5 space-y-3`}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-amber-500 text-white">
+                  <Lock className="h-3.5 w-3.5" />
+                </span>
+                <span className="text-sm font-bold text-navy-950">
+                  {t('หัวข้อบังคับสุดท้าย: เกณฑ์ระดับโครงการ', 'Mandatory Final Criterion: Program Level')}
+                </span>
               </div>
-            ))}
+            </div>
+
+            <div className="grid gap-2 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold text-slate-600">
+                  {t('ชื่อหัวข้อในหน้าประเมิน', 'Display Title')}
+                </label>
+                <input
+                  type="text"
+                  value={draftConfig.programLevelTitle}
+                  onChange={(e) =>
+                    mutateDraft((prev) => ({ ...prev, programLevelTitle: e.target.value }))
+                  }
+                  className={INPUT_CLASS}
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold text-slate-600">
+                  {t('คำอธิบายเพิ่มเติม', 'Description')}
+                </label>
+                <input
+                  type="text"
+                  value={draftConfig.programLevelDescription ?? ''}
+                  onChange={(e) =>
+                    mutateDraft((prev) => ({
+                      ...prev,
+                      programLevelDescription: e.target.value,
+                    }))
+                  }
+                  className={INPUT_CLASS}
+                />
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              {draftConfig.programLevelOptions.map((opt, idx) => (
+                <div
+                  key={opt.code}
+                  className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2"
+                >
+                  <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-600">
+                    {opt.code}
+                  </span>
+                  <input
+                    type="text"
+                    value={opt.label}
+                    onChange={(e) =>
+                      mutateDraft((prev) => ({
+                        ...prev,
+                        programLevelOptions: prev.programLevelOptions.map((o, i) =>
+                          i === idx ? { ...o, label: e.target.value } : o,
+                        ),
+                      }))
+                    }
+                    className="min-w-[200px] flex-1 rounded border border-slate-200 px-2.5 py-1 text-xs font-medium text-navy-950"
+                  />
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={opt.passesTwoThirdsRule}
+                      onChange={(e) =>
+                        mutateDraft((prev) => ({
+                          ...prev,
+                          programLevelOptions: prev.programLevelOptions.map((o, i) =>
+                            i === idx ? { ...o, passesTwoThirdsRule: e.target.checked } : o,
+                          ),
+                        }))
+                      }
+                      className="h-4 w-4 rounded border-slate-300 text-navy-900"
+                    />
+                    {t('ผ่านเกณฑ์ 2 ใน 3 (ส่งประกวดได้)', 'Counts for 2/3 Contest Rule')}
+                  </label>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       )}

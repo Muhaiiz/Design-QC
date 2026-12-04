@@ -2,13 +2,12 @@ import { Eye, FileSpreadsheet, History, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { PageBackTop } from '../components/ui/PageBackNav';
-import { StatusBadge } from '../components/ui/StatusBadge';
+import { StatusBadge, StepTextLabel } from '../components/ui/StatusBadge';
 import { BTN, CARD_CLASS, INPUT_CLASS, SELECT_CLASS } from '../components/ui/uiTokens';
 import { useLanguage } from '../context/LanguageContext';
 import { useQuality } from '../context/QualityContext';
 import {
   HOSPITAL_DEPARTMENTS,
-  PDCA_STEPS_META,
   PROJECT_CATEGORIES,
   formatThaiDateTime,
 } from '../utils/workflowEngine';
@@ -139,11 +138,9 @@ export function AdminHistoryPage() {
                   </td>
                 </tr>
               ) : (
-                filtered.map((project) => {
-                  const stepMeta = PDCA_STEPS_META.find((s) => s.step === project.currentStep);
-                  return (
+                filtered.map((project) => (
                     <tr key={project.id} className="hover:bg-slate-50/70">
-                      <td className="px-4 py-3.5 font-mono text-xs font-bold text-crimson-600 tabular-nums">
+                      <td className="px-4 py-3.5 font-mono text-xs font-bold text-crimson-600 tabular-nums whitespace-nowrap">
                         {project.projectCode}
                       </td>
                       <td className="max-w-xs px-4 py-3.5">
@@ -152,9 +149,8 @@ export function AdminHistoryPage() {
                           {project.ownerName} · {project.department}
                         </p>
                       </td>
-                      <td className="px-4 py-3.5 text-xs font-medium text-navy-900">
-                        Step {project.currentStep}:{' '}
-                        {lang === 'en' ? stepMeta?.enTitle : stepMeta?.title}
+                      <td className="px-4 py-3.5 whitespace-nowrap">
+                        <StepTextLabel step={project.currentStep} />
                       </td>
                       <td className="px-4 py-3.5">
                         <StatusBadge status={project.status} />
@@ -179,8 +175,7 @@ export function AdminHistoryPage() {
                         </button>
                       </td>
                     </tr>
-                  );
-                })
+                  ))
               )}
             </tbody>
           </table>

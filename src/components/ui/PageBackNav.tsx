@@ -38,6 +38,13 @@ function getUserBreadcrumbs(
   if (pathname === '/user/history') {
     return [dash, { label: t('ประวัติผลงานทั้งหมด', 'Project History') }];
   }
+  if (/^\/user\/history\/[^/]+$/.test(pathname)) {
+    return [
+      dash,
+      { label: t('ประวัติผลงานทั้งหมด', 'Project History'), to: '/user/history' },
+      { label: t('ประวัติโครงการ', 'History Detail') },
+    ];
+  }
   if (/^\/user\/projects\/[^/]+\/edit$/.test(pathname)) {
     return [dash, projects, { label: t('แก้ไขแผนงาน', 'Edit Plan') }];
   }

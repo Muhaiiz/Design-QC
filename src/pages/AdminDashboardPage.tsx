@@ -8,6 +8,7 @@ import {
   FileCheck2,
   FileSpreadsheet,
   FolderKanban,
+  RefreshCw,
   Users,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -278,6 +279,17 @@ export function AdminDashboardPage() {
                     </span>
                     <StepTextLabel step={project.currentStep} />
                     <StatusBadge status={project.status} />
+                    {(project.cycleNumber ?? 1) > 1 && (
+                      <span className="inline-flex items-center gap-1 rounded-md border border-indigo-200/80 bg-indigo-50/80 px-2 py-0.5 text-[11px] font-semibold text-indigo-800">
+                        <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                        <span>
+                          {t(
+                            `รอบที่ ${project.cycleNumber ?? 2}`,
+                            `Cycle ${project.cycleNumber ?? 2}`,
+                          )}
+                        </span>
+                      </span>
+                    )}
                   </div>
                   <button
                     type="button"

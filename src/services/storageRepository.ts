@@ -1,6 +1,53 @@
 import { MOCK_ACCOUNTS, MOCK_SCHEDULE_SLOTS, createInitialMockStore } from '../data/mockData';
-import type { QualityProject, QualityStoreState, UploadedFileMeta, UserAccount } from '../types/quality';
-import { formatVersionLabel, migrateLegacyProject } from '../utils/workflowEngine';
+import type {
+  EvaluationFormConfig,
+  QualityProject,
+  QualityStoreState,
+  UploadedFileMeta,
+  UserAccount,
+} from '../types/quality';
+import { formatVersionLabel, migrateLegacyProject, createDefaultEvaluationConfig } from '../utils/workflowEngine';
+
+function normalizeEvaluationConfig(cfg?: EvaluationFormConfig): EvaluationFormConfig {
+  if (!cfg || !Array.isArray(cfg.sections) || cfg.sections.length === 0) {
+    return createDefaultEvaluationConfig();
+  }
+  const legacyKeys = new Set(['Value', 'Acceptable', 'Suitable', 'Feasible', 'Enduring']);
+  const hasLegacyFlatDimensions = cfg.sections.some(
+    (s) => legacyKeys.has(s.id) && (!s.subItems || s.subItems.length === 0),
+  );
+  if (hasLegacyFlatDimensions) {
+    const def = createDefaultEvaluationConfig();
+    const legacySecs = cfg.sections.filter((s) => legacyKeys.has(s.id));
+    const extraSecs = cfg.sections.filter((s) => !legacyKeys.has(s.id));
+    def.sections[0].subItems = legacySecs.map((s) => ({
+      id: s.id,
+      title: s.title,
+      description: s.description,
+      scoreType: s.scoreType,
+      maxScore: s.maxScore,
+      ratingOptions: s.ratingOptions,
+    }));
+    return {
+      ...def,
+      sections: [...def.sections, ...extraSecs],
+      programLevelTitle: cfg.programLevelTitle || def.programLevelTitle,
+      programLevelDescription: cfg.programLevelDescription || def.programLevelDescription,
+      programLevelOptions:
+        cfg.programLevelOptions && cfg.programLevelOptions.length > 0
+          ? cfg.programLevelOptions
+          : def.programLevelOptions,
+    };
+  }
+  if (cfg.programLevelTitle === 'เกณฑ์ระดับโครงการ & Simple (บังคับ)') {
+    return { ...cfg, programLevelTitle: defTitleFix() };
+  }
+  return cfg;
+}
+
+function defTitleFix() {
+  return 'เกณฑ์ระดับโครงการ';
+}
 import { clearUploadedFileBlobs } from './pdfDocumentService';
 
 const STORAGE_KEY = 'hospital_quality_center_demo_v1';
@@ -128,6 +175,7 @@ export class StorageRepository {
             ? json.state.scheduleSlots
             : structuredClone(MOCK_SCHEDULE_SLOTS),
           notifications: Array.isArray(json.state.notifications) ? json.state.notifications : [],
+          evaluationConfig: normalizeEvaluationConfig(json.state.evaluationConfig),
         },
       };
     } catch {
@@ -147,6 +195,7 @@ export class StorageRepository {
           accounts: state.accounts,
           scheduleSlots: state.scheduleSlots ?? [],
           notifications: state.notifications ?? [],
+          evaluationConfig: state.evaluationConfig ?? createDefaultEvaluationConfig(),
         }),
       });
       if (!res.ok) return undefined;
@@ -169,6 +218,7 @@ export class StorageRepository {
           accounts: freshState.accounts,
           scheduleSlots: freshState.scheduleSlots ?? [],
           notifications: freshState.notifications ?? [],
+          evaluationConfig: freshState.evaluationConfig ?? createDefaultEvaluationConfig(),
         }),
       });
       if (!res.ok) return undefined;
@@ -210,6 +260,7 @@ export class StorageRepository {
           ? parsed.scheduleSlots
           : structuredClone(MOCK_SCHEDULE_SLOTS),
         notifications: Array.isArray(parsed.notifications) ? parsed.notifications : [],
+        evaluationConfig: normalizeEvaluationConfig(parsed.evaluationConfig),
         currentUserId: parsed.currentUserId ?? null,
       };
     } catch {
