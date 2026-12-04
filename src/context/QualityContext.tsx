@@ -5,6 +5,7 @@ import type {
   AppNotification,
   AppointmentSlot,
   DimensionScoreMap,
+  EvaluationFormConfig,
   NotificationEventType,
   PageSlideReference,
   PdcaStep,
@@ -34,11 +35,12 @@ import {
   canUserSubmitFinal,
   canUserSubmitFull,
   computeEvaluationSummary,
+  createDefaultEvaluationConfig,
   detectAbstractFileType,
   detectAllowedPresentationFileType,
-  EVALUATION_DIMENSION_KEYS,
   formatVersionLabel,
   getApprovedWorkGroup,
+  getEvaluationConfigMaxTotal,
   getLatestStepVersionLabel,
   getNextStepVersionNumber,
   getStep1PlanApprovalProgress,
@@ -90,6 +92,7 @@ interface QualityContextValue {
   accounts: UserAccount[];
   scheduleSlots: ScheduleSlot[];
   notifications: AppNotification[];
+  evaluationConfig: EvaluationFormConfig;
   currentUser: UserAccount | null;
   loginAsAccount: (accountId: string) => ActionResult<UserAccount>;
   loginWithCredentials: (username: string, password: string) => ActionResult<UserAccount>;
@@ -179,17 +182,28 @@ interface QualityContextValue {
     input: Omit<ScheduleSlot, 'id' | 'createdBy' | 'createdAt'>,
   ) => ActionResult<ScheduleSlot>;
   deleteScheduleSlot: (slotId: string) => ActionResult<boolean>;
+  updateEvaluationConfig: (config: EvaluationFormConfig) => ActionResult<EvaluationFormConfig>;
+  resetEvaluationConfig: () => ActionResult<EvaluationFormConfig>;
 }
 
 const QualityContext = createContext<QualityContextValue | null>(null);
 
-function generateProjectCode(projects: QualityProject[]): string {
+function generateProjectCode(projects: QualityProject[], cycleNumber = 1): string {
   const existing = new Set(projects.map((p) => p.projectCode));
-  for (let i = projects.length + 1; i < projects.length + 200; i += 1) {
-    const code = `QC-2569-${String(i).padStart(3, '0')}`;
+  const sameCycleProjects = projects.filter((p) => (p.cycleNumber ?? 1) === cycleNumber);
+  let maxSeq = sameCycleProjects.length;
+  for (const p of sameCycleProjects) {
+    const m = p.projectCode.match(/QC-\d{4}-(?:\d)?(\d{3})(?:-C\d+)?$/i);
+    if (m) {
+      const seq = Number(m[1]);
+      if (Number.isFinite(seq) && seq > maxSeq) maxSeq = seq;
+    }
+  }
+  for (let seq = maxSeq + 1; seq < maxSeq + 200; seq += 1) {
+    const code = `QC-2569-${cycleNumber}${String(seq).padStart(3, '0')}`;
     if (!existing.has(code)) return code;
   }
-  return `QC-2569-${Date.now().toString().slice(-4)}`;
+  return `QC-2569-${cycleNumber}${Date.now().toString().slice(-3)}`;
 }
 
 export function QualityProvider({ children }: { children: ReactNode }) {
@@ -1126,10 +1140,9 @@ export function QualityProvider({ children }: { children: ReactNode }) {
 
     let newEvaluation: WorkingTeamEvaluation | undefined;
     if (decision === 'approved' && evaluation) {
-      const totalScore = EVALUATION_DIMENSION_KEYS.reduce(
-        (sum, key) => sum + (evaluation.scores[key]?.score ?? 0),
-        0,
-      );
+      const scoreValues = Object.values(evaluation.scores ?? {});
+      const totalScore = scoreValues.reduce((sum, entry) => sum + (entry?.score ?? 0), 0);
+      const maxTotalScore = getEvaluationConfigMaxTotal(store.evaluationConfig);
       newEvaluation = {
         id: `eval-${Date.now()}-${currentUser.id}`,
         judgeId: currentUser.id,
@@ -1137,6 +1150,7 @@ export function QualityProvider({ children }: { children: ReactNode }) {
         fileVersion: currentWorkVersion,
         scores: evaluation.scores,
         totalScore,
+        maxTotalScore,
         programLevel: evaluation.programLevel,
         comment: finalCommentText,
         submittedAt: now,
@@ -1750,11 +1764,11 @@ export function QualityProvider({ children }: { children: ReactNode }) {
     const updated = updateProjectWithNotifications(
       projectId,
       (p) => {
-        const summary = computeEvaluationSummary(p);
+        const summary = computeEvaluationSummary(p, store.evaluationConfig);
         const summaryLabel = summary
           ? ` (เกณฑ์ 2 ใน 3: ${summary.passingCount}/${summary.totalEvaluators} คน · ${
               summary.contestEligible ? 'ผ่าน' : 'ไม่ผ่าน'
-            } · คะแนนเฉลี่ย ${summary.averageTotalScore}/100)`
+            } · คะแนนเฉลี่ย ${summary.averageTotalScore}/${summary.maxTotalScore ?? 100})`
           : '';
         return {
           ...p,
@@ -1820,7 +1834,8 @@ export function QualityProvider({ children }: { children: ReactNode }) {
     if (target.status !== 'Closed') {
       return { ok: false, error: 'ต้องปิดโครงการ (Closed) ก่อนจึงจะส่งเข้าประกวดได้' };
     }
-    const summary = target.evaluationSummary ?? computeEvaluationSummary(target);
+    const summary =
+      target.evaluationSummary ?? computeEvaluationSummary(target, store.evaluationConfig);
     if (!summary?.contestEligible) {
       return {
         ok: false,
@@ -1883,13 +1898,13 @@ export function QualityProvider({ children }: { children: ReactNode }) {
     }
 
     const nextCycle = (target.cycleNumber ?? 1) + 1;
-    const baseCode = target.projectCode.replace(/-C\d+$/i, '');
+    const nextProjectCode = generateProjectCode(store.projects, nextCycle);
     const now = new Date().toISOString();
     const newProjectId = `proj-${Date.now()}`;
 
     const nextCycleProject: QualityProject = {
       id: newProjectId,
-      projectCode: `${baseCode}-C${nextCycle}`,
+      projectCode: nextProjectCode,
       title: target.title,
       category: target.category,
       department: target.department,
@@ -2099,6 +2114,46 @@ export function QualityProvider({ children }: { children: ReactNode }) {
     return { ok: true, data: newAcc };
   };
 
+  const evaluationConfig = store.evaluationConfig ?? createDefaultEvaluationConfig();
+
+  const updateEvaluationConfig = (
+    config: EvaluationFormConfig,
+  ): ActionResult<EvaluationFormConfig> => {
+    if (!currentUser || currentUser.role !== 'admin') {
+      return { ok: false, error: 'เฉพาะ Admin เท่านั้นที่สามารถแก้ไขเกณฑ์ประเมินได้' };
+    }
+    if (!config.sections || config.sections.length === 0) {
+      return { ok: false, error: 'ต้องมีหัวข้อเกณฑ์การประเมินอย่างน้อย 1 หัวข้อ' };
+    }
+    if (!config.programLevelOptions || config.programLevelOptions.length === 0) {
+      return { ok: false, error: 'ต้องมีเกณฑ์ระดับโครงการ (Simple) อย่างน้อย 1 ตัวเลือก' };
+    }
+    const nextConfig: EvaluationFormConfig = {
+      ...config,
+      updatedAt: new Date().toISOString(),
+    };
+    setStore((prev) => ({
+      ...prev,
+      evaluationConfig: nextConfig,
+    }));
+    return { ok: true, data: nextConfig };
+  };
+
+  const resetEvaluationConfig = (): ActionResult<EvaluationFormConfig> => {
+    if (!currentUser || currentUser.role !== 'admin') {
+      return { ok: false, error: 'เฉพาะ Admin เท่านั้นที่สามารถรีเซ็ตเกณฑ์ประเมินได้' };
+    }
+    const nextConfig: EvaluationFormConfig = {
+      ...createDefaultEvaluationConfig(),
+      updatedAt: new Date().toISOString(),
+    };
+    setStore((prev) => ({
+      ...prev,
+      evaluationConfig: nextConfig,
+    }));
+    return { ok: true, data: nextConfig };
+  };
+
   return (
     <QualityContext.Provider
       value={{
@@ -2106,6 +2161,7 @@ export function QualityProvider({ children }: { children: ReactNode }) {
         accounts: store.accounts,
         scheduleSlots: store.scheduleSlots ?? [],
         notifications: store.notifications ?? [],
+        evaluationConfig,
         currentUser,
         loginAsAccount,
         loginWithCredentials,
@@ -2137,6 +2193,8 @@ export function QualityProvider({ children }: { children: ReactNode }) {
         toggleAccountActive,
         addScheduleSlot,
         deleteScheduleSlot,
+        updateEvaluationConfig,
+        resetEvaluationConfig,
       }}
     >
       {children}

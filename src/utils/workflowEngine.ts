@@ -1,6 +1,9 @@
 import type {
   BackDestination,
+  EvaluationCriterionSection,
   EvaluationDimensionKey,
+  EvaluationFormConfig,
+  EvaluationRatingOption,
   EvaluationSummary,
   MedalTier,
   PdcaStep,
@@ -201,8 +204,8 @@ export const WORKFLOW_STATUS_LIST: WorkflowStatusMeta[] = [
     step: 4,
     stepLabel: 'Step 4: Closed',
     tone: 'emerald',
-    description: 'Admin ปิดโครงการและคำนวณผลเกณฑ์ 2 ใน 3 เรียบร้อยแล้ว นำผลงานขึ้นคลังและอัปเดตเหรียญระดับขั้นอัตโนมัติ',
-    enDescription: 'Project closed with 2/3 evaluation summary, archived to Repository, and department medals updated.',
+    description: 'Admin ปิดโครงการและคำนวณผลเกณฑ์ 2 ใน 3 เรียบร้อยแล้ว นำผลงานขึ้นคลังผลงานอัตโนมัติ',
+    enDescription: 'Project closed with 2/3 evaluation summary and archived to Repository.',
     responsibleRole: 'completed',
   },
 ];
@@ -447,6 +450,16 @@ export function migrateLegacyProject(project: QualityProject): QualityProject {
     migrated = {
       ...migrated,
       evaluationSummary: computeEvaluationSummary(migrated),
+    };
+  }
+
+  // Normalize 3-digit project codes (e.g. QC-2569-013 -> QC-2569-1013) to {cycle}{3-digit}
+  const cycleNum = migrated.cycleNumber ?? 1;
+  const threeDigitMatch = migrated.projectCode.match(/^(QC-\d{4}-)(\d{3})$/i);
+  if (threeDigitMatch) {
+    migrated = {
+      ...migrated,
+      projectCode: `${threeDigitMatch[1]}${cycleNum}${threeDigitMatch[2]}`,
     };
   }
 
@@ -706,12 +719,178 @@ export const PROGRAM_LEVEL_META: Record<
   },
 };
 
+export function createDefaultRatingOptions(maxScore = 20): EvaluationRatingOption[] {
+  const safeMax = Math.max(4, Math.round(maxScore));
+  return [
+    { id: 'excellent', label: 'ดีมาก', score: safeMax },
+    { id: 'good', label: 'ดี', score: Math.round(safeMax * 0.75) },
+    { id: 'fair', label: 'ปานกลาง', score: Math.round(safeMax * 0.5) },
+    { id: 'improve', label: 'ควรปรับปรุง', score: Math.round(safeMax * 0.25) },
+  ];
+}
+
+export const DEFAULT_RATING_OPTIONS: EvaluationRatingOption[] = createDefaultRatingOptions(20);
+
+export function getItemMaxScore(item: {
+  scoreType: 'numeric' | 'rating';
+  maxScore: number;
+  ratingOptions?: EvaluationRatingOption[];
+}): number {
+  if (item.scoreType === 'rating' && item.ratingOptions && item.ratingOptions.length > 0) {
+    return Math.max(0, ...item.ratingOptions.map((o) => Number(o.score) || 0));
+  }
+  return Math.max(0, Number(item.maxScore) || 0);
+}
+
+export function getSectionEffectiveMaxScore(section: EvaluationCriterionSection): number {
+  if (section.subItems && section.subItems.length > 0) {
+    if (section.scoreType === 'rating') {
+      return section.subItems.reduce(
+        (sum, sub) =>
+          sum +
+          getItemMaxScore({
+            scoreType: 'rating',
+            maxScore: sub.maxScore,
+            ratingOptions:
+              sub.ratingOptions && sub.ratingOptions.length > 0
+                ? sub.ratingOptions
+                : section.ratingOptions,
+          }),
+        0,
+      );
+    }
+    return section.subItems.reduce((sum, sub) => sum + Math.max(0, Number(sub.maxScore) || 0), 0);
+  }
+  return getItemMaxScore(section);
+}
+
+export function getEvaluationConfigMaxTotal(config?: EvaluationFormConfig): number {
+  if (!config || config.sections.length === 0) return 100;
+  return config.sections.reduce((sum, sec) => sum + getSectionEffectiveMaxScore(sec), 0);
+}
+
+export function getConfigItemLookup(
+  config?: EvaluationFormConfig,
+): Map<string, { id: string; title: string; maxScore: number }> {
+  const map = new Map<string, { id: string; title: string; maxScore: number }>();
+  if (!config) return map;
+  for (const sec of config.sections) {
+    if (sec.subItems && sec.subItems.length > 0) {
+      for (const sub of sec.subItems) {
+        const subMax =
+          sec.scoreType === 'rating'
+            ? getItemMaxScore({
+                scoreType: 'rating',
+                maxScore: sub.maxScore,
+                ratingOptions:
+                  sub.ratingOptions && sub.ratingOptions.length > 0
+                    ? sub.ratingOptions
+                    : sec.ratingOptions,
+              })
+            : Math.max(0, Number(sub.maxScore) || 0);
+        map.set(sub.id, {
+          id: sub.id,
+          title: sub.title,
+          maxScore: subMax,
+        });
+      }
+    } else {
+      map.set(sec.id, { id: sec.id, title: sec.title, maxScore: getItemMaxScore(sec) });
+    }
+  }
+  return map;
+}
+
+export function createDefaultEvaluationConfig(): EvaluationFormConfig {
+  return {
+    sections: [
+      {
+        id: 'sec-default-5d',
+        title: 'เกณฑ์ประเมินผลงานคุณภาพ 5 ด้าน (Working Team)',
+        description: 'กำหนดคำอธิบาย คะแนนสูงสุด และลำดับการแสดงผลสำหรับขั้นตอน STUDY - ประเมินคะแนน',
+        scoreType: 'numeric',
+        maxScore: 100,
+        subItems: [
+          {
+            id: 'Value',
+            title: 'Value (คุณค่าต่อผู้ป่วยและองค์กร)',
+            description: 'ความคุ้มค่าและผลกระทบเชิงบวกต่อคุณภาพบริการและความปลอดภัยผู้ป่วย',
+            scoreType: 'numeric',
+            maxScore: 20,
+            ratingOptions: createDefaultRatingOptions(20),
+          },
+          {
+            id: 'Acceptable',
+            title: 'Acceptable (การยอมรับจากผู้เกี่ยวข้อง)',
+            description: 'ความสอดคล้องกับมาตรฐานวิชาชีพและการยอมรับจากทีมสหสาขาวิชาชีพ',
+            scoreType: 'numeric',
+            maxScore: 20,
+            ratingOptions: createDefaultRatingOptions(20),
+          },
+          {
+            id: 'Suitable',
+            title: 'Suitable (ความเหมาะสมกับบริบท)',
+            description: 'ความเหมาะสมของแนวทางแก้ไขปัญหาต่อบริบทของหน่วยงานและโรงพยาบาล',
+            scoreType: 'numeric',
+            maxScore: 20,
+            ratingOptions: createDefaultRatingOptions(20),
+          },
+          {
+            id: 'Feasible',
+            title: 'Feasible (ความเป็นไปได้ในการปฏิบัติ)',
+            description: 'ความสามารถในการนำไปใช้จริงด้วยทรัพยากรและระยะเวลาที่มีอยู่',
+            scoreType: 'numeric',
+            maxScore: 20,
+            ratingOptions: createDefaultRatingOptions(20),
+          },
+          {
+            id: 'Enduring',
+            title: 'Enduring (ความยั่งยืนและการขยายผล)',
+            description: 'ความต่อเนื่องหลังสิ้นสุดโครงการและศักยภาพในการขยายผลสู่หน่วยงานอื่น',
+            scoreType: 'numeric',
+            maxScore: 20,
+            ratingOptions: createDefaultRatingOptions(20),
+          },
+        ],
+      },
+    ],
+    programLevelTitle: 'เกณฑ์ระดับโครงการ',
+    programLevelDescription:
+      'จำแนกระดับโครงการเพื่อตรวจสอบเกณฑ์ 2 ใน 3 สำหรับการคัดเลือกเข้าสู่เวทีประกวด (หัวข้อนี้เป็นเกณฑ์บังคับของระบบ)',
+    programLevelOptions: [
+      {
+        code: 'SIMPLE_INNOVATIVE',
+        label: PROGRAM_LEVEL_META.SIMPLE_INNOVATIVE.label,
+        passesTwoThirdsRule: PROGRAM_LEVEL_META.SIMPLE_INNOVATIVE.passesTwoThirdsRule,
+      },
+      {
+        code: 'CQI_INTERMEDIATE',
+        label: PROGRAM_LEVEL_META.CQI_INTERMEDIATE.label,
+        passesTwoThirdsRule: PROGRAM_LEVEL_META.CQI_INTERMEDIATE.passesTwoThirdsRule,
+      },
+      {
+        code: 'CQI_STRONGER',
+        label: PROGRAM_LEVEL_META.CQI_STRONGER.label,
+        passesTwoThirdsRule: PROGRAM_LEVEL_META.CQI_STRONGER.passesTwoThirdsRule,
+      },
+      {
+        code: 'R2R_RESEARCH',
+        label: PROGRAM_LEVEL_META.R2R_RESEARCH.label,
+        passesTwoThirdsRule: PROGRAM_LEVEL_META.R2R_RESEARCH.passesTwoThirdsRule,
+      },
+    ],
+  };
+}
+
 /**
- * Computes average 5-dimension scores and checks the 2/3 contest eligibility rule:
- * Evaluators choosing non-Simple levels (CQI_INTERMEDIATE, CQI_STRONGER, R2R_RESEARCH)
+ * Computes average criterion scores and checks the 2/3 contest eligibility rule:
+ * Evaluators choosing non-Simple levels (or options marked passesTwoThirdsRule: true)
  * must be >= ceil((totalEvaluators * 2) / 3).
  */
-export function computeEvaluationSummary(project: QualityProject): EvaluationSummary | undefined {
+export function computeEvaluationSummary(
+  project: QualityProject,
+  evaluationConfig?: EvaluationFormConfig,
+): EvaluationSummary | undefined {
   const rawEvaluations = project.evaluations ?? [];
   if (rawEvaluations.length === 0) return undefined;
 
@@ -743,13 +922,34 @@ export function computeEvaluationSummary(project: QualityProject): EvaluationSum
   const totalEvaluators = evaluations.length;
   if (totalEvaluators === 0) return undefined;
 
-  const sumScores: Record<EvaluationDimensionKey, number> = {
-    Value: 0,
-    Acceptable: 0,
-    Suitable: 0,
-    Feasible: 0,
-    Enduring: 0,
+  const defaultConfig = createDefaultEvaluationConfig();
+  const defaultItemMap = getConfigItemLookup(defaultConfig);
+  const configItemMap = getConfigItemLookup(evaluationConfig);
+
+  // Collect ordered unique criterion keys across evaluations + config (fallback to default 5)
+  const orderedKeys: string[] = [];
+  const seenKeys = new Set<string>();
+  const addKey = (key: string) => {
+    if (!seenKeys.has(key)) {
+      seenKeys.add(key);
+      orderedKeys.push(key);
+    }
   };
+
+  for (const ev of evaluations) {
+    for (const key of Object.keys(ev.scores ?? {})) {
+      addKey(key);
+    }
+  }
+  if (orderedKeys.length === 0) {
+    for (const item of (configItemMap.size > 0 ? configItemMap : defaultItemMap).values()) {
+      addKey(item.id);
+    }
+  }
+
+  const sumScores: Record<string, number> = {};
+  for (const key of orderedKeys) sumScores[key] = 0;
+
   const levelCounts: Record<ProgramLevel, number> = {
     SIMPLE_INNOVATIVE: 0,
     CQI_INTERMEDIATE: 0,
@@ -757,28 +957,55 @@ export function computeEvaluationSummary(project: QualityProject): EvaluationSum
     R2R_RESEARCH: 0,
   };
 
+  const passMap = new Map<ProgramLevel, boolean>();
+  if (evaluationConfig?.programLevelOptions) {
+    for (const opt of evaluationConfig.programLevelOptions) {
+      passMap.set(opt.code, opt.passesTwoThirdsRule);
+    }
+  }
+
   let totalSum = 0;
+  let maxTotalSum = 0;
+  let maxTotalCount = 0;
   let passingCount = 0;
 
   for (const ev of evaluations) {
-    for (const key of EVALUATION_DIMENSION_KEYS) {
-      sumScores[key] += ev.scores[key]?.score ?? 0;
+    for (const key of orderedKeys) {
+      sumScores[key] += ev.scores?.[key]?.score ?? 0;
     }
     totalSum += ev.totalScore;
+    if (typeof ev.maxTotalScore === 'number' && ev.maxTotalScore > 0) {
+      maxTotalSum += ev.maxTotalScore;
+      maxTotalCount += 1;
+    }
     levelCounts[ev.programLevel] = (levelCounts[ev.programLevel] ?? 0) + 1;
-    if (ev.programLevel !== 'SIMPLE_INNOVATIVE') {
+    const passes =
+      passMap.get(ev.programLevel) ??
+      PROGRAM_LEVEL_META[ev.programLevel]?.passesTwoThirdsRule ??
+      ev.programLevel !== 'SIMPLE_INNOVATIVE';
+    if (passes) {
       passingCount += 1;
     }
   }
 
   const round1 = (val: number) => Math.round(val * 10) / 10;
-  const averageScores: Record<EvaluationDimensionKey, number> = {
-    Value: round1(sumScores.Value / totalEvaluators),
-    Acceptable: round1(sumScores.Acceptable / totalEvaluators),
-    Suitable: round1(sumScores.Suitable / totalEvaluators),
-    Feasible: round1(sumScores.Feasible / totalEvaluators),
-    Enduring: round1(sumScores.Enduring / totalEvaluators),
-  };
+  const averageScores: Record<string, number> = {};
+  const sectionMeta: Array<{ id: string; title: string; maxScore: number }> = [];
+
+  for (const key of orderedKeys) {
+    averageScores[key] = round1(sumScores[key] / totalEvaluators);
+    const fromEval = evaluations.find((ev) => ev.scores?.[key])?.scores?.[key];
+    const fromConfig = configItemMap.get(key) ?? defaultItemMap.get(key);
+    const title = fromEval?.title ?? fromConfig?.title ?? key;
+    const maxScore = fromEval?.maxScore ?? fromConfig?.maxScore ?? 20;
+    sectionMeta.push({ id: key, title, maxScore });
+  }
+
+  const computedMaxTotal =
+    maxTotalCount > 0
+      ? round1(maxTotalSum / maxTotalCount)
+      : sectionMeta.reduce((sum, s) => sum + s.maxScore, 0) || 100;
+
   const averageTotalScore = round1(totalSum / totalEvaluators);
   const requiredPassingCount = Math.ceil((totalEvaluators * 2) / 3);
   const contestEligible = passingCount >= requiredPassingCount;
@@ -787,6 +1014,8 @@ export function computeEvaluationSummary(project: QualityProject): EvaluationSum
     fileVersion: targetVer,
     averageScores,
     averageTotalScore,
+    maxTotalScore: computedMaxTotal,
+    sectionMeta,
     totalEvaluators,
     passingCount,
     requiredPassingCount,
@@ -794,6 +1023,22 @@ export function computeEvaluationSummary(project: QualityProject): EvaluationSum
     levelCounts,
     computedAt: new Date().toISOString(),
   };
+}
+
+/** Returns the resulting ProgramLevel from the 2/3 rule summary. */
+export function getSummaryProgramLevel(summary: EvaluationSummary): ProgramLevel {
+  if (!summary.contestEligible) return 'SIMPLE_INNOVATIVE';
+  const passingOrder: ProgramLevel[] = ['R2R_RESEARCH', 'CQI_STRONGER', 'CQI_INTERMEDIATE'];
+  let bestLevel: ProgramLevel = 'CQI_INTERMEDIATE';
+  let bestCount = -1;
+  for (const lvl of passingOrder) {
+    const count = summary.levelCounts?.[lvl] ?? 0;
+    if (count > bestCount) {
+      bestCount = count;
+      bestLevel = lvl;
+    }
+  }
+  return bestLevel;
 }
 
 // ======================================================

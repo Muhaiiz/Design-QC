@@ -27,6 +27,8 @@ import {
   computeEvaluationSummary,
   formatThaiDateTime,
   getProjectQueuePosition,
+  getSummaryProgramLevel,
+  PROGRAM_LEVEL_META,
   sortQueueOldestFirst,
 } from '../utils/workflowEngine';
 
@@ -187,7 +189,7 @@ export function UserDashboardPage() {
 
       {/* Action Required Strip */}
       {actionRequiredProjects.length > 0 && (
-        <div className="rounded-2xl border border-amber-200/80 bg-gradient-to-r from-amber-50/70 via-white to-white p-4 shadow-2xs sm:p-5">
+        <div className="rounded-2xl border border-amber-200/60 bg-amber-50/35 p-4 shadow-2xs sm:p-5">
           <div className="flex items-center justify-between gap-2">
             <p className="flex items-center gap-2 text-xs font-bold text-amber-900">
               <AlertCircle className="h-4 w-4 text-amber-600" aria-hidden="true" />
@@ -231,7 +233,7 @@ export function UserDashboardPage() {
                       <button
                         type="button"
                         onClick={primaryAction.onClick}
-                        className={BTN.primarySm}
+                        className={BTN.actionBlueSm}
                       >
                         {primaryAction.icon}
                         <span>{primaryAction.label}</span>
@@ -291,8 +293,6 @@ export function UserDashboardPage() {
           <div className="divide-y divide-navy-100">
             {activeQueueProjects.map((project) => {
               const action = getPrimaryAction(project);
-              const currentCycle =
-                (project as QualityProject & { cycleNumber?: number }).cycleNumber ?? 1;
               const isRevision =
                 project.status === 'Abstract Revision Required' ||
                 project.status === 'Full Submission Revision Required' ||
@@ -320,9 +320,6 @@ export function UserDashboardPage() {
                       </span>
                       <span className="rounded bg-navy-50 px-1.5 py-0.5 text-[11px] font-semibold text-navy-800">
                         {project.category}
-                      </span>
-                      <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700 tabular-nums">
-                        Cycle {currentCycle}
                       </span>
                       <StepTextLabel step={project.currentStep} />
                       <StatusBadge status={project.status} />
@@ -388,7 +385,6 @@ export function UserDashboardPage() {
           <div className="divide-y divide-navy-100">
             {closedProjects.map((project) => {
               const summary = project.evaluationSummary ?? computeEvaluationSummary(project);
-              const cycleNum = project.cycleNumber ?? 1;
               const hasNextCycle = projects.some((p) => p.previousCycleProjectId === project.id);
               return (
                 <div
@@ -400,13 +396,10 @@ export function UserDashboardPage() {
                       <span className="rounded-md bg-crimson-50 px-2 py-0.5 font-mono text-xs font-bold text-crimson-700 ring-1 ring-crimson-200/70 tabular-nums">
                         {project.projectCode}
                       </span>
-                      <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
-                        Cycle {cycleNum}
-                      </span>
                       {summary && (
                         <>
                           <span className="rounded bg-navy-900 px-2 py-0.5 font-mono text-[11px] font-bold text-white tabular-nums">
-                            {t(`เฉลี่ย ${summary.averageTotalScore}/100`, `Avg ${summary.averageTotalScore}/100`)}
+                            {t(`คะแนน ${summary.averageTotalScore}/100`, `Score ${summary.averageTotalScore}/100`)}
                           </span>
                           <span
                             className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
@@ -417,10 +410,10 @@ export function UserDashboardPage() {
                           >
                             {summary.contestEligible
                               ? t(
-                                  `ผ่านเกณฑ์ 2 ใน 3 (${summary.passingCount}/${summary.totalEvaluators})`,
-                                  `Pass 2/3 (${summary.passingCount}/${summary.totalEvaluators})`,
+                                  PROGRAM_LEVEL_META[getSummaryProgramLevel(summary)].shortLabel,
+                                  PROGRAM_LEVEL_META[getSummaryProgramLevel(summary)].enLabel,
                                 )
-                              : t('ไม่ผ่านเกณฑ์', 'Not Passed')}
+                              : 'Simple / Innovative'}
                           </span>
                         </>
                       )}

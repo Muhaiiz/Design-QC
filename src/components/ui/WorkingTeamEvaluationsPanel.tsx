@@ -1,4 +1,4 @@
-import { Award, CheckCircle2, ClipboardList, XCircle } from 'lucide-react';
+import { Award, CheckCircle2, ClipboardList } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 import type { QualityProject } from '../../types/quality';
 import {
@@ -6,6 +6,7 @@ import {
   PROGRAM_LEVEL_META,
   computeEvaluationSummary,
   formatThaiDateTime,
+  getSummaryProgramLevel,
 } from '../../utils/workflowEngine';
 
 export function WorkingTeamEvaluationsPanel({ project }: { project: QualityProject }) {
@@ -84,51 +85,58 @@ export function WorkingTeamEvaluationsPanel({ project }: { project: QualityProje
           <div className="flex flex-wrap items-center gap-2">
             <span className="rounded-lg bg-navy-900 px-2.5 py-1 font-mono text-xs font-bold text-white tabular-nums">
               {t(
-                `คะแนนเฉลี่ยรวม ${summary.averageTotalScore} / 100`,
-                `Avg Total ${summary.averageTotalScore} / 100`,
+                `คะแนนเฉลี่ยรวม ${summary.averageTotalScore} / ${summary.maxTotalScore ?? 100}`,
+                `Avg Total ${summary.averageTotalScore} / ${summary.maxTotalScore ?? 100}`,
               )}
             </span>
             <span
               className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold ${
                 summary.contestEligible
                   ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200'
-                  : 'bg-rose-50 text-rose-800 ring-1 ring-rose-200'
+                  : 'bg-amber-50 text-amber-800 ring-1 ring-amber-200'
               }`}
             >
-              {summary.contestEligible ? (
+              {summary.contestEligible && (
                 <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
-              ) : (
-                <XCircle className="h-3.5 w-3.5 text-rose-600" aria-hidden="true" />
               )}
               <span>
                 {summary.contestEligible
                   ? t(
-                      `ผ่านเกณฑ์ 2 ใน 3 (${summary.passingCount}/${summary.totalEvaluators} คน) · ส่งประกวดได้`,
-                      `Pass 2/3 (${summary.passingCount}/${summary.totalEvaluators}) · Contest Eligible`,
+                      PROGRAM_LEVEL_META[getSummaryProgramLevel(summary)].shortLabel,
+                      PROGRAM_LEVEL_META[getSummaryProgramLevel(summary)].enLabel,
                     )
-                  : t('ไม่ผ่านเกณฑ์', 'Not Passed')}
+                  : 'Simple / Innovative'}
               </span>
             </span>
           </div>
         )}
       </div>
 
-      {/* Averaged 5 Dimensions */}
-      {summary && (
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-          {EVALUATION_DIMENSION_KEYS.map((key) => (
-            <div
-              key={key}
-              className="rounded-lg border border-slate-200/80 bg-slate-50/70 px-3 py-2"
-            >
-              <p className="text-[11px] font-semibold text-slate-600">{key}</p>
-              <p className="font-mono text-sm font-bold text-navy-950 tabular-nums">
-                {summary.averageScores[key]} <span className="text-[11px] font-normal text-slate-400">/ 20</span>
-              </p>
-            </div>
-          ))}
-        </div>
-      )}
+      {/* Averaged Criteria */}
+      {summary && (() => {
+        const displaySections =
+          summary.sectionMeta && summary.sectionMeta.length > 0
+            ? summary.sectionMeta
+            : EVALUATION_DIMENSION_KEYS.map((k) => ({ id: k, title: k, maxScore: 20 }));
+        return (
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+            {displaySections.map((sec) => (
+              <div
+                key={sec.id}
+                className="rounded-lg border border-slate-200/80 bg-slate-50/70 px-3 py-2"
+              >
+                <p className="truncate text-[11px] font-semibold text-slate-600" title={sec.title}>
+                  {sec.title}
+                </p>
+                <p className="font-mono text-sm font-bold text-navy-950 tabular-nums">
+                  {summary.averageScores[sec.id] ?? 0}{' '}
+                  <span className="text-[11px] font-normal text-slate-400">/ {sec.maxScore}</span>
+                </p>
+              </div>
+            ))}
+          </div>
+        );
+      })()}
 
       {/* Individual Judges Breakdown */}
       <div className="space-y-3">
@@ -163,7 +171,7 @@ export function WorkingTeamEvaluationsPanel({ project }: { project: QualityProje
 
                 <div className="flex items-center gap-2.5">
                   <span className="rounded-md bg-navy-900 px-2 py-0.5 font-mono text-xs font-bold text-white tabular-nums">
-                    {ev.totalScore} / 100
+                    {ev.totalScore} / {ev.maxTotalScore ?? 100}
                   </span>
                   <span className="text-[11px] text-slate-400 tabular-nums">
                     {formatThaiDateTime(ev.submittedAt, lang)}
@@ -171,18 +179,36 @@ export function WorkingTeamEvaluationsPanel({ project }: { project: QualityProje
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-                {EVALUATION_DIMENSION_KEYS.map((key) => {
-                  const entry = ev.scores[key];
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {Object.entries(ev.scores ?? {}).map(([key, entry]) => {
+                  const subEntries = entry?.subScores ? Object.entries(entry.subScores) : [];
                   return (
                     <div
                       key={key}
-                      className="flex items-center justify-between gap-1 rounded-lg border border-slate-200/80 bg-white px-2.5 py-2 text-xs"
+                      className="rounded-lg border border-slate-200/80 bg-white px-2.5 py-2 text-xs space-y-1"
                     >
-                      <span className="font-semibold text-slate-700">{key}</span>
-                      <span className="font-mono font-bold text-navy-950 tabular-nums">
-                        {entry?.score ?? 0}/20
-                      </span>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate font-semibold text-slate-700" title={entry?.title ?? key}>
+                          {entry?.title ?? key}
+                        </span>
+                        <span className="shrink-0 font-mono font-bold text-navy-950 tabular-nums">
+                          {entry?.ratingLabel ? `${entry.ratingLabel} (${entry?.score ?? 0})` : `${entry?.score ?? 0}/${entry?.maxScore ?? 20}`}
+                        </span>
+                      </div>
+                      {subEntries.length > 0 && (
+                        <div className="space-y-0.5 border-t border-slate-100 pt-1 text-[11px] text-slate-500">
+                          {subEntries.map(([subId, subVal]) => (
+                            <div key={subId} className="flex items-center justify-between gap-2">
+                              <span className="truncate">{subVal.title ?? subId}</span>
+                              <span className="shrink-0 font-mono font-semibold text-navy-800">
+                                {subVal.ratingLabel
+                                  ? `${subVal.ratingLabel} (${subVal.score})`
+                                  : `${subVal.score}/${subVal.maxScore ?? 10}`}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   );
                 })}

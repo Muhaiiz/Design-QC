@@ -36,8 +36,6 @@ import {
   canUserEditAbstract,
   detectAbstractFileType,
   formatFileSize,
-  formatVersionLabel,
-  getNextStepVersionNumber,
 } from '../utils/workflowEngine';
 
 interface SelectedAbstractFile {
@@ -533,21 +531,13 @@ export function UserEditAbstractPage() {
         <TeamMembersTableInput members={memberDetails} onChange={setMemberDetails} />
 
         <div className="rounded-2xl border border-indigo-200/80 bg-indigo-50/40 p-4 space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <label
-              htmlFor="editAiSummary"
-              className="flex items-center gap-1.5 text-sm font-semibold text-navy-950"
-            >
-              <Sparkles className="h-4 w-4 text-indigo-600" aria-hidden="true" />
-              <span>{t('บทสรุปเนื้อหาโครงการแบบสั้น (AI Summary)', 'Short AI Project Summary')}</span>
-            </label>
-            <span className="rounded-md bg-navy-900 px-2 py-0.5 font-mono text-[10px] font-bold text-white">
-              {t(
-                `ไฟล์ใหม่จะบันทึกเป็น ${formatVersionLabel(1, getNextStepVersionNumber(project, 1), project.cycleNumber ?? 1)}`,
-                `New upload saves as ${formatVersionLabel(1, getNextStepVersionNumber(project, 1), project.cycleNumber ?? 1)}`,
-              )}
-            </span>
-          </div>
+          <label
+            htmlFor="editAiSummary"
+            className="flex items-center gap-1.5 text-sm font-semibold text-navy-950"
+          >
+            <Sparkles className="h-4 w-4 text-indigo-600" aria-hidden="true" />
+            <span>{t('บทสรุปเนื้อหาโครงการแบบสั้น (AI Summary)', 'Short AI Project Summary')}</span>
+          </label>
           <textarea
             id="editAiSummary"
             rows={3}
