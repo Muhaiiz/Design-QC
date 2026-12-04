@@ -35,7 +35,7 @@ export function ProfilePage() {
 
   const dashboardPath =
     currentUser.role === 'admin'
-      ? '/admin/dashboard'
+      ? '/admin/home'
       : currentUser.role === 'judge'
         ? '/judge/dashboard'
         : '/user/dashboard';

@@ -173,7 +173,7 @@ export function LandingPage() {
 
   const dashboardPath = currentUser
     ? currentUser.role === 'admin'
-      ? '/admin/dashboard'
+      ? '/admin/home'
       : currentUser.role === 'judge'
         ? '/judge/dashboard'
         : '/user/dashboard'

@@ -203,7 +203,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const dashboardPath =
     role === 'admin'
-      ? '/admin/dashboard'
+      ? '/admin/home'
       : role === 'judge'
         ? '/judge/dashboard'
         : '/user/dashboard';

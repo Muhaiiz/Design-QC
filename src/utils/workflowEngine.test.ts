@@ -543,7 +543,7 @@ test('Initial Mock Store migrates all 12 projects cleanly with zero numeric scor
   assert.equal(formatVersionLabel(1, 1, 2), 'Plan v2.1');
   assert.equal(formatVersionLabel(2, 3), 'Result v1.3');
   assert.equal(formatVersionLabel(2, 3, 2), 'Result v2.3');
-  assert.equal(getBackDestination('admin', '/admin/projects/1').to, '/admin/dashboard');
+  assert.equal(getBackDestination('admin', '/admin/projects/1').to, '/admin/home');
   assert.equal(searchPublicProjects(initial.projects, 'qc-2569-1001').length, 1);
 });
 

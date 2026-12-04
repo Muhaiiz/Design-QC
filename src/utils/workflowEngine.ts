@@ -1324,8 +1324,8 @@ export function getBackDestination(
       label: lang === 'en' ? 'Submitter Dashboard' : 'แดชบอร์ดผู้ส่งผลงาน',
     },
     admin: {
-      to: '/admin/dashboard',
-      label: lang === 'en' ? 'Admin Dashboard' : 'แดชบอร์ดผู้ดูแลระบบ',
+      to: '/admin/home',
+      label: lang === 'en' ? 'Admin Home' : 'หน้าหลักผู้ดูแลระบบ',
     },
     judge: {
       to: '/judge/dashboard',

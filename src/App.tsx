@@ -54,7 +54,7 @@ function ScrollToTop() {
 }
 
 function getDefaultDashboard(role: UserRole): string {
-  if (role === 'admin') return '/admin/dashboard';
+  if (role === 'admin') return '/admin/home';
   if (role === 'judge') return '/judge/dashboard';
   return '/user/dashboard';
 }

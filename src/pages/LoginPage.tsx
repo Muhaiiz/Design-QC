@@ -63,7 +63,7 @@ export function LoginPage() {
   const navigateByRole = (role: UserRole) => {
     navigate(
       role === 'admin'
-        ? '/admin/dashboard'
+        ? '/admin/home'
         : role === 'judge'
           ? '/judge/dashboard'
           : '/user/dashboard',
