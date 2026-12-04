@@ -1,4 +1,4 @@
-import { Check, ChevronDown, Languages } from 'lucide-react';
+import { Check, Languages } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useLanguage, type Language } from '../../context/LanguageContext';
 
@@ -40,16 +40,10 @@ export function LanguageSwitcher() {
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label="Switch language"
-        className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold text-navy-800 transition-colors hover:bg-slate-100 hover:text-navy-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy-900"
+        className="inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-semibold text-navy-800 transition-colors hover:bg-slate-100 hover:text-navy-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy-900"
       >
         <Languages className="h-4 w-4 text-slate-500" aria-hidden="true" />
         <span className="tracking-wide">{currentShort}</span>
-        <ChevronDown
-          className={`h-3.5 w-3.5 text-slate-400 transition-transform duration-150 ${
-            open ? 'rotate-180' : ''
-          }`}
-          aria-hidden="true"
-        />
       </button>
 
       {open && (

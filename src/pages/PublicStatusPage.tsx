@@ -1,7 +1,4 @@
 import {
-  ArrowLeft,
-  ArrowRight,
-  Calendar,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -10,11 +7,10 @@ import {
   Eye,
   FileText,
   Lock,
-  MessageSquareText,
   Search,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { motion } from 'motion/react';
+import { useMemo, useState, type MouseEvent } from 'react';
 import { BrandLogo } from '../components/ui/BrandLogo';
 import { PdfPreviewModal } from '../components/ui/PdfPreviewModal';
 import { ProjectTimelineTracker } from '../components/ui/ProjectTimelineTracker';
@@ -26,16 +22,13 @@ import { useQuality } from '../context/QualityContext';
 import { downloadProjectDocument } from '../services/pdfDocumentService';
 import type { QualityProject, UploadedFileMeta } from '../types/quality';
 import {
-  PDCA_STEPS_META,
   canAccessProjectFiles,
   formatFileSize,
-  formatThaiDate,
   formatThaiDateTime,
   searchPublicProjects,
 } from '../utils/workflowEngine';
 
 export function PublicStatusPage() {
-  const navigate = useNavigate();
   const { lang, t } = useLanguage();
   const { projects, currentUser } = useQuality();
   const [searchQuery, setSearchQuery] = useState('');
@@ -44,6 +37,14 @@ export function PublicStatusPage() {
     project: QualityProject;
     file: UploadedFileMeta;
   } | null>(null);
+  const [spotlight, setSpotlight] = useState({ x: 50, y: 40, active: false });
+
+  const handleHeroMouseMove = (e: MouseEvent<HTMLElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = ((e.clientX - rect.left) / rect.width) * 100;
+    const y = ((e.clientY - rect.top) / rect.height) * 100;
+    setSpotlight({ x, y, active: true });
+  };
 
   const toggleExpand = (projectId: string) => {
     setExpandedIds((prev) =>
@@ -56,111 +57,167 @@ export function PublicStatusPage() {
     () => searchPublicProjects(projects, searchQuery),
     [projects, searchQuery],
   );
+  const recentProjects = useMemo(
+    () =>
+      [...projects]
+        .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())
+        .slice(0, 3),
+    [projects],
+  );
 
   return (
     <div className="flex min-h-screen flex-col bg-[#F6F8FB] text-navy-950">
       {/* Sticky Top Navbar */}
       <PublicNavbar active="status" />
 
-      <main className="flex-1 py-10 sm:py-14">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="mx-auto max-w-3xl">
-            <div className="mb-6">
-              <button type="button" onClick={() => navigate('/')} className={BTN.secondary}>
-                <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{t('ย้อนกลับหน้าหลัก', 'Back to Home')}</span>
-              </button>
-            </div>
-          </div>
-          <div className="mx-auto max-w-3xl text-center">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-xs font-bold text-crimson-700 shadow-2xs ring-1 ring-crimson-200/70">
-              <ClipboardCheck className="h-3.5 w-3.5" aria-hidden="true" />
-              {t('ตรวจสอบสถานะสาธารณะ · ไม่ต้องเข้าสู่ระบบ', 'Public Status Lookup · No Sign-in Required')}
-            </span>
-            <h1 className="mt-3 text-2xl font-bold tracking-tight text-navy-950 sm:text-3xl">
-              {t('ค้นหาและตรวจสอบสถานะผลงานพัฒนาคุณภาพ', 'Search & Check Quality Project Status')}
-            </h1>
-            <p className="mt-2 text-sm text-slate-600 sm:text-base">
-              {t(
-                'บุคลากรและผู้สนใจสามารถค้นหาสถานะปัจจุบัน ขั้นตอน PDCA และเปิดดูเอกสาร PDF ได้ทันที',
-                'Staff and visitors can search current status, PDCA progress, and view PDF documents.',
-              )}
-            </p>
+      <main className="flex-1">
+        {/* Deep Navy Hero Search Section */}
+        <section
+          onMouseMove={handleHeroMouseMove}
+          onMouseLeave={() => setSpotlight((prev) => ({ ...prev, active: false }))}
+          className="relative overflow-hidden border-b border-navy-900/20 bg-gradient-to-br from-[#08162C] via-[#112B54] to-[#1C437D] pt-8 pb-12 text-white sm:pt-10 sm:pb-16"
+        >
+          {/* Mouse-follow Interactive Spotlight */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 transition-opacity duration-300"
+            style={{
+              opacity: spotlight.active ? 1 : 0,
+              background: `radial-gradient(420px circle at ${spotlight.x}% ${spotlight.y}%, rgba(255,255,255,0.13), transparent 70%)`,
+            }}
+          />
+          {/* Subtle Ambient Glow & Dot Mesh */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-24 left-1/4 h-72 w-72 rounded-full bg-sky-400/15 blur-3xl"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-16 bottom-0 h-72 w-72 rounded-full bg-crimson-600/20 blur-3xl"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 opacity-20"
+            style={{
+              backgroundImage:
+                'radial-gradient(rgba(255,255,255,0.22) 1px, transparent 1px)',
+              backgroundSize: '24px 24px',
+            }}
+          />
 
-            {/* Centered Search Bar */}
-            <div className="mt-6">
-              <label htmlFor="public-project-search" className="sr-only">
-                {t('ค้นหาด้วยรหัสโครงการ หรือ ชื่อโครงการ', 'Search by project code or title')}
-              </label>
-              <div className="flex items-center rounded-2xl border border-navy-200/90 bg-white p-1.5 shadow-[0_12px_32px_-14px_rgba(9,24,48,0.18)] transition-all duration-150 focus-within:border-navy-800 focus-within:ring-4 focus-within:ring-navy-900/10">
-                <Search className="ml-3 h-5 w-5 shrink-0 text-navy-500" aria-hidden="true" />
-                <input
-                  id="public-project-search"
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder={t(
-                    'กรอกรหัสโครงการ (เช่น QC-2569-001) หรือ ชื่อโครงการ...',
-                    'Enter project code (e.g. QC-2569-001) or title...',
-                  )}
-                  autoFocus
-                  className="min-h-[44px] w-full bg-transparent px-3 py-2 text-sm text-navy-950 placeholder:text-slate-400 focus:outline-none sm:text-base"
-                />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchQuery('')}
-                    aria-label={t('ล้างคำค้นหา', 'Clear search')}
-                    className="mr-1 shrink-0 cursor-pointer rounded-xl px-3 py-2 text-xs font-semibold text-slate-500 transition-colors hover:bg-navy-50 hover:text-navy-900"
-                  >
-                    {t('ล้างคำค้นหา', 'Clear')}
-                  </button>
+          <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+            <motion.div
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.4, ease: 'easeOut' }}
+              className="mx-auto max-w-3xl text-center"
+            >
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3.5 py-1.5 text-xs font-medium text-navy-100 backdrop-blur-xs">
+                <ClipboardCheck className="h-3.5 w-3.5 text-sky-300" aria-hidden="true" />
+                {t('ตรวจสอบสถานะสาธารณะ · ไม่ต้องเข้าสู่ระบบ', 'Public Status Lookup · No Sign-in Required')}
+              </span>
+              <h1 className="mt-4 text-2xl font-bold tracking-tight text-white sm:text-4xl">
+                {t('ค้นหาและตรวจสอบสถานะผลงานพัฒนาคุณภาพ', 'Search & Check Quality Project Status')}
+              </h1>
+              <p className="mt-2.5 text-sm leading-relaxed text-navy-100/85 sm:text-base">
+                {t(
+                  'ค้นหาสถานะปัจจุบัน ความคืบหน้าตามวงจร PDCA กำหนดการนัดหมาย และเปิดดูเอกสาร PDF ได้ทันที',
+                  'Search current status, PDCA progress, presentation schedules, and view PDF documents.',
                 )}
-              </div>
+              </p>
 
-              <div className="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-slate-500">
-                <span>
-                  {t('รองรับรหัสโครงการบางส่วน (เช่น ', 'Supports partial project code (e.g. ')}
-                  <span className="font-mono font-semibold text-navy-800">QC-2569</span>
-                  {t(') หรือคำสำคัญในชื่อโครงการ', ') or keywords in the project title')}
-                </span>
-                {trimmedQuery && (
-                  <span className="rounded-md bg-white px-2.5 py-0.5 font-semibold text-navy-800 ring-1 ring-navy-200/80 tabular-nums">
-                    {t(
-                      `พบ ${matchedProjects.length} จาก ${projects.length} โครงการ`,
-                      `Found ${matchedProjects.length} of ${projects.length} projects`,
+              {/* Elevated Search Bar */}
+              <div className="mt-7">
+                <label htmlFor="public-project-search" className="sr-only">
+                  {t('ค้นหาด้วยรหัสโครงการ หรือ ชื่อโครงการ', 'Search by project code or title')}
+                </label>
+                <div className="flex items-center rounded-2xl border border-white/25 bg-white p-1.5 shadow-[0_24px_60px_-15px_rgba(0,0,0,0.5)] transition-all duration-150 focus-within:ring-4 focus-within:ring-sky-400/25">
+                  <Search className="ml-3.5 h-5 w-5 shrink-0 text-navy-500" aria-hidden="true" />
+                  <input
+                    id="public-project-search"
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder={t(
+                      'กรอกรหัสโครงการ (เช่น QC-2569-001) หรือ ชื่อโครงการ...',
+                      'Enter project code (e.g. QC-2569-001) or title...',
                     )}
-                  </span>
-                )}
-              </div>
-            </div>
-          </div>
+                    autoFocus
+                    className="min-h-[46px] w-full bg-transparent px-3.5 py-2 text-sm text-navy-950 placeholder:text-slate-400 focus:outline-none sm:text-base"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery('')}
+                      aria-label={t('ล้างคำค้นหา', 'Clear search')}
+                      className="mr-1 shrink-0 cursor-pointer rounded-xl px-3 py-2 text-xs font-semibold text-slate-500 transition-colors hover:bg-navy-50 hover:text-navy-900"
+                    >
+                      {t('ล้างคำค้นหา', 'Clear')}
+                    </button>
+                  )}
+                </div>
 
+                {/* Quick Search Hints & Result Count */}
+                <div className="mt-3.5 flex flex-wrap items-center justify-center gap-2 text-xs text-navy-100/80">
+                  <span>{t('ลองค้นหา:', 'Try searching:')}</span>
+                  {['QC-2569', ...recentProjects.slice(0, 2).map((p) => p.projectCode)].map(
+                    (hint) => (
+                      <button
+                        key={hint}
+                        type="button"
+                        onClick={() => setSearchQuery(hint)}
+                        className="cursor-pointer rounded-lg border border-white/15 bg-white/10 px-2.5 py-1 font-mono text-[11px] font-semibold text-white transition-colors hover:border-white/35 hover:bg-white/20"
+                      >
+                        {hint}
+                      </button>
+                    ),
+                  )}
+                  {trimmedQuery && (
+                    <span className="ml-1 rounded-full border border-emerald-400/30 bg-emerald-500/20 px-3 py-1 font-semibold text-emerald-200 tabular-nums">
+                      {t(
+                        `พบ ${matchedProjects.length} จาก ${projects.length} โครงการ`,
+                        `Found ${matchedProjects.length} of ${projects.length} projects`,
+                      )}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </motion.div>
+          </div>
+        </section>
+
+        <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 sm:py-12 lg:px-8">
           {/* Search Results */}
           {trimmedQuery && (
-            <div className="mt-8">
+            <div>
               {matchedProjects.length === 0 ? (
-                <div className="mx-auto max-w-3xl rounded-xl border border-navy-200 bg-white px-6 py-8 text-center">
-                  <p className="text-sm font-bold text-navy-950">
+                <div className="mx-auto max-w-2xl rounded-2xl border border-navy-200/80 bg-white px-6 py-12 text-center shadow-xs">
+                  <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-navy-50 text-navy-600">
+                    <Search className="h-5 w-5" aria-hidden="true" />
+                  </div>
+                  <p className="mt-4 text-base font-bold text-navy-950">
                     {t(
                       `ไม่พบโครงการที่ตรงกับคำค้นหา “${trimmedQuery}”`,
                       `No projects matching “${trimmedQuery}”`,
                     )}
                   </p>
-                  <p className="mt-1 text-xs text-slate-500">
+                  <p className="mt-1.5 text-xs text-slate-500">
                     {t(
                       'ตรวจสอบรหัสโครงการหรือลองค้นหาด้วยคำสำคัญสั้นลง',
                       'Check the project code or try a shorter keyword.',
                     )}
                   </p>
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    className={`mt-5 ${BTN.secondarySm}`}
+                  >
+                    {t('ล้างคำค้นหา', 'Clear search')}
+                  </button>
                 </div>
               ) : (
                 <div className="space-y-4">
-                  {matchedProjects.map((project) => {
-                    const latestComment =
-                      project.comments.length > 0
-                        ? project.comments[project.comments.length - 1]
-                        : null;
+                  {matchedProjects.map((project, idx) => {
                     const finalFiles = project.finalSubmissionFiles?.length
                       ? project.finalSubmissionFiles
                       : project.finalSubmissionFile
@@ -199,9 +256,12 @@ export function PublicStatusPage() {
                     const isExpanded = expandedIds.includes(project.id);
 
                     return (
-                      <article
+                      <motion.article
                         key={project.id}
-                        className="overflow-hidden rounded-2xl border border-navy-200/80 bg-white shadow-[0_10px_30px_-18px_rgba(9,24,48,0.16)]"
+                        initial={{ opacity: 0, y: 12 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.25, delay: Math.min(idx * 0.04, 0.2) }}
+                        className="overflow-hidden rounded-2xl border border-navy-200/80 bg-white shadow-[0_12px_32px_-18px_rgba(9,24,48,0.18)] transition-shadow hover:shadow-[0_18px_40px_-18px_rgba(9,24,48,0.24)]"
                       >
                         {/* Card Header */}
                         <div
@@ -261,150 +321,6 @@ export function PublicStatusPage() {
                             viewerRole={currentUser?.role ?? 'user'}
                             singleProjectMode
                           />
-
-                          {/* Compact 4-Step PDCA Progress Strip */}
-                          <div>
-                            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                              <span className="text-xs font-bold text-navy-900">
-                                {t(
-                                  'ความคืบหน้า Workflow PDCA 4 ขั้นตอน',
-                                  '4-Step PDCA Workflow Progress',
-                                )}
-                              </span>
-                              <span className="font-mono text-xs font-bold text-crimson-600 tabular-nums">
-                                {t(
-                                  `ขั้นตอนปัจจุบัน: Step ${project.currentStep} / 4`,
-                                  `Current Step: ${project.currentStep} / 4`,
-                                )}
-                              </span>
-                            </div>
-                            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-                              {PDCA_STEPS_META.map((item) => {
-                                const isClosedAll = project.status === 'Closed';
-                                const isCompleted = isClosedAll || item.step < project.currentStep;
-                                const isCurrent = !isClosedAll && item.step === project.currentStep;
-
-                                return (
-                                  <div
-                                    key={item.step}
-                                    className={`flex items-start gap-3 rounded-xl border px-3.5 py-3 transition-colors ${
-                                      isCurrent
-                                        ? 'border-navy-900 bg-navy-900 text-white'
-                                        : isCompleted
-                                          ? 'border-navy-200/80 bg-navy-50/55 text-navy-950'
-                                          : 'border-slate-200/80 bg-slate-50/50 text-slate-500'
-                                    }`}
-                                  >
-                                    <div className="mt-0.5 shrink-0">
-                                      {isCompleted ? (
-                                        <CheckCircle2
-                                          className="h-4 w-4 text-emerald-600"
-                                          aria-hidden="true"
-                                        />
-                                      ) : isCurrent ? (
-                                        <span className="flex h-4 w-4 items-center justify-center rounded-full bg-crimson-500 font-mono text-[10px] font-bold text-white">
-                                          {item.step}
-                                        </span>
-                                      ) : (
-                                        <Lock
-                                          className="h-3.5 w-3.5 text-slate-400"
-                                          aria-hidden="true"
-                                        />
-                                      )}
-                                    </div>
-                                    <div className="min-w-0">
-                                      <p
-                                        className={`font-mono text-[10px] font-bold uppercase ${
-                                          isCurrent
-                                            ? 'text-crimson-300'
-                                            : isCompleted
-                                              ? 'text-navy-700'
-                                              : 'text-slate-400'
-                                        }`}
-                                      >
-                                        {item.code}
-                                      </p>
-                                      <p
-                                        className={`mt-0.5 text-xs font-bold ${
-                                          isCurrent ? 'text-white' : 'text-navy-950'
-                                        }`}
-                                      >
-                                        {lang === 'en' ? item.enTitle : item.title}
-                                      </p>
-                                    </div>
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          </div>
-
-                          {/* Appointments & Latest Comment */}
-                          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                            <div className="rounded-xl border border-navy-200/70 bg-navy-50/35 p-4">
-                              <div className="flex items-center gap-1.5 text-xs font-bold text-navy-900">
-                                <Calendar
-                                  className="h-3.5 w-3.5 text-crimson-600"
-                                  aria-hidden="true"
-                                />
-                                <span>
-                                  {t('กำหนดการนัดหมายนำเสนอ', 'Presentation Schedule')}
-                                </span>
-                              </div>
-                              <div className="mt-3 divide-y divide-navy-200/50 text-xs tabular-nums">
-                                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                                  <span className="font-semibold text-navy-950">
-                                    {t('กำหนดการนำเสนอผลงาน (Step 4)', 'Final Presentation (Step 4)')}
-                                  </span>
-                                  {project.finalAppointment ? (
-                                    <span className="font-medium text-navy-800">
-                                      {formatThaiDate(project.finalAppointment.date, lang)}{' '}
-                                      {t('เวลา', 'at')} {project.finalAppointment.timeSlot} (
-                                      {project.finalAppointment.location})
-                                    </span>
-                                  ) : (
-                                    <span className="rounded-md bg-white px-2 py-0.5 text-[11px] font-medium text-slate-500 ring-1 ring-slate-200/80">
-                                      {t('ยังไม่ได้นัดหมาย', 'Not scheduled yet')}
-                                    </span>
-                                  )}
-                                </div>
-                              </div>
-                            </div>
-
-                            <div className="rounded-xl border border-navy-200/70 bg-navy-50/35 p-4">
-                              <div className="flex items-center gap-1.5 text-xs font-bold text-navy-900">
-                                <MessageSquareText
-                                  className="h-3.5 w-3.5 text-crimson-600"
-                                  aria-hidden="true"
-                                />
-                                <span>
-                                  {t(
-                                    'ข้อเสนอแนะล่าสุด (Admin / Judge)',
-                                    'Latest Feedback (Admin / Judge)',
-                                  )}
-                                </span>
-                              </div>
-                              {latestComment ? (
-                                <div className="mt-3 rounded-lg bg-white/80 p-3 text-xs ring-1 ring-navy-200/60">
-                                  <div className="flex flex-wrap items-center justify-between gap-2">
-                                    <span className="font-semibold text-navy-950">
-                                      {latestComment.authorName}
-                                    </span>
-                                    <span className="rounded-md bg-navy-50 px-2 py-0.5 font-mono text-[10px] font-semibold text-navy-700">
-                                      {latestComment.authorRole === 'judge' ? 'Judge' : 'Admin'} ·
-                                      Step {latestComment.step}
-                                    </span>
-                                  </div>
-                                  <p className="mt-1.5 leading-relaxed text-slate-600">
-                                    {latestComment.comment}
-                                  </p>
-                                </div>
-                              ) : (
-                                <p className="mt-3 text-xs text-slate-500">
-                                  {t('ยังไม่มีข้อเสนอแนะเพิ่มเติมในระบบ', 'No additional feedback yet')}
-                                </p>
-                              )}
-                            </div>
-                          </div>
 
                           {/* Available PDF Downloads */}
                           <div className="border-t border-navy-100 pt-4">
@@ -513,7 +429,7 @@ export function PublicStatusPage() {
                           </div>
                         </div>
                         )}
-                      </article>
+                      </motion.article>
                     );
                   })}
                 </div>
@@ -524,13 +440,13 @@ export function PublicStatusPage() {
       </main>
 
       {/* Deep Navy Institutional Footer */}
-      <footer className="border-t border-navy-900 bg-navy-950 py-7 text-navy-200">
+      <footer className="border-t border-navy-900 bg-navy-950 py-8 text-navy-200">
         <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
           <BrandLogo variant="footer" />
           <p className="text-xs text-navy-300">
             {t(
-              `รองรับ Desktop, Tablet และ Mobile · ข้อมูลจำลอง ${projects.length} โครงการ`,
-              `Responsive Desktop, Tablet & Mobile · ${projects.length} Demo Projects`,
+              'โรงพยาบาลกรุงเทพภูเก็ต · ระบบบริหารจัดการโครงการพัฒนาคุณภาพ (PDCA)',
+              'Bangkok Hospital Phuket · Quality Center PDCA Management System',
             )}
           </p>
         </div>
