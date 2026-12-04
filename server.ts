@@ -35,6 +35,7 @@ interface SharedStorePayload {
   scheduleSlots?: unknown[];
   notifications?: unknown[];
   evaluationConfig?: unknown;
+  heroBanners?: unknown[];
   updatedAt?: string;
 }
 
@@ -63,6 +64,7 @@ async function writeSharedStore(payload: SharedStorePayload): Promise<SharedStor
     scheduleSlots: Array.isArray(payload.scheduleSlots) ? payload.scheduleSlots : [],
     notifications: Array.isArray(payload.notifications) ? payload.notifications : [],
     ...(payload.evaluationConfig ? { evaluationConfig: payload.evaluationConfig } : {}),
+    ...(Array.isArray(payload.heroBanners) ? { heroBanners: payload.heroBanners } : {}),
     updatedAt: new Date().toISOString(),
   };
 
@@ -676,6 +678,7 @@ async function startServer() {
         scheduleSlots: Array.isArray(body.scheduleSlots) ? body.scheduleSlots : [],
         notifications: Array.isArray(body.notifications) ? body.notifications : [],
         evaluationConfig: body.evaluationConfig,
+        heroBanners: Array.isArray(body.heroBanners) ? body.heroBanners : undefined,
       });
       res.json({ ok: true, state: saved });
     } catch (err) {
@@ -700,6 +703,7 @@ async function startServer() {
           scheduleSlots: Array.isArray(body.scheduleSlots) ? body.scheduleSlots : [],
           notifications: Array.isArray(body.notifications) ? body.notifications : [],
           evaluationConfig: body.evaluationConfig,
+          heroBanners: Array.isArray(body.heroBanners) ? body.heroBanners : undefined,
         });
         res.json({ ok: true, state: saved });
         return;

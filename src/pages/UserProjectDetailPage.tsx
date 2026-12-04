@@ -7,10 +7,9 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { PageBackBottom, PageBackTop } from '../components/ui/PageBackNav';
 import { ProjectDetailContent } from '../components/ui/ProjectDetailContent';
-import { BTN, CARD_CLASS, INPUT_CLASS } from '../components/ui/uiTokens';
+import { BTN, CARD_CLASS } from '../components/ui/uiTokens';
 import { useLanguage } from '../context/LanguageContext';
 import { useQuality } from '../context/QualityContext';
 import {
@@ -31,13 +30,10 @@ export function UserProjectDetailPage() {
     projects,
     accounts,
     currentUser,
-    submitProjectToContest,
     startNextProjectCycle,
   } = useQuality();
   const { t } = useLanguage();
 
-  const [contestDialogOpen, setContestDialogOpen] = useState(false);
-  const [contestNote, setContestNote] = useState('');
   const [actionNotice, setActionNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(
     null,
   );
@@ -77,32 +73,10 @@ export function UserProjectDetailPage() {
   const canSubmitContest =
     isOwner &&
     project.status === 'Closed' &&
-    Boolean(evalSummary?.contestEligible) &&
-    !project.contestEntry?.submitted;
+    Boolean(evalSummary?.contestEligible);
   const hasNextCycle =
     project.status === 'Closed' &&
     projects.some((p) => p.previousCycleProjectId === project.id);
-
-  const handleConfirmContest = () => {
-    setActionNotice(null);
-    const res = submitProjectToContest(project.id, contestNote);
-    setContestDialogOpen(false);
-    if (!res.ok) {
-      setActionNotice({
-        type: 'err',
-        text: res.error || t('ไม่สามารถส่งเข้าประกวดได้', 'Unable to submit to contest.'),
-      });
-      return;
-    }
-    setContestNote('');
-    setActionNotice({
-      type: 'ok',
-      text: t(
-        'บันทึกการส่งผลงานเข้าร่วมเวทีประกวดเรียบร้อยแล้ว',
-        'Project successfully registered for the Quality Contest.',
-      ),
-    });
-  };
 
   const handleStartNextCycle = () => {
     setActionNotice(null);
@@ -186,17 +160,10 @@ export function UserProjectDetailPage() {
                 </button>
               )}
 
-              {project.status === 'Closed' && project.contestEntry?.submitted && (
-                <span className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800">
-                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
-                  <span>{t('ส่งเข้าประกวดแล้ว', 'Submitted to Contest')}</span>
-                </span>
-              )}
-
               {canSubmitContest && (
                 <button
                   type="button"
-                  onClick={() => setContestDialogOpen(true)}
+                  onClick={() => navigate(`/user/projects/${project.id}/contest`)}
                   className={BTN.emerald}
                 >
                   <Trophy className="h-3.5 w-3.5" aria-hidden="true" />
@@ -222,37 +189,6 @@ export function UserProjectDetailPage() {
       <ProjectDetailContent project={project} />
 
       <PageBackBottom />
-
-      <ConfirmDialog
-        open={contestDialogOpen}
-        title={t('ยืนยันส่งผลงานเข้าร่วมเวทีประกวด', 'Submit Project to Quality Contest')}
-        description={t(
-          `โครงการ "${project.title}" ผ่านเกณฑ์ Working Team 2 ใน 3 (${
-            evalSummary?.passingCount ?? 0
-          }/${evalSummary?.totalEvaluators ?? 0} คน · คะแนนเฉลี่ย ${
-            evalSummary?.averageTotalScore ?? 0
-          }/100) ยืนยันการส่งผลงานเข้าร่วมประกวดใช่หรือไม่?`,
-          `Submit "${project.title}" to the Quality Contest?`,
-        )}
-        confirmLabel={t('ยืนยันส่งเข้าประกวด', 'Confirm Contest Entry')}
-        cancelLabel={t('ยกเลิก', 'Cancel')}
-        onConfirm={handleConfirmContest}
-        onCancel={() => setContestDialogOpen(false)}
-      >
-        <div className="mt-2">
-          <label htmlFor="contestNoteInput" className="block text-xs font-semibold text-slate-700">
-            {t('หมายเหตุเพิ่มเติมสำหรับเวทีประกวด (ถ้ามี)', 'Contest Note (Optional)')}
-          </label>
-          <input
-            id="contestNoteInput"
-            type="text"
-            value={contestNote}
-            onChange={(e) => setContestNote(e.target.value)}
-            placeholder={t('เช่น ประเภทเวที หรือผู้ประสานงาน...', 'e.g. Track or coordinator...')}
-            className={`mt-1.5 ${INPUT_CLASS} h-9 text-xs`}
-          />
-        </div>
-      </ConfirmDialog>
     </div>
   );
 }

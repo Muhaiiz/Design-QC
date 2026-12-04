@@ -7,12 +7,14 @@ import {
   ChevronUp,
   ClipboardList,
   FolderKanban,
+  Image as ImageIcon,
   Lock,
   Pencil,
   Plus,
   RotateCcw,
   Save,
   Trash2,
+  Upload,
   Users,
 } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -27,6 +29,7 @@ import type {
   EvaluationRatingOption,
   EvaluationScoreType,
   EvaluationSubCriterion,
+  HeroBannerSlide,
 } from '../types/quality';
 import {
   createDefaultRatingOptions,
@@ -38,11 +41,18 @@ import {
 } from '../utils/workflowEngine';
 import { AdminUsersPage } from './AdminUsersPage';
 
-type SettingsTab = 'users' | 'departments' | 'categories' | 'criteria' | 'notifications';
+type SettingsTab = 'users' | 'departments' | 'categories' | 'criteria' | 'banners' | 'notifications';
 
 export function AdminSettingsPage() {
   const { t } = useLanguage();
-  const { evaluationConfig, updateEvaluationConfig, resetEvaluationConfig } = useQuality();
+  const {
+    evaluationConfig,
+    updateEvaluationConfig,
+    resetEvaluationConfig,
+    heroBanners,
+    updateHeroBanners,
+    resetHeroBanners,
+  } = useQuality();
   const [activeTab, setActiveTab] = useState<SettingsTab>('users');
 
   // Departments state (local preview/customization)
@@ -61,6 +71,72 @@ export function AdminSettingsPage() {
   const [criteriaError, setCriteriaError] = useState<string | null>(null);
   const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
   const [editingId, setEditingId] = useState<string | null>(null);
+
+  // Hero Banners draft state
+  const [draftBanners, setDraftBanners] = useState<HeroBannerSlide[]>(() =>
+    structuredClone(heroBanners),
+  );
+  const [bannersDirty, setBannersDirty] = useState(false);
+  const [bannerUrlInput, setBannerUrlInput] = useState('');
+  const [bannerTitleInput, setBannerTitleInput] = useState('');
+  const [bannerError, setBannerError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!bannersDirty) {
+      setDraftBanners(structuredClone(heroBanners));
+    }
+  }, [heroBanners, bannersDirty]);
+
+  const handleUploadBannerFile = (file: File | undefined) => {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setBannerError(t('กรุณาเลือกไฟล์รูปภาพ (JPG, PNG, WebP)', 'Please select an image file.'));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = typeof reader.result === 'string' ? reader.result : '';
+      if (!dataUrl) return;
+      const newSlide: HeroBannerSlide = {
+        id: `banner-${Date.now()}`,
+        imageUrl: dataUrl,
+        title: bannerTitleInput.trim() || file.name.replace(/\.[^.]+$/, ''),
+        alt: bannerTitleInput.trim() || file.name,
+      };
+      setDraftBanners((prev) => [...prev, newSlide]);
+      setBannersDirty(true);
+      setBannerTitleInput('');
+      setBannerError(null);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleAddBannerUrl = () => {
+    const url = bannerUrlInput.trim();
+    if (!url) return;
+    const newSlide: HeroBannerSlide = {
+      id: `banner-${Date.now()}`,
+      imageUrl: url,
+      title: bannerTitleInput.trim() || t('รูปภาพประกาศ', 'Banner Image'),
+      alt: bannerTitleInput.trim() || t('รูปภาพประกาศหน้าแรก', 'Landing banner image'),
+    };
+    setDraftBanners((prev) => [...prev, newSlide]);
+    setBannersDirty(true);
+    setBannerUrlInput('');
+    setBannerTitleInput('');
+    setBannerError(null);
+  };
+
+  const handleSaveBanners = () => {
+    const res = updateHeroBanners(draftBanners);
+    if (!res.ok) {
+      setBannerError(res.error ?? t('ไม่สามารถบันทึกรูปภาพได้', 'Unable to save banners'));
+      return;
+    }
+    setBannersDirty(false);
+    setBannerError(null);
+    triggerSaved();
+  };
 
   useEffect(() => {
     if (!criteriaDirty) {
@@ -212,6 +288,7 @@ export function AdminSettingsPage() {
     { id: 'departments', label: t('แผนก', 'Departments'), icon: <Building2 className="h-4 w-4" /> },
     { id: 'categories', label: t('ประเภทโครงการ', 'Categories'), icon: <FolderKanban className="h-4 w-4" /> },
     { id: 'criteria', label: t('เกณฑ์ประเมิน', 'Criteria'), icon: <ClipboardList className="h-4 w-4" /> },
+    { id: 'banners', label: t('รูปภาพหน้าแรก', 'Landing Images'), icon: <ImageIcon className="h-4 w-4" /> },
     { id: 'notifications', label: t('การแจ้งเตือน', 'Notifications'), icon: <Bell className="h-4 w-4" /> },
   ];
 
@@ -1043,6 +1120,169 @@ export function AdminSettingsPage() {
                 </div>
               ))}
             </div>
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'banners' && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-bold text-navy-950">
+                {t('จัดการรูปภาพสไลด์หน้าแรก', 'Landing Page Hero Images')}
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500">
+                {t(
+                  'เพิ่ม อัปโหลด หรือลบรูปภาพที่แสดงในสไลด์หน้าแรก (แสดงผลด้านขวาของหน้าแรก)',
+                  'Add, upload, or remove images displayed in the landing page hero carousel.',
+                )}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  setConfirmAction({
+                    title: t('รีเซ็ตรูปภาพหน้าแรกเป็นค่าเริ่มต้น?', 'Reset hero images to default?'),
+                    description: t(
+                      'รูปภาพสไลด์ทั้งหมดจะกลับไปเป็นชุดภาพเริ่มต้น 3 ภาพของระบบ',
+                      'All slides will revert to the 3 default system images.',
+                    ),
+                    onConfirm: () => {
+                      const res = resetHeroBanners();
+                      if (res.ok && res.data) {
+                        setDraftBanners(structuredClone(res.data));
+                        setBannersDirty(false);
+                        setBannerError(null);
+                        triggerSaved();
+                      }
+                      setConfirmAction(null);
+                    },
+                  })
+                }
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                {t('ค่าเริ่มต้น', 'Reset')}
+              </button>
+              <button type="button" onClick={handleSaveBanners} className={BTN.primary}>
+                <Save className="h-3.5 w-3.5" />
+                {t('บันทึก', 'Save')}
+              </button>
+            </div>
+          </div>
+
+          {bannerError && (
+            <div className="rounded-xl border border-crimson-200 bg-crimson-50 px-4 py-2.5 text-xs font-semibold text-crimson-700">
+              {bannerError}
+            </div>
+          )}
+
+          {bannersDirty && (
+            <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-xs font-medium text-amber-800">
+              {t(
+                'มีการเปลี่ยนแปลงรูปภาพที่ยังไม่ได้บันทึก กรุณากดปุ่ม "บันทึก" เพื่ออัปเดตหน้าแรก',
+                'You have unsaved banner changes. Click "Save" to update the landing page.',
+              )}
+            </div>
+          )}
+
+          {/* Add new image (upload file or paste URL) */}
+          <div className={`${CARD_CLASS} p-5 space-y-3`}>
+            <p className="text-xs font-bold text-navy-950">
+              {t('เพิ่มรูปภาพใหม่', 'Add New Image')}
+            </p>
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-12">
+              <input
+                type="text"
+                value={bannerTitleInput}
+                onChange={(e) => setBannerTitleInput(e.target.value)}
+                placeholder={t('ชื่อรูปภาพ / คำอธิบายสั้น (ถ้ามี)', 'Image title / caption (optional)')}
+                className={`${INPUT_CLASS} sm:col-span-4`}
+              />
+              <input
+                type="text"
+                value={bannerUrlInput}
+                onChange={(e) => setBannerUrlInput(e.target.value)}
+                placeholder={t('วาง URL รูปภาพ (https://...) หรืออัปโหลดไฟล์', 'Paste image URL or upload file')}
+                className={`${INPUT_CLASS} sm:col-span-5`}
+              />
+              <div className="flex flex-wrap items-center gap-2 sm:col-span-3 sm:justify-end">
+                <button
+                  type="button"
+                  onClick={handleAddBannerUrl}
+                  disabled={!bannerUrlInput.trim()}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-navy-200 bg-white px-3 py-2 text-xs font-semibold text-navy-900 hover:bg-navy-50 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  {t('เพิ่ม URL', 'Add URL')}
+                </button>
+                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-navy-900 px-3 py-2 text-xs font-semibold text-white hover:bg-navy-800">
+                  <Upload className="h-3.5 w-3.5" />
+                  <span>{t('อัปโหลดรูป', 'Upload')}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => {
+                      handleUploadBannerFile(e.target.files?.[0]);
+                      e.target.value = '';
+                    }}
+                    className="sr-only"
+                  />
+                </label>
+              </div>
+            </div>
+          </div>
+
+          {/* Current Banners Grid */}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {draftBanners.map((slide, idx) => (
+              <div
+                key={slide.id}
+                className={`${CARD_CLASS} overflow-hidden flex flex-col`}
+              >
+                <div className="relative aspect-[16/11] w-full bg-slate-100">
+                  <img
+                    src={slide.imageUrl}
+                    alt={slide.alt || slide.title || `Banner ${idx + 1}`}
+                    className="h-full w-full object-cover"
+                  />
+                  <span className="absolute top-2 left-2 rounded-full bg-navy-950/80 px-2.5 py-0.5 font-mono text-[11px] font-bold text-white">
+                    #{idx + 1}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2 p-3">
+                  <input
+                    type="text"
+                    value={slide.title ?? ''}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setDraftBanners((prev) =>
+                        prev.map((item) =>
+                          item.id === slide.id ? { ...item, title: val, alt: val } : item,
+                        ),
+                      );
+                      setBannersDirty(true);
+                    }}
+                    placeholder={t('ชื่อรูปภาพ...', 'Image title...')}
+                    className="min-w-0 flex-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-navy-950"
+                  />
+                  {draftBanners.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDraftBanners((prev) => prev.filter((item) => item.id !== slide.id));
+                        setBannersDirty(true);
+                      }}
+                      className="shrink-0 cursor-pointer rounded-lg border border-crimson-200 p-1.5 text-crimson-600 hover:bg-crimson-50"
+                      title={t('ลบรูปภาพ', 'Delete image')}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       )}

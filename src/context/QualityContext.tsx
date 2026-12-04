@@ -6,6 +6,7 @@ import type {
   AppointmentSlot,
   DimensionScoreMap,
   EvaluationFormConfig,
+  HeroBannerSlide,
   NotificationEventType,
   PageSlideReference,
   PdcaStep,
@@ -36,6 +37,7 @@ import {
   canUserSubmitFull,
   computeEvaluationSummary,
   createDefaultEvaluationConfig,
+  createDefaultHeroBanners,
   detectAbstractFileType,
   detectAllowedPresentationFileType,
   formatVersionLabel,
@@ -93,6 +95,7 @@ interface QualityContextValue {
   scheduleSlots: ScheduleSlot[];
   notifications: AppNotification[];
   evaluationConfig: EvaluationFormConfig;
+  heroBanners: HeroBannerSlide[];
   currentUser: UserAccount | null;
   loginAsAccount: (accountId: string) => ActionResult<UserAccount>;
   loginWithCredentials: (username: string, password: string) => ActionResult<UserAccount>;
@@ -184,6 +187,8 @@ interface QualityContextValue {
   deleteScheduleSlot: (slotId: string) => ActionResult<boolean>;
   updateEvaluationConfig: (config: EvaluationFormConfig) => ActionResult<EvaluationFormConfig>;
   resetEvaluationConfig: () => ActionResult<EvaluationFormConfig>;
+  updateHeroBanners: (slides: HeroBannerSlide[]) => ActionResult<HeroBannerSlide[]>;
+  resetHeroBanners: () => ActionResult<HeroBannerSlide[]>;
 }
 
 const QualityContext = createContext<QualityContextValue | null>(null);
@@ -2154,6 +2159,37 @@ export function QualityProvider({ children }: { children: ReactNode }) {
     return { ok: true, data: nextConfig };
   };
 
+  const heroBanners =
+    store.heroBanners && store.heroBanners.length > 0
+      ? store.heroBanners
+      : createDefaultHeroBanners();
+
+  const updateHeroBanners = (slides: HeroBannerSlide[]): ActionResult<HeroBannerSlide[]> => {
+    if (!currentUser || currentUser.role !== 'admin') {
+      return { ok: false, error: 'เฉพาะ Admin เท่านั้นที่สามารถจัดการรูปภาพหน้าแรกได้' };
+    }
+    if (!slides || slides.length === 0) {
+      return { ok: false, error: 'ต้องมีรูปภาพสไลด์อย่างน้อย 1 รูป' };
+    }
+    setStore((prev) => ({
+      ...prev,
+      heroBanners: slides,
+    }));
+    return { ok: true, data: slides };
+  };
+
+  const resetHeroBanners = (): ActionResult<HeroBannerSlide[]> => {
+    if (!currentUser || currentUser.role !== 'admin') {
+      return { ok: false, error: 'เฉพาะ Admin เท่านั้นที่สามารถรีเซ็ตรูปภาพหน้าแรกได้' };
+    }
+    const defaults = createDefaultHeroBanners();
+    setStore((prev) => ({
+      ...prev,
+      heroBanners: defaults,
+    }));
+    return { ok: true, data: defaults };
+  };
+
   return (
     <QualityContext.Provider
       value={{
@@ -2162,6 +2198,7 @@ export function QualityProvider({ children }: { children: ReactNode }) {
         scheduleSlots: store.scheduleSlots ?? [],
         notifications: store.notifications ?? [],
         evaluationConfig,
+        heroBanners,
         currentUser,
         loginAsAccount,
         loginWithCredentials,
@@ -2195,6 +2232,8 @@ export function QualityProvider({ children }: { children: ReactNode }) {
         deleteScheduleSlot,
         updateEvaluationConfig,
         resetEvaluationConfig,
+        updateHeroBanners,
+        resetHeroBanners,
       }}
     >
       {children}

@@ -33,7 +33,7 @@ import {
 
 export function UserProjectsPage() {
   const navigate = useNavigate();
-  const { currentUser, projects, submitProjectToContest, startNextProjectCycle } = useQuality();
+  const { currentUser, projects, startNextProjectCycle } = useQuality();
   const { lang, t } = useLanguage();
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
@@ -124,7 +124,7 @@ export function UserProjectsPage() {
         key={project.id}
         className={`${CARD_CLASS} p-5 transition-colors hover:border-navy-300`}
       >
-        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+        <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <span className="rounded-md bg-crimson-50 px-2 py-0.5 font-mono text-[11px] font-bold text-crimson-700 ring-1 ring-crimson-200/70 tabular-nums">
@@ -181,7 +181,7 @@ export function UserProjectsPage() {
             </div>
           </div>
 
-          <div className="flex flex-wrap shrink-0 items-center gap-2">
+          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
             {action && (
               <button
                 type="button"
@@ -192,24 +192,16 @@ export function UserProjectsPage() {
                 <span>{action.label}</span>
               </button>
             )}
-            {project.status === 'Closed' && project.contestEntry?.submitted && (
-              <span className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800">
-                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
-                <span>{t('ส่งเข้าประกวดแล้ว', 'Entered Contest')}</span>
-              </span>
+            {project.status === 'Closed' && evalSummary?.contestEligible && (
+              <button
+                type="button"
+                onClick={() => navigate(`/user/projects/${project.id}/contest`)}
+                className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3 text-xs font-semibold text-emerald-800 transition-colors hover:bg-emerald-100"
+              >
+                <Trophy className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+                <span>{t('ส่งเข้าประกวด', 'Submit to Contest')}</span>
+              </button>
             )}
-            {project.status === 'Closed' &&
-              evalSummary?.contestEligible &&
-              !project.contestEntry?.submitted && (
-                <button
-                  type="button"
-                  onClick={() => submitProjectToContest(project.id)}
-                  className={BTN.emeraldSm}
-                >
-                  <Trophy className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{t('ส่งเข้าประกวด', 'Submit to Contest')}</span>
-                </button>
-              )}
             {project.status === 'Closed' && !hasNextCycle && (
               <button
                 type="button"
@@ -228,7 +220,7 @@ export function UserProjectsPage() {
             <button
               type="button"
               onClick={() => navigate(`/user/projects/${project.id}`)}
-              className={BTN.secondarySm}
+              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-2.5 text-xs font-medium text-slate-500 transition-colors hover:bg-slate-100 hover:text-navy-900"
             >
               <Eye className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{t('ดูรายละเอียด', 'View Details')}</span>

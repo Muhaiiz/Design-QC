@@ -326,6 +326,13 @@ export interface QualityProject {
   updatedAt: string;
 }
 
+export interface HeroBannerSlide {
+  id: string;
+  imageUrl: string;
+  title?: string;
+  alt?: string;
+}
+
 export interface QualityStoreState {
   version: number;
   projects: QualityProject[];
@@ -333,6 +340,7 @@ export interface QualityStoreState {
   scheduleSlots?: ScheduleSlot[];
   notifications?: AppNotification[];
   evaluationConfig?: EvaluationFormConfig;
+  heroBanners?: HeroBannerSlide[];
   currentUserId: string | null;
 }
 
