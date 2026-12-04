@@ -12,8 +12,8 @@ import {
   ShieldCheck,
   Sparkles,
 } from 'lucide-react';
-import { motion } from 'motion/react';
-import { useEffect, useState, type MouseEvent } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { BrandLogo } from '../components/ui/BrandLogo';
 import { PublicNavbar } from '../components/ui/PublicNavbar';
@@ -61,15 +61,64 @@ const GOVERNANCE_RULES = [
   },
 ];
 
+function SpotlightBentoCard({
+  variant = 'light',
+  delay = 0,
+  className,
+  children,
+}: {
+  variant?: 'dark' | 'light';
+  delay?: number;
+  className: string;
+  children: ReactNode;
+}) {
+  const [pos, setPos] = useState({ x: 50, y: 50, active: false });
+
+  const handleMouseMove = (e: MouseEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = ((e.clientX - rect.left) / rect.width) * 100;
+    const y = ((e.clientY - rect.top) / rect.height) * 100;
+    setPos({ x, y, active: true });
+  };
+
+  const gradient =
+    variant === 'dark'
+      ? `radial-gradient(240px circle at ${pos.x}% ${pos.y}%, rgba(255,255,255,0.16), rgba(147,197,253,0.08) 40%, transparent 78%)`
+      : `radial-gradient(240px circle at ${pos.x}% ${pos.y}%, rgba(186,230,253,0.34), rgba(219,234,254,0.18) 45%, transparent 78%)`;
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 16 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, amount: 0.2 }}
+      transition={{ duration: 0.35, delay }}
+      onMouseMove={handleMouseMove}
+      onMouseLeave={() => setPos((prev) => ({ ...prev, active: false }))}
+      className={className}
+    >
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 blur-md transition-opacity duration-300"
+        style={{
+          opacity: pos.active ? 1 : 0,
+          background: gradient,
+        }}
+      />
+      {children}
+    </motion.div>
+  );
+}
 export function LandingPage() {
   const navigate = useNavigate();
   const { hash } = useLocation();
   const { lang, t } = useLanguage();
   const { currentUser, heroBanners } = useQuality();
   const [activeSlide, setActiveSlide] = useState(0);
+  const [activeWorkflowStep, setActiveWorkflowStep] = useState(1);
   const [isPaused, setIsPaused] = useState(false);
   const [failedSlides, setFailedSlides] = useState<Record<string, boolean>>({});
   const [spotlight, setSpotlight] = useState({ x: 50, y: 40, active: false });
+  const [stageSpotlight, setStageSpotlight] = useState({ x: 50, y: 50, active: false });
 
   useEffect(() => {
     if (activeSlide >= heroBanners.length && heroBanners.length > 0) {
@@ -82,6 +131,13 @@ export function LandingPage() {
     const x = ((e.clientX - rect.left) / rect.width) * 100;
     const y = ((e.clientY - rect.top) / rect.height) * 100;
     setSpotlight({ x, y, active: true });
+  };
+
+  const handleStageMouseMove = (e: MouseEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = ((e.clientX - rect.left) / rect.width) * 100;
+    const y = ((e.clientY - rect.top) / rect.height) * 100;
+    setStageSpotlight({ x, y, active: true });
   };
 
   useEffect(() => {
@@ -170,15 +226,15 @@ export function LandingPage() {
                 transition={{ duration: 0.45, ease: 'easeOut' }}
                 className="flex flex-col justify-center lg:col-span-5"
               >
-                <div className="inline-flex w-fit items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3.5 py-1.5 text-xs font-medium text-navy-100 backdrop-blur-xs">
-                  <ShieldCheck className="h-3.5 w-3.5 text-sky-300" aria-hidden="true" />
-                  <span>
-                    {t(
-                      'โรงพยาบาลกรุงเทพภูเก็ต · ศูนย์พัฒนาคุณภาพ',
-                      'Bangkok Hospital Phuket · Quality Center',
-                    )}
+                <p className="text-sm tracking-wide sm:text-[15px]">
+                  <span className="font-bold text-white drop-shadow-xs">
+                    {t('โรงพยาบาลกรุงเทพภูเก็ต', 'Bangkok Hospital Phuket')}
                   </span>
-                </div>
+                  <span className="mx-2 font-bold text-crimson-400">/</span>
+                  <span className="font-semibold text-sky-300">
+                    {t('ศูนย์พัฒนาคุณภาพ', 'Quality Center')}
+                  </span>
+                </p>
 
                 <h1 className="mt-4 text-3xl font-bold tracking-tight text-white sm:text-4xl lg:text-[40px] lg:leading-[1.18] [text-wrap:balance]">
                   {t(
@@ -324,7 +380,7 @@ export function LandingPage() {
           </div>
         </section>
 
-        {/* 4-Step PDCA Workflow Overview (Connected Stepper Flow) */}
+        {/* 4-Step PDCA Workflow Overview (Interactive Split-Stage Showcase) */}
         <section id="workflow" className="border-b border-navy-100 bg-white py-16 sm:py-20">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -337,8 +393,8 @@ export function LandingPage() {
                 </h2>
                 <p className="mt-2 text-sm text-slate-600 sm:text-base">
                   {t(
-                    'ระบบควบคุมลำดับขั้นตอนอย่างเคร่งครัด ไม่สามารถข้ามขั้นตอนได้ พร้อมบันทึกประวัติทุกการแก้ไข',
-                    'Strict sequential gate control prevents skipping steps and logs every revision.',
+                    'คลิกเลือกแต่ละขั้นตอนเพื่อดูรายละเอียดกระบวนการทำงานและเงื่อนไขการผ่านสู่ขั้นถัดไป',
+                    'Select each stage to explore the workflow steps and sequential gate requirements.',
                   )}
                 </p>
               </div>
@@ -348,94 +404,380 @@ export function LandingPage() {
               </span>
             </div>
 
-            <div className="relative mt-10">
-              {/* Connected horizontal connector line on desktop */}
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute top-10 right-12 left-12 hidden h-0.5 bg-gradient-to-r from-navy-200 via-navy-300 to-emerald-300 lg:block"
-              />
+            {(() => {
+              const activeMeta =
+                PDCA_STEPS_META.find((s) => s.step === activeWorkflowStep) ?? PDCA_STEPS_META[0];
+              const activeSubSteps = (lang === 'en' ? activeMeta.enSubtitle : activeMeta.subtitle)
+                .split(' → ')
+                .map((s) => s.trim())
+                .filter(Boolean);
 
-              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
-                {PDCA_STEPS_META.map((step, idx) => (
-                  <motion.div
-                    key={step.step}
-                    initial={{ opacity: 0, y: 18 }}
-                    whileInView={{ opacity: 1, y: 0 }}
-                    viewport={{ once: true, amount: 0.2 }}
-                    transition={{ duration: 0.35, delay: idx * 0.07 }}
-                    className="group relative flex flex-col justify-between rounded-2xl border border-navy-200/80 bg-[#F9FBFD] p-6 transition-all duration-200 hover:-translate-y-1 hover:border-navy-400 hover:bg-white hover:shadow-[0_16px_36px_-16px_rgba(9,24,48,0.2)]"
+              return (
+                <div className="mt-10 grid grid-cols-1 items-stretch gap-6 lg:grid-cols-12">
+                  {/* Left: Interactive Vertical Step List */}
+                  <div className="flex flex-col justify-between gap-3 lg:col-span-5">
+                    {PDCA_STEPS_META.map((step) => {
+                      const isActive = activeWorkflowStep === step.step;
+                      return (
+                        <button
+                          key={step.step}
+                          type="button"
+                          onClick={() => setActiveWorkflowStep(step.step)}
+                          className={`group relative flex w-full cursor-pointer items-center gap-4 rounded-2xl border p-4 text-left transition-all duration-200 ${
+                            isActive
+                              ? 'border-navy-300 bg-[#EEF4FC] text-navy-950 shadow-[0_10px_24px_-14px_rgba(15,37,71,0.22)] ring-1 ring-navy-900/5'
+                              : 'border-slate-200/80 bg-white text-navy-950 hover:border-navy-200 hover:bg-[#F8FAFD]'
+                          }`}
+                        >
+                          <span
+                            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl font-mono text-sm font-bold transition-colors ${
+                              isActive
+                                ? 'bg-crimson-600 text-white shadow-xs'
+                                : 'bg-slate-100 text-navy-700 group-hover:bg-navy-100 group-hover:text-navy-900'
+                            }`}
+                          >
+                            0{step.step}
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <p
+                              className={`font-mono text-[11px] font-bold uppercase tracking-wider ${
+                                isActive ? 'text-crimson-600' : 'text-slate-400 group-hover:text-navy-600'
+                              }`}
+                            >
+                              {step.code}
+                            </p>
+                            <p className="mt-0.5 truncate text-sm font-bold text-navy-950 sm:text-base">
+                              {lang === 'en' ? step.enTitle : step.title}
+                            </p>
+                          </div>
+                          <ArrowRight
+                            className={`h-4 w-4 shrink-0 transition-transform duration-200 ${
+                              isActive
+                                ? 'translate-x-0.5 text-navy-700'
+                                : 'text-slate-300 group-hover:translate-x-0.5 group-hover:text-navy-600'
+                            }`}
+                            aria-hidden="true"
+                          />
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Right: Soft Light-Navy Detail Stage */}
+                  <div
+                    onMouseMove={handleStageMouseMove}
+                    onMouseLeave={() => setStageSpotlight((prev) => ({ ...prev, active: false }))}
+                    className="relative flex overflow-hidden rounded-3xl border border-navy-200/75 bg-gradient-to-br from-[#F5F9FF] via-[#EDF3FC] to-[#E5EEFA] p-7 text-navy-950 shadow-[0_20px_50px_-24px_rgba(15,37,71,0.18)] sm:p-9 lg:col-span-7"
                   >
-                    <div>
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="relative z-10 inline-flex h-9 w-9 items-center justify-center rounded-xl bg-navy-900 font-mono text-xs font-bold text-white shadow-xs ring-4 ring-white transition-colors group-hover:bg-crimson-600">
-                          0{step.step}
-                        </span>
-                        <span className="rounded-lg bg-navy-50 px-2.5 py-1 font-mono text-[11px] font-bold text-navy-800 ring-1 ring-navy-200/70">
-                          {step.code}
-                        </span>
-                      </div>
-                      <h3 className="mt-4 text-base font-bold text-navy-950">
-                        {lang === 'en' ? step.enTitle : step.title}
-                      </h3>
-                      <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                        {lang === 'en' ? step.enSubtitle : step.subtitle}
-                      </p>
-                    </div>
-                    <div className="mt-5 flex items-center justify-between border-t border-navy-100 pt-3 font-mono text-[11px] font-semibold text-navy-600">
-                      <span>{t(`ขั้นตอนที่ ${step.step} / 4`, `Step ${step.step} / 4`)}</span>
-                      <span className="h-1.5 w-12 overflow-hidden rounded-full bg-navy-100">
-                        <span
-                          className="block h-full rounded-full bg-crimson-600 transition-all duration-300"
-                          style={{ width: `${step.step * 25}%` }}
-                        />
-                      </span>
-                    </div>
-                  </motion.div>
-                ))}
-              </div>
-            </div>
+                    {/* Compact Mouse-follow Soft Glow */}
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 blur-md transition-opacity duration-300"
+                      style={{
+                        opacity: stageSpotlight.active ? 1 : 0,
+                        background: `radial-gradient(240px circle at ${stageSpotlight.x}% ${stageSpotlight.y}%, rgba(255,255,255,0.48), rgba(186,230,253,0.14) 40%, transparent 78%)`,
+                      }}
+                    />
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute -top-20 -right-20 h-64 w-64 rounded-full bg-sky-200/40 blur-3xl"
+                    />
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute -bottom-24 -left-16 h-64 w-64 rounded-full bg-navy-200/35 blur-3xl"
+                    />
+
+                    <AnimatePresence mode="wait">
+                      <motion.div
+                        key={activeMeta.step}
+                        initial={{ opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -10 }}
+                        transition={{ duration: 0.22, ease: 'easeOut' }}
+                        className="relative z-10 flex w-full flex-col justify-between"
+                      >
+                        <div>
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-2 rounded-full border border-crimson-200/70 bg-white/90 px-3.5 py-1 font-mono text-xs font-bold text-crimson-600 shadow-2xs">
+                              {activeMeta.code}
+                            </span>
+                            <span className="font-mono text-xs font-semibold text-navy-600/80 tabular-nums">
+                              {t(
+                                `ขั้นตอนที่ ${activeMeta.step} จาก 4`,
+                                `Stage ${activeMeta.step} of 4`,
+                              )}
+                            </span>
+                          </div>
+
+                          <h3 className="mt-5 text-2xl font-bold tracking-tight text-navy-950 sm:text-3xl">
+                            {lang === 'en' ? activeMeta.enTitle : activeMeta.title}
+                          </h3>
+
+                          {/* Sub-steps flow grid */}
+                          <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            {activeSubSteps.map((item, i) => (
+                              <div
+                                key={item}
+                                className="group flex items-start gap-3 rounded-2xl border border-white bg-white/90 p-4 shadow-[0_4px_14px_-8px_rgba(15,37,71,0.12)] transition-all duration-200 hover:-translate-y-0.5 hover:border-navy-300 hover:bg-gradient-to-r hover:from-white hover:to-[#EEF4FC] hover:shadow-[0_12px_24px_-12px_rgba(15,37,71,0.22)]"
+                              >
+                                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-navy-100 font-mono text-xs font-bold text-navy-800 transition-all duration-200 group-hover:scale-110 group-hover:bg-crimson-600 group-hover:text-white">
+                                  {i + 1}
+                                </span>
+                                <span className="text-xs leading-relaxed font-medium text-navy-900 transition-colors duration-200 group-hover:text-navy-950 sm:text-sm">
+                                  {item}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="mt-7 flex flex-wrap items-center justify-between gap-4 border-t border-navy-200/60 pt-5">
+                          <div className="flex items-center gap-2">
+                            {PDCA_STEPS_META.map((s) => (
+                              <button
+                                key={s.step}
+                                type="button"
+                                aria-label={s.code}
+                                onClick={() => setActiveWorkflowStep(s.step)}
+                                className={`h-1.5 cursor-pointer rounded-full transition-all duration-300 ${
+                                  s.step === activeWorkflowStep
+                                    ? 'w-7 bg-navy-800'
+                                    : s.step < activeWorkflowStep
+                                      ? 'w-3 bg-emerald-500/75'
+                                      : 'w-2 bg-navy-200 hover:bg-navy-400'
+                                }`}
+                              />
+                            ))}
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setActiveWorkflowStep((prev) => (prev <= 1 ? 4 : prev - 1))
+                              }
+                              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border border-navy-200/80 bg-white text-navy-800 shadow-2xs transition-colors hover:bg-navy-50"
+                              aria-label={t('ขั้นตอนก่อนหน้า', 'Previous stage')}
+                            >
+                              <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setActiveWorkflowStep((prev) => (prev >= 4 ? 1 : prev + 1))
+                              }
+                              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border border-navy-200/80 bg-white text-navy-800 shadow-2xs transition-colors hover:bg-navy-50"
+                              aria-label={t('ขั้นตอนถัดไป', 'Next stage')}
+                            >
+                              <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                            </button>
+                          </div>
+                        </div>
+                      </motion.div>
+                    </AnimatePresence>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         </section>
 
-        {/* System Governance & Rules */}
+        {/* System Governance & Capabilities (Modern Bento Grid) */}
         <section id="rules" className="py-16 sm:py-20">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <div className="max-w-2xl">
-              <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-crimson-600">
-                <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-                <span>{t('ธรรมาภิบาลและมาตรฐาน', 'Governance & Standards')}</span>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+              <div className="max-w-2xl">
+                <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-crimson-600">
+                  <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+                  <span>{t('ธรรมาภิบาลและมาตรฐาน', 'Governance & Standards')}</span>
+                </div>
+                <h2 className="mt-1.5 text-2xl font-bold tracking-tight text-navy-950 sm:text-3xl">
+                  {t('หลักการควบคุมคุณภาพและจุดเด่นของระบบ', 'Quality Control Principles & Capabilities')}
+                </h2>
               </div>
-              <h2 className="mt-1.5 text-2xl font-bold tracking-tight text-navy-950 sm:text-3xl">
-                {t('หลักการควบคุมคุณภาพและจุดเด่นของระบบ', 'Quality Control Principles & Capabilities')}
-              </h2>
+              <p className="text-xs font-medium text-slate-500 sm:text-sm">
+                {t('ออกแบบเพื่อการทำงานร่วมกันระหว่างทีมคุณภาพและหน่วยงาน', 'Built for seamless collaboration between quality teams and departments')}
+              </p>
             </div>
 
-            <div className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2">
-              {GOVERNANCE_RULES.map((rule, idx) => {
-                const Icon = rule.icon;
-                return (
-                  <motion.div
-                    key={rule.title}
-                    initial={{ opacity: 0, y: 14 }}
-                    whileInView={{ opacity: 1, y: 0 }}
-                    viewport={{ once: true, amount: 0.2 }}
-                    transition={{ duration: 0.35, delay: idx * 0.06 }}
-                    className="group flex items-start gap-4 rounded-2xl border border-navy-200/80 bg-white p-6 shadow-[0_2px_10px_-4px_rgba(9,24,48,0.05)] transition-all duration-200 hover:-translate-y-0.5 hover:border-navy-300 hover:shadow-[0_14px_30px_-14px_rgba(9,24,48,0.16)]"
-                  >
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-navy-50 text-navy-900 ring-1 ring-navy-200/70 transition-colors group-hover:bg-navy-900 group-hover:text-white">
-                      <Icon className="h-5 w-5 text-crimson-600 group-hover:text-white" aria-hidden="true" />
+            <div className="mt-8 grid grid-cols-1 gap-5 lg:grid-cols-12">
+              {/* Bento Card 1: Featured Dark Card — AI Auto-Fill */}
+              <SpotlightBentoCard
+                variant="dark"
+                className="group relative flex flex-col justify-between overflow-hidden rounded-3xl bg-gradient-to-br from-[#08162C] via-[#112B54] to-[#1C437D] p-7 text-white shadow-[0_24px_50px_-20px_rgba(9,24,48,0.45)] transition-transform duration-200 hover:-translate-y-1 lg:col-span-7"
+              >
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -top-16 -right-16 h-56 w-56 rounded-full bg-sky-400/15 blur-3xl transition-opacity group-hover:opacity-90"
+                />
+                <div className="relative z-10">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/15 bg-white/10 text-sky-300 backdrop-blur-xs">
+                      <Sparkles className="h-5 w-5" aria-hidden="true" />
                     </div>
-                    <div>
-                      <h3 className="text-base font-bold text-navy-950">
-                        {lang === 'en' ? rule.enTitle : rule.title}
-                      </h3>
-                      <p className="mt-1.5 text-xs leading-relaxed text-slate-600 sm:text-sm">
-                        {lang === 'en' ? rule.enDescription : rule.description}
-                      </p>
+                    <span className="rounded-full border border-white/15 bg-white/10 px-3 py-1 font-mono text-[11px] font-semibold text-sky-200">
+                      AI Auto-Fill
+                    </span>
+                  </div>
+
+                  <h3 className="mt-5 text-lg font-bold text-white sm:text-xl">
+                    {lang === 'en' ? GOVERNANCE_RULES[0].enTitle : GOVERNANCE_RULES[0].title}
+                  </h3>
+                  <p className="mt-2 max-w-xl text-xs leading-relaxed text-navy-100/85 sm:text-sm">
+                    {lang === 'en' ? GOVERNANCE_RULES[0].enDescription : GOVERNANCE_RULES[0].description}
+                  </p>
+                </div>
+
+                {/* Mini AI Extraction Preview */}
+                <div className="relative z-10 mt-6 flex flex-wrap items-center gap-2 rounded-2xl border border-white/15 bg-white/10 p-3.5 backdrop-blur-xs">
+                  <span className="rounded-lg bg-crimson-500/90 px-2.5 py-1 font-mono text-[11px] font-bold text-white">
+                    PDF / DOCX
+                  </span>
+                  <ArrowRight className="h-3.5 w-3.5 text-sky-300" aria-hidden="true" />
+                  {[
+                    t('ชื่อโครงการ', 'Project Title'),
+                    t('หน่วยงาน', 'Department'),
+                    t('รายชื่อทีม', 'Team Members'),
+                    t('บทสรุป', 'Executive Summary'),
+                  ].map((tag) => (
+                    <span
+                      key={tag}
+                      className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2.5 py-1 text-[11px] font-medium text-white/95 ring-1 ring-white/10"
+                    >
+                      <CheckCircle2 className="h-3 w-3 text-emerald-400" aria-hidden="true" />
+                      {tag}
+                    </span>
+                  ))}
+                </div>
+              </SpotlightBentoCard>
+
+              {/* Bento Card 2: Coaching-First */}
+              <SpotlightBentoCard
+                delay={0.06}
+                className="group relative flex flex-col justify-between overflow-hidden rounded-3xl border border-navy-200/80 bg-white p-7 shadow-[0_6px_24px_-12px_rgba(9,24,48,0.1)] transition-all duration-200 hover:-translate-y-1 hover:border-navy-300 hover:shadow-[0_20px_40px_-18px_rgba(9,24,48,0.18)] lg:col-span-5"
+              >
+                <div className="relative z-10">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-crimson-50 text-crimson-600 ring-1 ring-crimson-200/70 transition-colors group-hover:bg-crimson-600 group-hover:text-white">
+                      <MessageSquareText className="h-5 w-5" aria-hidden="true" />
                     </div>
-                  </motion.div>
-                );
-              })}
+                    <span className="rounded-full bg-crimson-50 px-3 py-1 font-mono text-[11px] font-semibold text-crimson-700">
+                      Coaching-First
+                    </span>
+                  </div>
+                  <h3 className="mt-5 text-lg font-bold text-navy-950">
+                    {lang === 'en' ? GOVERNANCE_RULES[1].enTitle : GOVERNANCE_RULES[1].title}
+                  </h3>
+                  <p className="mt-2 text-xs leading-relaxed text-slate-600 sm:text-sm">
+                    {lang === 'en' ? GOVERNANCE_RULES[1].enDescription : GOVERNANCE_RULES[1].description}
+                  </p>
+                </div>
+
+                {/* Mini Comment Bubble Preview */}
+                <div className="relative z-10 mt-5 rounded-2xl border border-navy-100 bg-[#F6F8FB]/90 p-3.5">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="font-bold text-navy-900">Working Team · Page 4</span>
+                    <span className="rounded-md bg-white px-2 py-0.5 font-mono text-[10px] font-semibold text-crimson-600 ring-1 ring-crimson-200/60">
+                      Coaching
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs text-slate-600">
+                    {t(
+                      '“แนะนำเพิ่มข้อมูลเปรียบเทียบตัวชี้วัดก่อนและหลังปรับปรุงให้ชัดเจนขึ้น”',
+                      '“Consider adding a before/after KPI comparison chart for clarity.”',
+                    )}
+                  </p>
+                </div>
+              </SpotlightBentoCard>
+
+              {/* Bento Card 3: Strict Sequential Workflow */}
+              <SpotlightBentoCard
+                delay={0.1}
+                className="group relative flex flex-col justify-between overflow-hidden rounded-3xl border border-navy-200/80 bg-white p-7 shadow-[0_6px_24px_-12px_rgba(9,24,48,0.1)] transition-all duration-200 hover:-translate-y-1 hover:border-navy-300 hover:shadow-[0_20px_40px_-18px_rgba(9,24,48,0.18)] lg:col-span-5"
+              >
+                <div className="relative z-10">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-navy-50 text-navy-900 ring-1 ring-navy-200/70 transition-colors group-hover:bg-navy-950 group-hover:text-white">
+                      <Lock className="h-5 w-5" aria-hidden="true" />
+                    </div>
+                    <span className="rounded-full bg-navy-50 px-3 py-1 font-mono text-[11px] font-semibold text-navy-800">
+                      Gate Control
+                    </span>
+                  </div>
+                  <h3 className="mt-5 text-lg font-bold text-navy-950">
+                    {lang === 'en' ? GOVERNANCE_RULES[2].enTitle : GOVERNANCE_RULES[2].title}
+                  </h3>
+                  <p className="mt-2 text-xs leading-relaxed text-slate-600 sm:text-sm">
+                    {lang === 'en' ? GOVERNANCE_RULES[2].enDescription : GOVERNANCE_RULES[2].description}
+                  </p>
+                </div>
+
+                {/* Mini Sequential Gate Strip */}
+                <div className="relative z-10 mt-5 flex items-center gap-1.5">
+                  {[
+                    { label: 'Plan', open: true },
+                    { label: 'Do', open: true },
+                    { label: 'Study', open: false },
+                    { label: 'Closed', open: false },
+                  ].map((gate) => (
+                    <span
+                      key={gate.label}
+                      className={`inline-flex flex-1 items-center justify-center gap-1 rounded-xl py-1.5 font-mono text-[11px] font-bold ${
+                        gate.open
+                          ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/80'
+                          : 'bg-slate-100 text-slate-400'
+                      }`}
+                    >
+                      {gate.open ? (
+                        <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                      ) : (
+                        <Lock className="h-3 w-3" aria-hidden="true" />
+                      )}
+                      {gate.label}
+                    </span>
+                  ))}
+                </div>
+              </SpotlightBentoCard>
+
+              {/* Bento Card 4: End-to-End Tracking & Scheduling */}
+              <SpotlightBentoCard
+                delay={0.14}
+                className="group relative flex flex-col justify-between overflow-hidden rounded-3xl border border-navy-200/80 bg-white p-7 shadow-[0_6px_24px_-12px_rgba(9,24,48,0.1)] transition-all duration-200 hover:-translate-y-1 hover:border-navy-300 hover:shadow-[0_20px_40px_-18px_rgba(9,24,48,0.18)] lg:col-span-7"
+              >
+                <div className="relative z-10">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-sky-50 text-sky-700 ring-1 ring-sky-200/70 transition-colors group-hover:bg-sky-600 group-hover:text-white">
+                      <Calendar className="h-5 w-5" aria-hidden="true" />
+                    </div>
+                    <span className="rounded-full bg-sky-50 px-3 py-1 font-mono text-[11px] font-semibold text-sky-700">
+                      Real-time Tracking
+                    </span>
+                  </div>
+                  <h3 className="mt-5 text-lg font-bold text-navy-950">
+                    {lang === 'en' ? GOVERNANCE_RULES[3].enTitle : GOVERNANCE_RULES[3].title}
+                  </h3>
+                  <p className="mt-2 max-w-xl text-xs leading-relaxed text-slate-600 sm:text-sm">
+                    {lang === 'en' ? GOVERNANCE_RULES[3].enDescription : GOVERNANCE_RULES[3].description}
+                  </p>
+                </div>
+
+                {/* Mini Feature Pills */}
+                <div className="relative z-10 mt-5 flex flex-wrap items-center gap-2">
+                  {[
+                    t('ติดตามสถานะเรียลไทม์', 'Real-time Status'),
+                    t('บันทึกประวัติทุก Cycle', 'Full Cycle History'),
+                    t('คลังเอกสารฉบับสมบูรณ์', 'Final PDF Repository'),
+                  ].map((pill) => (
+                    <span
+                      key={pill}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-navy-100 bg-[#F6F8FB]/90 px-3 py-1.5 text-xs font-semibold text-navy-800"
+                    >
+                      <span className="h-1.5 w-1.5 rounded-full bg-sky-500" aria-hidden="true" />
+                      {pill}
+                    </span>
+                  ))}
+                </div>
+              </SpotlightBentoCard>
             </div>
           </div>
         </section>

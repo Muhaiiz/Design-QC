@@ -2,7 +2,6 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
-  ClipboardCheck,
   Download,
   Eye,
   FileText,
@@ -112,10 +111,15 @@ export function PublicStatusPage() {
               transition={{ duration: 0.4, ease: 'easeOut' }}
               className="mx-auto max-w-3xl text-center"
             >
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3.5 py-1.5 text-xs font-medium text-navy-100 backdrop-blur-xs">
-                <ClipboardCheck className="h-3.5 w-3.5 text-sky-300" aria-hidden="true" />
-                {t('ตรวจสอบสถานะสาธารณะ · ไม่ต้องเข้าสู่ระบบ', 'Public Status Lookup · No Sign-in Required')}
-              </span>
+              <p className="text-sm tracking-wide sm:text-[15px]">
+                <span className="font-bold text-white drop-shadow-xs">
+                  {t('ตรวจสอบสถานะสาธารณะ', 'Public Status Lookup')}
+                </span>
+                <span className="mx-2 font-bold text-crimson-400">/</span>
+                <span className="font-semibold text-sky-300">
+                  {t('ไม่ต้องเข้าสู่ระบบ', 'No Sign-in Required')}
+                </span>
+              </p>
               <h1 className="mt-4 text-2xl font-bold tracking-tight text-white sm:text-4xl">
                 {t('ค้นหาและตรวจสอบสถานะผลงานพัฒนาคุณภาพ', 'Search & Check Quality Project Status')}
               </h1>
@@ -243,13 +247,13 @@ export function PublicStatusPage() {
                       })),
                       ...(project.abstractFile
                         ? [
-                            {
-                              step: 1,
-                              isFinal: false,
-                              label: t('บทคัดย่อ PDF (Step 1)', 'Abstract PDF (Step 1)'),
-                              file: project.abstractFile,
-                            },
-                          ]
+                          {
+                            step: 1,
+                            isFinal: false,
+                            label: t('บทคัดย่อ PDF (Step 1)', 'Abstract PDF (Step 1)'),
+                            file: project.abstractFile,
+                          },
+                        ]
                         : []),
                     ];
 
@@ -265,9 +269,8 @@ export function PublicStatusPage() {
                       >
                         {/* Card Header */}
                         <div
-                          className={`flex flex-wrap items-start justify-between gap-4 bg-navy-50/35 px-5 py-4 sm:px-6 sm:py-5 ${
-                            isExpanded ? 'border-b border-navy-100' : ''
-                          }`}
+                          className={`flex flex-wrap items-start justify-between gap-4 bg-navy-50/35 px-5 py-4 sm:px-6 sm:py-5 ${isExpanded ? 'border-b border-navy-100' : ''
+                            }`}
                         >
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-2">
@@ -314,120 +317,117 @@ export function PublicStatusPage() {
                         </div>
 
                         {isExpanded && (
-                        <div className="space-y-5 p-5 sm:p-6">
-                          {/* Compact 7-Stage Project Status Tracker */}
-                          <ProjectTimelineTracker
-                            projects={[project]}
-                            viewerRole={currentUser?.role ?? 'user'}
-                            singleProjectMode
-                          />
+                          <div className="space-y-5 p-5 sm:p-6">
+                            {/* Compact 7-Stage Project Status Tracker */}
+                            <ProjectTimelineTracker
+                              projects={[project]}
+                              viewerRole={currentUser?.role ?? 'user'}
+                              singleProjectMode
+                            />
 
-                          {/* Available PDF Downloads */}
-                          <div className="border-t border-navy-100 pt-4">
-                            <p className="text-xs font-bold text-navy-900">
-                              {t(
-                                'เอกสารประกอบโครงการที่เปิดดูและดาวน์โหลดเป็น PDF ได้',
-                                'Project Documents Available to View & Download as PDF',
-                              )}
-                            </p>
-                            {downloadableFiles.length === 0 ? (
-                              <p className="mt-1.5 text-xs text-slate-500">
+                            {/* Available PDF Downloads */}
+                            <div className="border-t border-navy-100 pt-4">
+                              <p className="text-xs font-bold text-navy-900">
                                 {t(
-                                  'โครงการนี้ยังไม่มีไฟล์เอกสารแนบในระบบ',
-                                  'No documents attached to this project yet',
+                                  'เอกสารประกอบโครงการที่เปิดดูและดาวน์โหลดเป็น PDF ได้',
+                                  'Project Documents Available to View & Download as PDF',
                                 )}
                               </p>
-                            ) : (
-                              <div className="mt-2.5 space-y-2.5">
-                                {downloadableFiles.map((slot) => (
-                                  <div
-                                    key={slot.file.id}
-                                    className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3.5 transition-colors ${
-                                      slot.isFinal
+                              {downloadableFiles.length === 0 ? (
+                                <p className="mt-1.5 text-xs text-slate-500">
+                                  {t(
+                                    'โครงการนี้ยังไม่มีไฟล์เอกสารแนบในระบบ',
+                                    'No documents attached to this project yet',
+                                  )}
+                                </p>
+                              ) : (
+                                <div className="mt-2.5 space-y-2.5">
+                                  {downloadableFiles.map((slot) => (
+                                    <div
+                                      key={slot.file.id}
+                                      className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3.5 transition-colors ${slot.isFinal
                                         ? 'border-emerald-300/90 bg-emerald-50/45 shadow-xs'
                                         : 'border-navy-200/75 bg-white'
-                                    }`}
-                                  >
-                                    <div className="flex min-w-0 flex-1 items-center gap-3">
-                                      <div
-                                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
-                                          slot.isFinal
+                                        }`}
+                                    >
+                                      <div className="flex min-w-0 flex-1 items-center gap-3">
+                                        <div
+                                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${slot.isFinal
                                             ? 'bg-emerald-100 text-emerald-700'
                                             : 'bg-crimson-50 text-crimson-600'
-                                        }`}
-                                      >
-                                        <FileText className="h-4 w-4" aria-hidden="true" />
-                                      </div>
-                                      <div className="min-w-0">
-                                        <div className="flex flex-wrap items-center gap-2">
-                                          <p
-                                            className={`text-[11px] font-bold ${
-                                              slot.isFinal ? 'text-emerald-800' : 'text-navy-700'
                                             }`}
-                                          >
-                                            {slot.label}
-                                          </p>
-                                          {slot.isFinal ? (
-                                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-bold text-white">
-                                              <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-                                              {t('ฉบับสมบูรณ์', 'Complete')}
-                                            </span>
-                                          ) : (
-                                            <span className="rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-600">
-                                              Step {slot.step}
-                                            </span>
-                                          )}
+                                        >
+                                          <FileText className="h-4 w-4" aria-hidden="true" />
                                         </div>
-                                        <p className="mt-0.5 truncate text-xs font-bold text-navy-950">
-                                          {slot.file.fileName}
-                                        </p>
-                                        <p className="text-[11px] text-slate-500 tabular-nums">
-                                          {slot.file.fileType} ·{' '}
-                                          {formatFileSize(slot.file.fileSizeBytes)}
-                                        </p>
+                                        <div className="min-w-0">
+                                          <div className="flex flex-wrap items-center gap-2">
+                                            <p
+                                              className={`text-[11px] font-bold ${slot.isFinal ? 'text-emerald-800' : 'text-navy-700'
+                                                }`}
+                                            >
+                                              {slot.label}
+                                            </p>
+                                            {slot.isFinal ? (
+                                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-bold text-white">
+                                                <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                                                {t('ฉบับสมบูรณ์', 'Complete')}
+                                              </span>
+                                            ) : (
+                                              <span className="rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-600">
+                                                Step {slot.step}
+                                              </span>
+                                            )}
+                                          </div>
+                                          <p className="mt-0.5 truncate text-xs font-bold text-navy-950">
+                                            {slot.file.fileName}
+                                          </p>
+                                          <p className="text-[11px] text-slate-500 tabular-nums">
+                                            {slot.file.fileType} ·{' '}
+                                            {formatFileSize(slot.file.fileSizeBytes)}
+                                          </p>
+                                        </div>
+                                      </div>
+
+                                      <div className="flex shrink-0 items-center gap-1.5">
+                                        {canAccessProjectFiles(project, currentUser) ? (
+                                          <>
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                setPreviewTarget({ project, file: slot.file })
+                                              }
+                                              className={BTN.secondarySm}
+                                            >
+                                              <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                                              <span>{t('ดูตัวอย่าง', 'Preview')}</span>
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                void downloadProjectDocument(project, slot.file, true)
+                                              }
+                                              className={BTN.primarySm}
+                                            >
+                                              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                                              <span>{t('ดาวน์โหลด', 'Download')}</span>
+                                            </button>
+                                          </>
+                                        ) : (
+                                          <span className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] font-semibold text-slate-600">
+                                            <Lock className="h-3 w-3 text-slate-500" aria-hidden="true" />
+                                            {t(
+                                              'เปิดสาธารณะเมื่อปิดโครงการ (Closed) หรือเข้าสู่ระบบตามสิทธิ์',
+                                              'Public when Closed or sign in with role access',
+                                            )}
+                                          </span>
+                                        )}
                                       </div>
                                     </div>
-
-                                    <div className="flex shrink-0 items-center gap-1.5">
-                                      {canAccessProjectFiles(project, currentUser) ? (
-                                        <>
-                                          <button
-                                            type="button"
-                                            onClick={() =>
-                                              setPreviewTarget({ project, file: slot.file })
-                                            }
-                                            className={BTN.secondarySm}
-                                          >
-                                            <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                                            <span>{t('ดูตัวอย่าง', 'Preview')}</span>
-                                          </button>
-                                          <button
-                                            type="button"
-                                            onClick={() =>
-                                              void downloadProjectDocument(project, slot.file, true)
-                                            }
-                                            className={BTN.primarySm}
-                                          >
-                                            <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                                            <span>{t('ดาวน์โหลด', 'Download')}</span>
-                                          </button>
-                                        </>
-                                      ) : (
-                                        <span className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] font-semibold text-slate-600">
-                                          <Lock className="h-3 w-3 text-slate-500" aria-hidden="true" />
-                                          {t(
-                                            'เปิดสาธารณะเมื่อปิดโครงการ (Closed) หรือเข้าสู่ระบบตามสิทธิ์',
-                                            'Public when Closed or sign in with role access',
-                                          )}
-                                        </span>
-                                      )}
-                                    </div>
-                                  </div>
-                                ))}
-                              </div>
-                            )}
+                                  ))}
+                                </div>
+                              )}
+                            </div>
                           </div>
-                        </div>
                         )}
                       </motion.article>
                     );
