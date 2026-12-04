@@ -2,7 +2,6 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
-  ClipboardCheck,
   Download,
   Eye,
   FileText,
@@ -112,10 +111,15 @@ export function PublicStatusPage() {
               transition={{ duration: 0.4, ease: 'easeOut' }}
               className="mx-auto max-w-3xl text-center"
             >
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3.5 py-1.5 text-xs font-medium text-navy-100 backdrop-blur-xs">
-                <ClipboardCheck className="h-3.5 w-3.5 text-sky-300" aria-hidden="true" />
-                {t('ตรวจสอบสถานะสาธารณะ · ไม่ต้องเข้าสู่ระบบ', 'Public Status Lookup · No Sign-in Required')}
-              </span>
+              <p className="text-sm tracking-wide sm:text-[15px]">
+                <span className="font-bold text-white drop-shadow-xs">
+                  {t('ตรวจสอบสถานะสาธารณะ', 'Public Status Lookup')}
+                </span>
+                <span className="mx-2 font-bold text-crimson-400">/</span>
+                <span className="font-semibold text-sky-300">
+                  {t('ไม่ต้องเข้าสู่ระบบ', 'No Sign-in Required')}
+                </span>
+              </p>
               <h1 className="mt-4 text-2xl font-bold tracking-tight text-white sm:text-4xl">
                 {t('ค้นหาและตรวจสอบสถานะผลงานพัฒนาคุณภาพ', 'Search & Check Quality Project Status')}
               </h1>
