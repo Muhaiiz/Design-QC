@@ -1,5 +1,4 @@
-import { ArrowRight } from 'lucide-react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useLanguage } from '../../context/LanguageContext';
 import { useQuality } from '../../context/QualityContext';
 import { BrandLogo } from './BrandLogo';
@@ -10,8 +9,13 @@ export type PublicNavKey = 'home' | 'dashboard' | 'status' | 'repository';
 
 export function PublicNavbar({ active }: { active: PublicNavKey }) {
   const navigate = useNavigate();
+  const { hash } = useLocation();
   const { t } = useLanguage();
   const { currentUser } = useQuality();
+
+  const isWorkflowActive = active === 'home' && hash === '#workflow';
+  const isRulesActive = active === 'home' && hash === '#rules';
+  const isHomeActive = active === 'home' && !isWorkflowActive && !isRulesActive;
 
   const dashboardPath = currentUser
     ? currentUser.role === 'admin'
@@ -41,15 +45,17 @@ export function PublicNavbar({ active }: { active: PublicNavKey }) {
           aria-label={t('เมนูหน้าแนะนำระบบ', 'Main navigation')}
           className="hidden md:flex items-center gap-7 text-sm font-medium text-navy-800"
         >
-          {active === 'home' ? (
-            <a href="#top" className={navLinkClass(true)}>
-              {t('หน้าหลัก', 'Home')}
-            </a>
-          ) : (
-            <Link to="/" className={navLinkClass(false)}>
-              {t('หน้าหลัก', 'Home')}
-            </Link>
-          )}
+          <Link to={active === 'home' ? '/#top' : '/'} className={navLinkClass(isHomeActive)}>
+            {t('หน้าหลัก', 'Home')}
+          </Link>
+
+          <Link to="/#workflow" className={navLinkClass(isWorkflowActive)}>
+            {t('ขั้นตอน PDCA', 'PDCA Workflow')}
+          </Link>
+
+          <Link to="/#rules" className={navLinkClass(isRulesActive)}>
+            {t('มาตรฐานการพิจารณา', 'Standards')}
+          </Link>
 
           <Link to="/status" className={navLinkClass(active === 'status')}>
             {t('เช็คสถานะผลงาน', 'Check Status')}
@@ -58,26 +64,6 @@ export function PublicNavbar({ active }: { active: PublicNavKey }) {
           <Link to="/repository" className={navLinkClass(active === 'repository')}>
             {t('คลังผลงานคุณภาพ', 'Repository')}
           </Link>
-
-          {active === 'home' ? (
-            <a href="#workflow" className={navLinkClass(false)}>
-              {t('ขั้นตอน PDCA', 'PDCA Workflow')}
-            </a>
-          ) : (
-            <Link to="/#workflow" className={navLinkClass(false)}>
-              {t('ขั้นตอน PDCA', 'PDCA Workflow')}
-            </Link>
-          )}
-
-          {active === 'home' ? (
-            <a href="#rules" className={navLinkClass(false)}>
-              {t('มาตรฐานการพิจารณา', 'Standards')}
-            </a>
-          ) : (
-            <Link to="/#rules" className={navLinkClass(false)}>
-              {t('มาตรฐานการพิจารณา', 'Standards')}
-            </Link>
-          )}
 
           <Link to="/dashboard" className={navLinkClass(active === 'dashboard')}>
             {t('แดชบอร์ด', 'Dashboard')}
@@ -89,14 +75,13 @@ export function PublicNavbar({ active }: { active: PublicNavKey }) {
           <button
             type="button"
             onClick={() => navigate(dashboardPath)}
-            className={BTN.primary}
+            className={`${BTN.primary} justify-center text-center`}
           >
             <span>
               {currentUser
                 ? t('ไปยังพื้นที่ทำงานของฉัน', 'My Workspace')
                 : t('เข้าสู่ระบบ', 'Sign In')}
             </span>
-            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
         </div>
       </div>
