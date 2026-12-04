@@ -13,6 +13,7 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react';
+import { motion } from 'motion/react';
 import { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLanguage } from '../../context/LanguageContext';
@@ -53,44 +54,47 @@ export function DashboardOverviewCards({
   columnsClass?: string;
 }) {
   return (
-    <section aria-label="Dashboard Overview" className={`grid gap-3 ${columnsClass}`}>
-      {cards.map((card) => {
+    <section aria-label="Dashboard Overview" className={`grid gap-4 ${columnsClass}`}>
+      {cards.map((card, idx) => {
         const Icon = card.icon;
         const interactive = Boolean(card.onClick);
         return (
-          <button
+          <motion.button
             key={card.id}
             type="button"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.28, delay: idx * 0.05 }}
             onClick={card.onClick}
             disabled={!interactive}
-            className={`group flex min-h-[88px] flex-col justify-between rounded-xl border border-navy-200/80 bg-white px-4 py-3 text-left shadow-[0_1px_2px_rgba(9,24,48,0.03)] transition-all duration-150 ${
+            className={`group relative flex min-h-[100px] flex-col justify-between overflow-hidden rounded-2xl border border-navy-200/80 bg-white px-5 py-4 text-left shadow-[0_10px_28px_-16px_rgba(9,24,48,0.16)] transition-all duration-200 ${
               interactive
-                ? 'cursor-pointer hover:-translate-y-0.5 hover:border-navy-400 hover:shadow-[0_10px_24px_-12px_rgba(9,24,48,0.18)]'
+                ? 'cursor-pointer hover:-translate-y-1 hover:border-navy-300 hover:shadow-[0_18px_36px_-16px_rgba(9,24,48,0.24)]'
                 : 'cursor-default'
             }`}
           >
             <div className="flex w-full items-center justify-between gap-2">
               <p className="text-xs font-semibold leading-snug text-slate-500">{card.label}</p>
               <div
-                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-transform duration-150 group-hover:scale-105 ${card.iconBoxClass}`}
+                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition-transform duration-200 group-hover:scale-110 ${card.iconBoxClass}`}
               >
-                <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                <Icon className="h-4 w-4" aria-hidden="true" />
               </div>
             </div>
 
-            <div className="mt-2 flex items-baseline justify-between gap-2">
+            <div className="mt-2.5 flex items-baseline justify-between gap-2">
               <p
-                className={`font-mono text-2xl font-bold leading-none tabular-nums ${card.valueClass}`}
+                className={`font-mono text-2xl font-bold leading-none tabular-nums sm:text-[26px] ${card.valueClass}`}
               >
                 {card.value}
               </p>
               {card.sublabel && (
-                <span className="truncate text-[11px] font-medium text-slate-400">
+                <span className="truncate rounded-md bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-500 ring-1 ring-slate-200/70 transition-colors group-hover:bg-navy-50 group-hover:text-navy-800">
                   {card.sublabel}
                 </span>
               )}
             </div>
-          </button>
+          </motion.button>
         );
       })}
     </section>
