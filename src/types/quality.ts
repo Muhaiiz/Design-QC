@@ -180,12 +180,66 @@ export type EvaluationDimensionKey =
   | 'Feasible'
   | 'Enduring';
 
+export type EvaluationScoreType = 'numeric' | 'rating';
+
+export interface EvaluationRatingOption {
+  id: string;
+  label: string;
+  score: number;
+}
+
+export interface EvaluationSubCriterion {
+  id: string;
+  title: string;
+  description?: string;
+  scoreType: EvaluationScoreType;
+  maxScore: number;
+  ratingOptions?: EvaluationRatingOption[];
+}
+
+export interface EvaluationCriterionSection {
+  id: string;
+  title: string;
+  description?: string;
+  scoreType: EvaluationScoreType;
+  maxScore: number;
+  ratingOptions?: EvaluationRatingOption[];
+  subItems: EvaluationSubCriterion[];
+}
+
+export interface EvaluationProgramLevelOption {
+  code: ProgramLevel;
+  label: string;
+  passesTwoThirdsRule: boolean;
+}
+
+export interface EvaluationFormConfig {
+  sections: EvaluationCriterionSection[];
+  programLevelTitle: string;
+  programLevelDescription?: string;
+  programLevelOptions: EvaluationProgramLevelOption[];
+  updatedAt?: string;
+}
+
 export interface DimensionScoreEntry {
   score: number;
   note?: string;
+  ratingLabel?: string;
+  title?: string;
+  maxScore?: number;
+  subScores?: Record<
+    string,
+    {
+      title?: string;
+      score: number;
+      maxScore?: number;
+      ratingLabel?: string;
+      note?: string;
+    }
+  >;
 }
 
-export type DimensionScoreMap = Record<EvaluationDimensionKey, DimensionScoreEntry>;
+export type DimensionScoreMap = Record<string, DimensionScoreEntry>;
 
 export interface WorkingTeamEvaluation {
   id: string;
@@ -194,6 +248,7 @@ export interface WorkingTeamEvaluation {
   fileVersion: string;
   scores: DimensionScoreMap;
   totalScore: number;
+  maxTotalScore?: number;
   programLevel: ProgramLevel;
   comment?: string;
   submittedAt: string;
@@ -201,8 +256,10 @@ export interface WorkingTeamEvaluation {
 
 export interface EvaluationSummary {
   fileVersion?: string;
-  averageScores: Record<EvaluationDimensionKey, number>;
+  averageScores: Record<string, number>;
   averageTotalScore: number;
+  maxTotalScore?: number;
+  sectionMeta?: Array<{ id: string; title: string; maxScore: number }>;
   totalEvaluators: number;
   passingCount: number;
   requiredPassingCount: number;
@@ -275,6 +332,7 @@ export interface QualityStoreState {
   accounts: UserAccount[];
   scheduleSlots?: ScheduleSlot[];
   notifications?: AppNotification[];
+  evaluationConfig?: EvaluationFormConfig;
   currentUserId: string | null;
 }
 

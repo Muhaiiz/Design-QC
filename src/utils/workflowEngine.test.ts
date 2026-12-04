@@ -30,12 +30,14 @@ import {
   computeDepartmentMedals,
   computeEvaluationSummary,
   computeMedalTierFromClosedCount,
+  createDefaultEvaluationConfig,
   detectAbstractFileType,
   detectAllowedPresentationFileType,
   detectPdfOnlyFileType,
   formatVersionLabel,
   getApprovedWorkGroup,
   getBackDestination,
+  getEvaluationConfigMaxTotal,
   getFinalDeliverableFiles,
   getNextStepVersionNumber,
   getStepFileVersions,
@@ -542,5 +544,122 @@ test('Initial Mock Store migrates all 12 projects cleanly with zero numeric scor
   assert.equal(formatVersionLabel(2, 3), 'Result v1.3');
   assert.equal(formatVersionLabel(2, 3, 2), 'Result v2.3');
   assert.equal(getBackDestination('admin', '/admin/projects/1').to, '/admin/dashboard');
-  assert.equal(searchPublicProjects(initial.projects, 'qc-2569-001').length, 1);
+  assert.equal(searchPublicProjects(initial.projects, 'qc-2569-1001').length, 1);
+});
+
+test('Dynamic evaluation config supports custom headings, sub-items, rating tiers, and mandatory 2/3 Simple rule', () => {
+  const defaultCfg = createDefaultEvaluationConfig();
+  assert.equal(defaultCfg.sections.length, 1);
+  assert.equal(defaultCfg.sections[0].subItems.length, 5);
+  assert.equal(getEvaluationConfigMaxTotal(defaultCfg), 100);
+  assert.equal(defaultCfg.programLevelOptions.length, 4);
+  assert.equal(defaultCfg.programLevelOptions[0].code, 'SIMPLE_INNOVATIVE');
+  assert.equal(defaultCfg.programLevelOptions[0].passesTwoThirdsRule, false);
+
+  const customCfg = {
+    ...defaultCfg,
+    sections: [
+      {
+        id: 'sec-impact',
+        title: 'ผลลัพธ์เชิงคลินิก',
+        scoreType: 'numeric' as const,
+        maxScore: 30,
+        subItems: [
+          { id: 'sub-1', title: 'ความปลอดภัยผู้ป่วย', scoreType: 'numeric' as const, maxScore: 15 },
+          {
+            id: 'sub-2',
+            title: 'ความพึงพอใจ',
+            scoreType: 'rating' as const,
+            maxScore: 15,
+            ratingOptions: [
+              { id: 'r1', label: 'ดีมาก', score: 15 },
+              { id: 'r2', label: 'ดี', score: 10 },
+              { id: 'r3', label: 'ปานกลาง', score: 5 },
+            ],
+          },
+        ],
+      },
+      {
+        id: 'sec-sustain',
+        title: 'ความยั่งยืน',
+        scoreType: 'rating' as const,
+        maxScore: 20,
+        ratingOptions: [
+          { id: 's1', label: 'ดีมาก', score: 20 },
+          { id: 's2', label: 'ดี', score: 15 },
+        ],
+        subItems: [],
+      },
+    ],
+  };
+
+  assert.equal(getEvaluationConfigMaxTotal(customCfg), 50);
+
+  const proj = makeProject({
+    approvedWorkVersion: 'Result v1.1',
+    evaluations: [
+      {
+        id: 'ev-1',
+        judgeId: 'j1',
+        judgeName: 'J1',
+        fileVersion: 'Result v1.1',
+        scores: {
+          'sub-1': { score: 15, title: 'ความปลอดภัยผู้ป่วย', maxScore: 15 },
+          'sub-2': { score: 10, ratingLabel: 'ดี', title: 'ความพึงพอใจ', maxScore: 15 },
+          'sec-sustain': {
+            score: 20,
+            ratingLabel: 'ดีมาก',
+            title: 'ความยั่งยืน',
+            maxScore: 20,
+          },
+        },
+        totalScore: 45,
+        maxTotalScore: 50,
+        programLevel: 'CQI_STRONGER',
+        submittedAt: '2026-12-01T10:00:00.000Z',
+      },
+      {
+        id: 'ev-2',
+        judgeId: 'j2',
+        judgeName: 'J2',
+        fileVersion: 'Result v1.1',
+        scores: {
+          'sub-1': { score: 10, title: 'ความปลอดภัยผู้ป่วย', maxScore: 15 },
+          'sub-2': { score: 10, ratingLabel: 'ดี', title: 'ความพึงพอใจ', maxScore: 15 },
+          'sec-sustain': { score: 15, ratingLabel: 'ดี', title: 'ความยั่งยืน', maxScore: 20 },
+        },
+        totalScore: 35,
+        maxTotalScore: 50,
+        programLevel: 'CQI_INTERMEDIATE',
+        submittedAt: '2026-12-01T10:05:00.000Z',
+      },
+      {
+        id: 'ev-3',
+        judgeId: 'j3',
+        judgeName: 'J3',
+        fileVersion: 'Result v1.1',
+        scores: {
+          'sub-1': { score: 10, title: 'ความปลอดภัยผู้ป่วย', maxScore: 15 },
+          'sub-2': { score: 5, ratingLabel: 'ปานกลาง', title: 'ความพึงพอใจ', maxScore: 15 },
+          'sec-sustain': { score: 15, ratingLabel: 'ดี', title: 'ความยั่งยืน', maxScore: 20 },
+        },
+        totalScore: 30,
+        maxTotalScore: 50,
+        programLevel: 'SIMPLE_INNOVATIVE',
+        submittedAt: '2026-12-01T10:10:00.000Z',
+      },
+    ],
+  });
+
+  const summary = computeEvaluationSummary(proj, customCfg);
+  assert.ok(summary);
+  assert.equal(summary.averageTotalScore, 36.7);
+  assert.equal(summary.maxTotalScore, 50);
+  assert.equal(summary.averageScores['sub-1'], 11.7);
+  assert.equal(summary.averageScores['sub-2'], 8.3);
+  assert.equal(summary.averageScores['sec-sustain'], 16.7);
+  assert.equal(summary.passingCount, 2);
+  assert.equal(summary.requiredPassingCount, 2);
+  assert.equal(summary.contestEligible, true);
+  assert.equal(summary.sectionMeta?.length, 3);
 });

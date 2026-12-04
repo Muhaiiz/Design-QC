@@ -37,6 +37,7 @@ import { UserFinalSubmissionPage } from './pages/UserFinalSubmissionPage';
 import { UserFullSubmissionPage } from './pages/UserFullSubmissionPage';
 import { UserHistoryPage } from './pages/UserHistoryPage';
 import { UserProjectDetailPage } from './pages/UserProjectDetailPage';
+import { UserProjectHistoryDetailPage } from './pages/UserProjectHistoryDetailPage';
 import { UserProjectsPage } from './pages/UserProjectsPage';
 import { UserSchedulePage } from './pages/UserSchedulePage';
 import { UserSubmitAbstractPage } from './pages/UserSubmitAbstractPage';
@@ -133,6 +134,14 @@ export default function App() {
             element={
               <RoleRoute allowedRole="user">
                 <UserHistoryPage />
+              </RoleRoute>
+            }
+          />
+          <Route
+            path="/user/history/:id"
+            element={
+              <RoleRoute allowedRole="user">
+                <UserProjectHistoryDetailPage />
               </RoleRoute>
             }
           />

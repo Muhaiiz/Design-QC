@@ -5,7 +5,7 @@ import {
   RotateCcw,
   UserCheck,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { PageBackBottom, PageBackTop } from '../components/ui/PageBackNav';
 import { ProjectDetailContent } from '../components/ui/ProjectDetailContent';
@@ -31,10 +31,31 @@ export function AdminDocumentReviewDetailPage() {
 
   const project = projects.find((p) => p.id === id);
   const activeJudges = accounts.filter((a) => a.role === 'judge' && a.active);
+  const previousCycleProject = project?.previousCycleProjectId
+    ? projects.find((p) => p.id === project.previousCycleProjectId)
+    : undefined;
+  const previousTeamIds =
+    previousCycleProject?.assignedWorkingTeamIds &&
+    previousCycleProject.assignedWorkingTeamIds.length > 0
+      ? previousCycleProject.assignedWorkingTeamIds
+      : previousCycleProject?.assignedJudgeId
+        ? [previousCycleProject.assignedJudgeId]
+        : [];
+  const defaultTeamIds = (
+    project?.assignedWorkingTeamIds && project.assignedWorkingTeamIds.length > 0
+      ? project.assignedWorkingTeamIds
+      : previousTeamIds
+  ).filter((memberId) => activeJudges.some((j) => j.id === memberId));
 
-  const [selectedTeamIds, setSelectedTeamIds] = useState<string[]>(
-    () => project?.assignedWorkingTeamIds ?? [],
-  );
+  const [selectedTeamIds, setSelectedTeamIds] = useState<string[]>(defaultTeamIds);
+  const didSyncDefaultsRef = useRef(defaultTeamIds.length > 0);
+
+  useEffect(() => {
+    if (!didSyncDefaultsRef.current && defaultTeamIds.length > 0) {
+      didSyncDefaultsRef.current = true;
+      setSelectedTeamIds(defaultTeamIds);
+    }
+  }, [defaultTeamIds]);
   const [comment, setComment] = useState('');
   const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
@@ -183,6 +204,11 @@ export function AdminDocumentReviewDetailPage() {
                       'Assign Working Team (min. 3) *',
                     )}
                   </span>
+                  {previousTeamIds.length > 0 && (
+                    <span className="rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700 ring-1 ring-indigo-200/70">
+                      {t('ตั้งต้นจากกรรมการรอบก่อน (แก้ไขได้)', 'Pre-filled from previous round')}
+                    </span>
+                  )}
                 </label>
                 <span
                   className={`text-xs font-semibold tabular-nums ${

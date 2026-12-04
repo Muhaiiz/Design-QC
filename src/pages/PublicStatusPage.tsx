@@ -100,8 +100,8 @@ export function PublicStatusPage() {
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder={t(
-                    'กรอกรหัสโครงการ (เช่น QC-2569-001) หรือ ชื่อโครงการ...',
-                    'Enter project code (e.g. QC-2569-001) or title...',
+                    'กรอกรหัสโครงการ (เช่น QC-2569-1001) หรือ ชื่อโครงการ...',
+                    'Enter project code (e.g. QC-2569-1001) or title...',
                   )}
                   autoFocus
                   className="min-h-[44px] w-full bg-transparent px-3 py-2 text-sm text-navy-950 placeholder:text-slate-400 focus:outline-none sm:text-base"

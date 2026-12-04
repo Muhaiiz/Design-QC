@@ -34,6 +34,7 @@ interface SharedStorePayload {
   accounts: unknown[];
   scheduleSlots?: unknown[];
   notifications?: unknown[];
+  evaluationConfig?: unknown;
   updatedAt?: string;
 }
 
@@ -61,6 +62,7 @@ async function writeSharedStore(payload: SharedStorePayload): Promise<SharedStor
     accounts: payload.accounts,
     scheduleSlots: Array.isArray(payload.scheduleSlots) ? payload.scheduleSlots : [],
     notifications: Array.isArray(payload.notifications) ? payload.notifications : [],
+    ...(payload.evaluationConfig ? { evaluationConfig: payload.evaluationConfig } : {}),
     updatedAt: new Date().toISOString(),
   };
 
@@ -673,6 +675,7 @@ async function startServer() {
         accounts: body.accounts,
         scheduleSlots: Array.isArray(body.scheduleSlots) ? body.scheduleSlots : [],
         notifications: Array.isArray(body.notifications) ? body.notifications : [],
+        evaluationConfig: body.evaluationConfig,
       });
       res.json({ ok: true, state: saved });
     } catch (err) {
@@ -696,6 +699,7 @@ async function startServer() {
           accounts: body.accounts,
           scheduleSlots: Array.isArray(body.scheduleSlots) ? body.scheduleSlots : [],
           notifications: Array.isArray(body.notifications) ? body.notifications : [],
+          evaluationConfig: body.evaluationConfig,
         });
         res.json({ ok: true, state: saved });
         return;
