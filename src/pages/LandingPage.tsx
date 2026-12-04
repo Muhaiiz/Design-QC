@@ -61,80 +61,21 @@ const GOVERNANCE_RULES = [
   },
 ];
 
-const HERO_SLIDES = [
-  {
-    id: 'pdca-lifecycle',
-    imageUrl: '/src/assets/images/hero_navy_red_pdca_1795077553232.jpg',
-    imageAlt:
-      'ภาพกราฟิกศูนย์พัฒนาคุณภาพโรงพยาบาลและวงจร PDCA โทนสีน้ำเงินเข้ม แดงสด และขาว',
-    enImageAlt:
-      'Hospital Quality Center and PDCA cycle illustration in deep navy, crimson, and white',
-    title: 'PDCA 4-Step Quality Lifecycle',
-    enTitle: 'PDCA 4-Step Quality Lifecycle',
-    subtitle: 'Plan → Do → Study → Closed',
-    enSubtitle: 'Plan → Do → Study → Closed',
-    badge: '',
-    enBadge: '',
-    headline: '',
-    enHeadline: '',
-    body: '',
-    enBody: '',
-    linkTo: '',
-    linkLabel: '',
-    enLinkLabel: '',
-    accent: 'navy' as const,
-  },
-  {
-    id: 'announcement-submission-2569',
-    imageUrl: '/src/assets/images/announcement_submission_2569.jpg',
-    imageAlt: 'ภาพประกาศเปิดรับส่งบทคัดย่อโครงการพัฒนาคุณภาพ ประจำปี 2569',
-    enImageAlt: '2026 Quality Improvement Project Submission Announcement',
-    title: 'ประกาศเปิดรับผลงานคุณภาพ ประจำปี 2569',
-    enTitle: '2026 Quality Project Submissions Open',
-    subtitle: 'CQI · Kaizen · Lean · Innovation · R2R',
-    enSubtitle: 'CQI · Kaizen · Lean · Innovation · R2R',
-    badge: 'ประกาศสำคัญ',
-    enBadge: 'Announcement',
-    headline: 'เปิดรับส่งบทคัดย่อโครงการพัฒนาคุณภาพ ประจำปี 2569',
-    enHeadline: '2026 Quality Improvement Abstract Submissions Now Open',
-    body: 'ส่งบทคัดย่อ Step 1 ผ่านระบบได้แล้ววันนี้ พร้อมรับคำแนะนำแบบ Coaching',
-    enBody: 'Submit Step 1 abstracts online and receive Coaching feedback.',
-    linkTo: '/login',
-    linkLabel: 'ส่งผลงานเลย',
-    enLinkLabel: 'Submit Project',
-    accent: 'crimson' as const,
-  },
-  {
-    id: 'announcement-coaching-schedule',
-    imageUrl: '/src/assets/images/announcement_coaching_schedule.jpg',
-    imageAlt: 'ภาพกำหนดการนำเสนอผลงานและคลินิก Coaching ศูนย์พัฒนาคุณภาพ',
-    enImageAlt: 'Quality Center Presentation and Coaching Schedule',
-    title: 'กำหนดการนำเสนอและคลินิก Coaching',
-    enTitle: 'Presentation & Coaching Schedule',
-    subtitle: 'ตรวจสอบสถานะ · นัดหมายนำเสนอ',
-    enSubtitle: 'Check Status · Presentation Slots',
-    badge: 'กำหนดการ',
-    enBadge: 'Schedule',
-    headline: 'ติดตามวันนัดหมายนำเสนอแผน (Step 1) และฉบับสมบูรณ์ (Step 4)',
-    enHeadline: 'Track Plan (Step 1) & Final (Step 4) Presentation Schedules',
-    body: 'ค้นหาด้วยรหัสโครงการเพื่อตรวจสอบสถานะและดาวน์โหลดเอกสาร PDF',
-    enBody: 'Search by project code to check status and download PDF documents.',
-    linkTo: '/status',
-    linkLabel: 'เช็คสถานะผลงาน',
-    enLinkLabel: 'Check Status',
-    accent: 'navy' as const,
-  },
-];
-
 export function LandingPage() {
   const navigate = useNavigate();
   const { hash } = useLocation();
   const { lang, t } = useLanguage();
-  const { currentUser } = useQuality();
+  const { currentUser, heroBanners } = useQuality();
   const [activeSlide, setActiveSlide] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const [failedSlides, setFailedSlides] = useState<Record<string, boolean>>({});
   const [spotlight, setSpotlight] = useState({ x: 50, y: 40, active: false });
+
+  useEffect(() => {
+    if (activeSlide >= heroBanners.length && heroBanners.length > 0) {
+      setActiveSlide(0);
+    }
+  }, [activeSlide, heroBanners.length]);
 
   const handleHeroMouseMove = (e: MouseEvent<HTMLElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -153,19 +94,21 @@ export function LandingPage() {
   }, [hash]);
 
   useEffect(() => {
-    if (isPaused || HERO_SLIDES.length <= 1) return;
+    if (isPaused || heroBanners.length <= 1) return;
     const timer = window.setInterval(() => {
-      setActiveSlide((prev) => (prev + 1) % HERO_SLIDES.length);
+      setActiveSlide((prev) => (prev + 1) % heroBanners.length);
     }, 5000);
     return () => window.clearInterval(timer);
-  }, [isPaused]);
+  }, [isPaused, heroBanners.length]);
 
   const goToPrevSlide = () => {
-    setActiveSlide((prev) => (prev - 1 + HERO_SLIDES.length) % HERO_SLIDES.length);
+    if (heroBanners.length === 0) return;
+    setActiveSlide((prev) => (prev - 1 + heroBanners.length) % heroBanners.length);
   };
 
   const goToNextSlide = () => {
-    setActiveSlide((prev) => (prev + 1) % HERO_SLIDES.length);
+    if (heroBanners.length === 0) return;
+    setActiveSlide((prev) => (prev + 1) % heroBanners.length);
   };
 
   const goToSlide = (index: number) => {
@@ -297,7 +240,7 @@ export function LandingPage() {
                   className="group relative"
                 >
                   <div className="relative aspect-[4/3] w-full overflow-hidden rounded-2xl bg-white shadow-[0_32px_70px_-15px_rgba(0,0,0,0.65)] sm:aspect-[16/11]">
-                    {HERO_SLIDES.map((slide, slideIdx) => {
+                    {heroBanners.map((slide, slideIdx) => {
                       const showImage = Boolean(slide.imageUrl) && !failedSlides[slide.id];
                       const isActive = slideIdx === activeSlide;
                       return (
@@ -313,56 +256,17 @@ export function LandingPage() {
                           {showImage ? (
                             <img
                               src={slide.imageUrl}
-                              alt={lang === 'en' ? slide.enImageAlt : slide.imageAlt}
+                              alt={slide.alt || slide.title || 'Quality Center Banner'}
                               referrerPolicy="no-referrer"
                               onError={() =>
                                 setFailedSlides((prev) => ({ ...prev, [slide.id]: true }))
                               }
                               className="h-full w-full object-cover"
                             />
-                          ) : slide.headline ? (
-                            <div
-                              className={`relative flex h-full w-full flex-col justify-between p-6 text-white sm:p-7 ${
-                                slide.accent === 'crimson'
-                                  ? 'bg-gradient-to-br from-navy-950 via-[#251329] to-crimson-800'
-                                  : 'bg-gradient-to-br from-navy-950 via-navy-900 to-[#183B73]'
-                              }`}
-                            >
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-[11px] font-bold text-white backdrop-blur-xs">
-                                  <Megaphone className="h-3.5 w-3.5 text-crimson-300" aria-hidden="true" />
-                                  {lang === 'en' ? slide.enBadge : slide.badge}
-                                </span>
-                                <span className="font-mono text-[11px] font-semibold text-white/70">
-                                  Quality Center
-                                </span>
-                              </div>
-
-                              <div className="my-auto py-2">
-                                <h3 className="text-lg font-bold leading-snug text-white sm:text-xl">
-                                  {lang === 'en' ? slide.enHeadline : slide.headline}
-                                </h3>
-                                <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-navy-100/90 sm:text-sm">
-                                  {lang === 'en' ? slide.enBody : slide.body}
-                                </p>
-                              </div>
-
-                              {slide.linkTo && (
-                                <div>
-                                  <Link
-                                    to={slide.linkTo}
-                                    className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3.5 py-1.5 text-xs font-bold text-navy-950 shadow-sm transition-colors hover:bg-navy-50"
-                                  >
-                                    <span>{lang === 'en' ? slide.enLinkLabel : slide.linkLabel}</span>
-                                    <ArrowRight className="h-3.5 w-3.5 text-crimson-600" aria-hidden="true" />
-                                  </Link>
-                                </div>
-                              )}
-                            </div>
                           ) : (
                             <div className="flex h-full w-full flex-col items-center justify-center bg-navy-50 p-8 text-center">
                               <span className="text-base font-bold text-navy-950">
-                                Quality Center PDCA
+                                {slide.title || 'Quality Center PDCA'}
                               </span>
                               <span className="mt-1 text-xs font-semibold text-crimson-600">
                                 Plan · Do · Study · Closed
@@ -397,13 +301,13 @@ export function LandingPage() {
                       role="tablist"
                       aria-label={t('เลือกสไลด์ประกาศ', 'Select announcement slide')}
                     >
-                      {HERO_SLIDES.map((slide, index) => (
+                      {heroBanners.map((slide, index) => (
                         <button
                           key={slide.id}
                           type="button"
                           role="tab"
                           aria-selected={index === activeSlide}
-                          aria-label={lang === 'en' ? slide.enTitle : slide.title}
+                          aria-label={slide.title || `Slide ${index + 1}`}
                           onClick={() => goToSlide(index)}
                           className={`h-1.5 cursor-pointer rounded-full transition-all ${
                             index === activeSlide

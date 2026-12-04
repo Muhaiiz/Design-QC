@@ -6,7 +6,7 @@ import type {
   UploadedFileMeta,
   UserAccount,
 } from '../types/quality';
-import { formatVersionLabel, migrateLegacyProject, createDefaultEvaluationConfig } from '../utils/workflowEngine';
+import { formatVersionLabel, migrateLegacyProject, createDefaultEvaluationConfig, createDefaultHeroBanners } from '../utils/workflowEngine';
 
 function normalizeEvaluationConfig(cfg?: EvaluationFormConfig): EvaluationFormConfig {
   if (!cfg || !Array.isArray(cfg.sections) || cfg.sections.length === 0) {
@@ -176,6 +176,10 @@ export class StorageRepository {
             : structuredClone(MOCK_SCHEDULE_SLOTS),
           notifications: Array.isArray(json.state.notifications) ? json.state.notifications : [],
           evaluationConfig: normalizeEvaluationConfig(json.state.evaluationConfig),
+          heroBanners:
+            Array.isArray(json.state.heroBanners) && json.state.heroBanners.length > 0
+              ? json.state.heroBanners
+              : createDefaultHeroBanners(),
         },
       };
     } catch {
@@ -196,6 +200,7 @@ export class StorageRepository {
           scheduleSlots: state.scheduleSlots ?? [],
           notifications: state.notifications ?? [],
           evaluationConfig: state.evaluationConfig ?? createDefaultEvaluationConfig(),
+          heroBanners: state.heroBanners ?? createDefaultHeroBanners(),
         }),
       });
       if (!res.ok) return undefined;
@@ -219,6 +224,7 @@ export class StorageRepository {
           scheduleSlots: freshState.scheduleSlots ?? [],
           notifications: freshState.notifications ?? [],
           evaluationConfig: freshState.evaluationConfig ?? createDefaultEvaluationConfig(),
+          heroBanners: freshState.heroBanners ?? createDefaultHeroBanners(),
         }),
       });
       if (!res.ok) return undefined;
@@ -261,6 +267,10 @@ export class StorageRepository {
           : structuredClone(MOCK_SCHEDULE_SLOTS),
         notifications: Array.isArray(parsed.notifications) ? parsed.notifications : [],
         evaluationConfig: normalizeEvaluationConfig(parsed.evaluationConfig),
+        heroBanners:
+          Array.isArray(parsed.heroBanners) && parsed.heroBanners.length > 0
+            ? parsed.heroBanners
+            : createDefaultHeroBanners(),
         currentUserId: parsed.currentUserId ?? null,
       };
     } catch {

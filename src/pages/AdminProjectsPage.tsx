@@ -23,11 +23,20 @@ export function AdminProjectsPage() {
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [departmentFilter, setDepartmentFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [scopeFilter, setScopeFilter] = useState<'active' | 'all'>('active');
   const [feedback, setFeedback] = useState('');
+
+  const activeCount = useMemo(
+    () => projects.filter((p) => p.status !== 'Closed').length,
+    [projects],
+  );
 
   const filtered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return projects.filter((p) => {
+      if (scopeFilter === 'active' && statusFilter === 'all' && p.status === 'Closed') {
+        return false;
+      }
       if (categoryFilter !== 'all' && p.category !== categoryFilter) return false;
       if (departmentFilter !== 'all' && p.department !== departmentFilter) return false;
       if (statusFilter !== 'all' && p.status !== statusFilter) return false;
@@ -39,7 +48,7 @@ export function AdminProjectsPage() {
         p.department.toLowerCase().includes(q)
       );
     });
-  }, [projects, searchQuery, categoryFilter, departmentFilter, statusFilter]);
+  }, [projects, searchQuery, categoryFilter, departmentFilter, statusFilter, scopeFilter]);
 
   const handleQuickClose = (projectId: string, projectCode: string) => {
     const res = adminCloseProject(
@@ -71,16 +80,45 @@ export function AdminProjectsPage() {
         </p>
         <h1 className="mt-1 text-2xl font-bold tracking-tight text-navy-950">
           {t(
-            `จัดการผลงานคุณภาพทั้งหมด (${projects.length} โครงการ)`,
-            `All Quality Projects (${projects.length})`,
+            `จัดการโครงการ (${filtered.length} โครงการ)`,
+            `Manage Projects (${filtered.length})`,
           )}
         </h1>
         <p className="mt-1 text-sm text-slate-600">
           {t(
-            'ดูผลงานทุกประเภทและทุกหน่วยงาน กรองตาม 14 สถานะ Workflow และตรวจสอบรายละเอียดเชิงลึก',
-            'View projects across all categories and departments, filter by all 14 workflow statuses, and inspect full details.',
+            'ติดตามและจัดการโครงการที่กำลังดำเนินการ พร้อมปุ่มตรวจสอบและปิดโครงการ (ดูผลงานที่ปิดแล้วได้ที่หน้าประวัติผลงานทั้งหมด)',
+            'Track and manage active quality projects with quick close and inspection actions.',
           )}
         </p>
+      </div>
+
+      {/* Scope Toggle: Active vs All */}
+      <div className="flex flex-wrap items-center gap-2">
+        {(
+          [
+            {
+              id: 'active' as const,
+              label: t(`กำลังดำเนินการ (${activeCount})`, `Active (${activeCount})`),
+            },
+            {
+              id: 'all' as const,
+              label: t(`ทั้งหมด (${projects.length})`, `All (${projects.length})`),
+            },
+          ]
+        ).map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setScopeFilter(tab.id)}
+            className={`cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all ${
+              scopeFilter === tab.id
+                ? 'bg-navy-900 text-white shadow-xs'
+                : 'border border-navy-200 bg-white text-navy-800 hover:bg-navy-50'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
       </div>
 
       {feedback && (
@@ -155,90 +193,72 @@ export function AdminProjectsPage() {
         </select>
       </div>
 
-      {/* Table */}
-      <div className={`overflow-hidden ${CARD_CLASS}`}>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-navy-200/80 bg-navy-950 text-xs font-semibold text-white">
-              <tr>
-                <th className="px-4 py-3.5 whitespace-nowrap">
-                  {t('รหัสโครงการ', 'Project Code')}
-                </th>
-                <th className="px-4 py-3.5">
-                  {t('ชื่อผลงานและผู้รับผิดชอบ', 'Title & Owner')}
-                </th>
-                <th className="px-4 py-3.5 whitespace-nowrap">
-                  {t('ขั้นตอน PDCA', 'PDCA Step')}
-                </th>
-                <th className="px-4 py-3.5 whitespace-nowrap">{t('สถานะ', 'Status')}</th>
-                <th className="px-4 py-3.5 whitespace-nowrap">
-                  {t('อัปเดตล่าสุด', 'Last Updated')}
-                </th>
-                <th className="px-4 py-3.5 text-right whitespace-nowrap">
-                  {t('การจัดการ', 'Actions')}
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-navy-100">
-              {filtered.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="px-4 py-10 text-center text-slate-500">
-                    {t(
-                      'ไม่พบโครงการที่ตรงกับตัวกรองที่เลือก',
-                      'No projects match the selected filters.',
-                    )}
-                  </td>
-                </tr>
-              ) : (
-                filtered.map((project) => (
-                  <tr key={project.id} className="transition-colors hover:bg-navy-50/60">
-                    <td className="px-4 py-4 font-mono text-xs font-bold text-navy-950 tabular-nums whitespace-nowrap">
-                      {project.projectCode}
-                    </td>
-                    <td className="px-4 py-4 max-w-xs">
-                      <p className="font-bold text-navy-950 line-clamp-2">{project.title}</p>
-                      <p className="mt-0.5 text-xs text-slate-600">
-                        {project.category} · {project.department} · {project.ownerName}
-                      </p>
-                    </td>
-                    <td className="px-4 py-4 whitespace-nowrap">
-                      <StepTextLabel step={project.currentStep} />
-                    </td>
-                    <td className="px-4 py-4 whitespace-nowrap">
-                      <StatusBadge status={project.status} />
-                    </td>
-                    <td className="px-4 py-4 text-xs text-slate-500 tabular-nums whitespace-nowrap">
-                      {formatThaiDateTime(project.updatedAt, lang)}
-                    </td>
-                    <td className="px-4 py-4 text-right whitespace-nowrap">
-                      <div className="inline-flex items-center gap-2">
-                        {canAdminCloseProject(project) && (
-                          <button
-                            type="button"
-                            onClick={() => handleQuickClose(project.id, project.projectCode)}
-                            className={BTN.emeraldSm}
-                          >
-                            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>{t('ปิดโครงการ', 'Close Project')}</span>
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => navigate(`/admin/projects/${project.id}`)}
-                          className={BTN.secondarySm}
-                        >
-                          <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>{t('ตรวจสอบ', 'Inspect')}</span>
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+      {/* Project Cards List (clean, zero horizontal overflow) */}
+      {filtered.length === 0 ? (
+        <div className={`${CARD_CLASS} p-10 text-center text-sm text-slate-500`}>
+          {t(
+            'ไม่พบโครงการที่ตรงกับตัวกรองที่เลือก',
+            'No projects match the selected filters.',
+          )}
         </div>
-      </div>
+      ) : (
+        <div className="space-y-3">
+          {filtered.map((project) => (
+            <article
+              key={project.id}
+              className={`${CARD_CLASS} p-5 transition-colors hover:border-navy-300`}
+            >
+              <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="rounded-md bg-crimson-50 px-2 py-0.5 font-mono text-[11px] font-bold text-crimson-700 ring-1 ring-crimson-200/70 tabular-nums">
+                      {project.projectCode}
+                    </span>
+                    <StepTextLabel step={project.currentStep} />
+                    <StatusBadge status={project.status} />
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/admin/projects/${project.id}`)}
+                    className="block cursor-pointer text-left text-base font-bold text-navy-950 hover:text-crimson-600 hover:underline"
+                  >
+                    {project.title}
+                  </button>
+
+                  <p className="text-xs text-slate-500">
+                    {project.category} · {project.department} · {project.ownerName} ·{' '}
+                    <span className="tabular-nums">
+                      {t('อัปเดตล่าสุด', 'Updated')} {formatThaiDateTime(project.updatedAt, lang)}
+                    </span>
+                  </p>
+                </div>
+
+                <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                  {canAdminCloseProject(project) && (
+                    <button
+                      type="button"
+                      onClick={() => handleQuickClose(project.id, project.projectCode)}
+                      className={BTN.emeraldSm}
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{t('ปิดโครงการ', 'Close Project')}</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/admin/projects/${project.id}`)}
+                    className={BTN.secondarySm}
+                  >
+                    <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{t('ตรวจสอบ', 'Inspect')}</span>
+                  </button>
+                </div>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
 
       <PageBackBottom />
     </div>

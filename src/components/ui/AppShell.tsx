@@ -11,6 +11,7 @@ import {
   FileSpreadsheet,
   FolderKanban,
   History,
+  Home,
   LayoutDashboard,
   LogOut,
   Mail,
@@ -110,6 +111,11 @@ export function AppShell({ children }: { children: ReactNode }) {
       ]
       : role === 'admin'
         ? [
+          {
+            to: '/admin/home',
+            label: t('หน้าหลัก', 'Home'),
+            icon: <Home className="h-4 w-4 shrink-0" />,
+          },
           {
             to: '/admin/dashboard',
             label: t('แดชบอร์ด', 'Dashboard'),
@@ -217,6 +223,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <NavLink
             key={item.to}
             to={item.to}
+            end={item.to === '/'}
             onClick={() => setDrawerOpen(false)}
             className={({ isActive }) =>
               `flex items-center justify-between gap-2 rounded-xl px-3.5 py-3 text-sm transition-all duration-150 ${isActive

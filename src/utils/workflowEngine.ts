@@ -5,6 +5,7 @@ import type {
   EvaluationFormConfig,
   EvaluationRatingOption,
   EvaluationSummary,
+  HeroBannerSlide,
   MedalTier,
   PdcaStep,
   ProgramLevel,
@@ -799,6 +800,29 @@ export function getConfigItemLookup(
     }
   }
   return map;
+}
+
+export function createDefaultHeroBanners(): HeroBannerSlide[] {
+  return [
+    {
+      id: 'pdca-lifecycle',
+      imageUrl: '/src/assets/images/hero_navy_red_pdca_1795077553232.jpg',
+      title: 'PDCA 4-Step Quality Lifecycle',
+      alt: 'ภาพกราฟิกศูนย์พัฒนาคุณภาพโรงพยาบาลและวงจร PDCA โทนสีน้ำเงินเข้ม แดงสด และขาว',
+    },
+    {
+      id: 'announcement-submission-2569',
+      imageUrl: '/src/assets/images/announcement_submission_2569.jpg',
+      title: 'ประกาศเปิดรับผลงานคุณภาพ ประจำปี 2569',
+      alt: 'ภาพประกาศเปิดรับส่งบทคัดย่อโครงการพัฒนาคุณภาพ ประจำปี 2569',
+    },
+    {
+      id: 'announcement-coaching-schedule',
+      imageUrl: '/src/assets/images/announcement_coaching_schedule.jpg',
+      title: 'กำหนดการนำเสนอและคลินิก Coaching',
+      alt: 'ภาพกำหนดการนำเสนอผลงานและคลินิก Coaching ศูนย์พัฒนาคุณภาพ',
+    },
+  ];
 }
 
 export function createDefaultEvaluationConfig(): EvaluationFormConfig {

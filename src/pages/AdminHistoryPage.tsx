@@ -2,7 +2,7 @@ import { Eye, FileSpreadsheet, History, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { PageBackTop } from '../components/ui/PageBackNav';
-import { StatusBadge, StepTextLabel } from '../components/ui/StatusBadge';
+import { StatusBadge } from '../components/ui/StatusBadge';
 import { BTN, CARD_CLASS, INPUT_CLASS, SELECT_CLASS } from '../components/ui/uiTokens';
 import { useLanguage } from '../context/LanguageContext';
 import { useQuality } from '../context/QualityContext';
@@ -20,12 +20,19 @@ export function AdminHistoryPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [departmentFilter, setDepartmentFilter] = useState('all');
+  const [scopeFilter, setScopeFilter] = useState<'closed' | 'all'>('all');
+
+  const closedCount = useMemo(
+    () => projects.filter((p) => p.status === 'Closed').length,
+    [projects],
+  );
 
   const filtered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return [...projects]
       .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())
       .filter((p) => {
+        if (scopeFilter === 'closed' && p.status !== 'Closed') return false;
         if (categoryFilter !== 'all' && p.category !== categoryFilter) return false;
         if (departmentFilter !== 'all' && p.department !== departmentFilter) return false;
         if (!q) return true;
@@ -36,7 +43,7 @@ export function AdminHistoryPage() {
           p.department.toLowerCase().includes(q)
         );
       });
-  }, [projects, searchQuery, categoryFilter, departmentFilter]);
+  }, [projects, searchQuery, categoryFilter, departmentFilter, scopeFilter]);
 
   return (
     <div className="space-y-6">
@@ -69,6 +76,34 @@ export function AdminHistoryPage() {
           <FileSpreadsheet className="h-4 w-4 text-emerald-600" aria-hidden="true" />
           <span>Export Excel / CSV</span>
         </button>
+      </div>
+
+      {/* Scope Toggle: Closed vs All */}
+      <div className="flex flex-wrap items-center gap-2">
+        {(
+          [
+            {
+              id: 'closed' as const,
+              label: t(`ปิดโครงการแล้ว (${closedCount})`, `Closed (${closedCount})`),
+            },
+            {
+              id: 'all' as const,
+              label: t(`ประวัติทั้งหมด (${projects.length})`, `All (${projects.length})`),
+            },
+          ]
+        ).map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setScopeFilter(tab.id)}
+            className={`cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all ${scopeFilter === tab.id
+              ? 'bg-navy-900 text-white shadow-xs'
+              : 'border border-navy-200 bg-white text-navy-800 hover:bg-navy-50'
+              }`}
+          >
+            {tab.label}
+          </button>
+        ))}
       </div>
 
       {/* Filters */}
@@ -118,16 +153,16 @@ export function AdminHistoryPage() {
       {/* Table */}
       <div className={`${CARD_CLASS} overflow-hidden`}>
         <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-navy-100 text-left text-sm">
+          <table className="w-full divide-y divide-navy-100 text-left text-sm">
             <thead className="bg-navy-950 text-xs font-semibold text-white">
               <tr>
-                <th className="px-4 py-3">{t('รหัสโครงการ', 'Code')}</th>
-                <th className="px-4 py-3">{t('ชื่อผลงาน & ผู้รับผิดชอบ', 'Title & Owner')}</th>
-                <th className="px-4 py-3">{t('ขั้นตอน PDCA', 'PDCA Cycle')}</th>
-                <th className="px-4 py-3">{t('สถานะปัจจุบัน', 'Status')}</th>
-                <th className="px-4 py-3 text-center">{t('ประวัติ (ครั้ง)', 'Events')}</th>
-                <th className="px-4 py-3">{t('อัปเดตล่าสุด', 'Updated')}</th>
-                <th className="px-4 py-3 text-right">{t('รายละเอียด', 'Detail')}</th>
+                <th className="px-3 py-3 whitespace-nowrap">{t('รหัสโครงการ', 'Code')}</th>
+                <th className="px-3 py-3">{t('ชื่อผลงาน & ผู้รับผิดชอบ', 'Title & Owner')}</th>
+                <th className="px-3 py-3">{t('กิจกรรมล่าสุด', 'Latest Activity')}</th>
+                <th className="px-3 py-3">{t('สถานะปัจจุบัน', 'Status')}</th>
+                <th className="px-3 py-3 text-center whitespace-nowrap">{t('ประวัติ', 'Events')}</th>
+                <th className="px-3 py-3 whitespace-nowrap">{t('อัปเดตล่าสุด', 'Updated')}</th>
+                <th className="px-3 py-3 text-right whitespace-nowrap">{t('จัดการ', 'Action')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 bg-white">
@@ -138,33 +173,53 @@ export function AdminHistoryPage() {
                   </td>
                 </tr>
               ) : (
-                filtered.map((project) => (
+                filtered.map((project) => {
+                  const latestEvent = project.history[project.history.length - 1];
+                  return (
                     <tr key={project.id} className="hover:bg-slate-50/70">
-                      <td className="px-4 py-3.5 font-mono text-xs font-bold text-crimson-600 tabular-nums whitespace-nowrap">
+                      <td className="px-3 py-3 font-mono text-xs font-bold text-crimson-600 tabular-nums whitespace-nowrap">
                         {project.projectCode}
                       </td>
-                      <td className="max-w-xs px-4 py-3.5">
-                        <p className="truncate font-semibold text-navy-950">{project.title}</p>
+                      <td className="max-w-[190px] xl:max-w-[230px] px-3 py-3">
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/admin/projects/${project.id}`)}
+                          className="block w-full cursor-pointer truncate text-left font-semibold text-navy-950 hover:text-crimson-600 hover:underline"
+                          title={project.title}
+                        >
+                          {project.title}
+                        </button>
                         <p className="truncate text-xs text-slate-500">
                           {project.ownerName} · {project.department}
                         </p>
                       </td>
-                      <td className="px-4 py-3.5 whitespace-nowrap">
-                        <StepTextLabel step={project.currentStep} />
+                      <td className="max-w-[200px] xl:max-w-[250px] px-3 py-3">
+                        {latestEvent ? (
+                          <>
+                            <p className="truncate text-xs font-medium text-navy-900" title={latestEvent.action}>
+                              {latestEvent.action}
+                            </p>
+                            <p className="truncate text-[11px] text-slate-500">
+                              {latestEvent.actorName}
+                            </p>
+                          </>
+                        ) : (
+                          <span className="text-xs text-slate-400">-</span>
+                        )}
                       </td>
-                      <td className="px-4 py-3.5">
+                      <td className="px-3 py-3">
                         <StatusBadge status={project.status} />
                       </td>
-                      <td className="px-4 py-3.5 text-center font-mono text-xs tabular-nums">
+                      <td className="px-3 py-3 text-center font-mono text-xs tabular-nums whitespace-nowrap">
                         <span className="inline-flex items-center gap-1 text-slate-600">
                           <History className="h-3.5 w-3.5" aria-hidden="true" />
                           {project.history.length}
                         </span>
                       </td>
-                      <td className="px-4 py-3.5 text-xs text-slate-500 tabular-nums">
+                      <td className="px-3 py-3 text-xs text-slate-500 tabular-nums whitespace-nowrap">
                         {formatThaiDateTime(project.updatedAt, lang)}
                       </td>
-                      <td className="px-4 py-3.5 text-right">
+                      <td className="px-3 py-3 text-right whitespace-nowrap">
                         <button
                           type="button"
                           onClick={() => navigate(`/admin/projects/${project.id}`)}
@@ -175,7 +230,8 @@ export function AdminHistoryPage() {
                         </button>
                       </td>
                     </tr>
-                  ))
+                  );
+                })
               )}
             </tbody>
           </table>

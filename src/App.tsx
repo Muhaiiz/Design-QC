@@ -11,6 +11,7 @@ import { AdminDocumentReviewPage } from './pages/AdminDocumentReviewPage';
 import { AdminExportPage } from './pages/AdminExportPage';
 import { AdminFullReviewPage } from './pages/AdminFullReviewPage';
 import { AdminHistoryPage } from './pages/AdminHistoryPage';
+import { AdminHomePage } from './pages/AdminHomePage';
 import { AdminProjectDetailPage } from './pages/AdminProjectDetailPage';
 import { AdminProjectsPage } from './pages/AdminProjectsPage';
 import { AdminSettingsPage } from './pages/AdminSettingsPage';
@@ -31,6 +32,7 @@ import { ProjectRepositoryPage } from './pages/ProjectRepositoryPage';
 import { PublicDashboardPage } from './pages/PublicDashboardPage';
 import { PublicProjectDetailPage } from './pages/PublicProjectDetailPage';
 import { PublicStatusPage } from './pages/PublicStatusPage';
+import { UserContestSubmitPage } from './pages/UserContestSubmitPage';
 import { UserDashboardPage } from './pages/UserDashboardPage';
 import { UserEditAbstractPage } from './pages/UserEditAbstractPage';
 import { UserFinalSubmissionPage } from './pages/UserFinalSubmissionPage';
@@ -67,7 +69,15 @@ function AuthenticatedRoute({ children }: { children: ReactNode }) {
   return <AppShell>{children}</AppShell>;
 }
 
-function RoleRoute({ allowedRole, children }: { allowedRole: UserRole; children: ReactNode }) {
+function RoleRoute({
+  allowedRole,
+  bare = false,
+  children,
+}: {
+  allowedRole: UserRole;
+  bare?: boolean;
+  children: ReactNode;
+}) {
   const { currentUser } = useQuality();
 
   if (!currentUser) {
@@ -78,7 +88,7 @@ function RoleRoute({ allowedRole, children }: { allowedRole: UserRole; children:
     return <Navigate to={getDefaultDashboard(currentUser.role)} replace />;
   }
 
-  return <AppShell>{children}</AppShell>;
+  return bare ? <>{children}</> : <AppShell>{children}</AppShell>;
 }
 
 export default function App() {
@@ -185,8 +195,24 @@ export default function App() {
               </RoleRoute>
             }
           />
+          <Route
+            path="/user/projects/:id/contest"
+            element={
+              <RoleRoute allowedRole="user" bare>
+                <UserContestSubmitPage />
+              </RoleRoute>
+            }
+          />
 
           {/* ADMIN Routes */}
+          <Route
+            path="/admin/home"
+            element={
+              <RoleRoute allowedRole="admin">
+                <AdminHomePage />
+              </RoleRoute>
+            }
+          />
           <Route
             path="/admin/dashboard"
             element={

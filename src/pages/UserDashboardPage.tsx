@@ -37,7 +37,6 @@ export function UserDashboardPage() {
   const {
     currentUser,
     projects,
-    submitProjectToContest,
     startNextProjectCycle,
   } = useQuality();
   const { lang, t } = useLanguage();
@@ -389,7 +388,7 @@ export function UserDashboardPage() {
               return (
                 <div
                   key={project.id}
-                  className="flex flex-col justify-between gap-3 px-5 py-4 sm:flex-row sm:items-center"
+                  className="flex flex-col justify-between gap-3 px-5 py-4 md:flex-row md:items-center"
                 >
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
@@ -427,39 +426,16 @@ export function UserDashboardPage() {
                     </p>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    {project.contestEntry?.submitted ? (
-                      <span className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-800">
-                        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
-                        <span>{t('ส่งเข้าประกวดแล้ว', 'Entered Contest')}</span>
-                      </span>
-                    ) : (
-                      summary?.contestEligible && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const res = submitProjectToContest(project.id);
-                            setDashNotice(
-                              res.ok
-                                ? {
-                                    type: 'ok',
-                                    text: t(
-                                      `ส่ง ${project.projectCode} เข้าประกวดเรียบร้อยแล้ว`,
-                                      `Submitted ${project.projectCode} to contest.`,
-                                    ),
-                                  }
-                                : {
-                                    type: 'err',
-                                    text: res.error || t('ดำเนินการไม่สำเร็จ', 'Failed'),
-                                  },
-                            );
-                          }}
-                          className={BTN.emeraldSm}
-                        >
-                          <Trophy className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>{t('ส่งเข้าประกวด', 'Submit to Contest')}</span>
-                        </button>
-                      )
+                  <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 pt-1 md:pt-0">
+                    {summary?.contestEligible && (
+                      <button
+                        type="button"
+                        onClick={() => navigate(`/user/projects/${project.id}/contest`)}
+                        className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3 text-xs font-semibold text-emerald-800 transition-colors hover:bg-emerald-100"
+                      >
+                        <Trophy className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+                        <span>{t('ส่งเข้าประกวด', 'Submit to Contest')}</span>
+                      </button>
                     )}
 
                     {!hasNextCycle && (
@@ -486,7 +462,7 @@ export function UserDashboardPage() {
                     <button
                       type="button"
                       onClick={() => navigate(`/user/projects/${project.id}`)}
-                      className={BTN.secondarySm}
+                      className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-2.5 text-xs font-medium text-slate-500 transition-colors hover:bg-slate-100 hover:text-navy-900"
                     >
                       <Eye className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>{t('รายละเอียด', 'Details')}</span>

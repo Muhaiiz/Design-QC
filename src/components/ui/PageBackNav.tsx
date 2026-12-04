@@ -96,14 +96,17 @@ function getAdminBreadcrumbs(
   t: (th: string, en: string) => string,
 ): BreadcrumbCrumb[] | null {
   const dash: BreadcrumbCrumb = {
-    label: t('แดชบอร์ด', 'Dashboard'),
-    to: '/admin/dashboard',
+    label: t('หน้าหลัก', 'Home'),
+    to: '/admin/home',
   };
   const projects: BreadcrumbCrumb = {
     label: t('จัดการโครงการ', 'Manage Projects'),
     to: '/admin/projects',
   };
 
+  if (pathname === '/admin/dashboard') {
+    return [dash, { label: t('แดชบอร์ด', 'Dashboard') }];
+  }
   if (pathname === '/admin/projects') {
     return [dash, { label: t('จัดการโครงการ', 'Manage Projects') }];
   }
@@ -156,10 +159,13 @@ export function PageBackTop({ customTo, customLabel, className = '' }: PageBackN
     location.pathname === '/profile' && currentUser
       ? [
           {
-            label: t('แดชบอร์ด', 'Dashboard'),
+            label:
+              currentUser.role === 'admin'
+                ? t('หน้าหลัก', 'Home')
+                : t('แดชบอร์ด', 'Dashboard'),
             to:
               currentUser.role === 'admin'
-                ? '/admin/dashboard'
+                ? '/admin/home'
                 : currentUser.role === 'judge'
                   ? '/judge/dashboard'
                   : '/user/dashboard',
