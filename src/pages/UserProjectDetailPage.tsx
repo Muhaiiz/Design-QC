@@ -21,6 +21,7 @@ import {
   getStatusMeta,
   getStep1PlanApprovalProgress,
   getStep3StudyApprovalProgress,
+  isUserInProjectTeam,
 } from '../utils/workflowEngine';
 
 export function UserProjectDetailPage() {
@@ -131,6 +132,12 @@ export function UserProjectDetailPage() {
               </p>
             )}
           </div>
+
+          {!isOwner && isUserInProjectTeam(project, currentUser) && (
+            <span className="inline-flex shrink-0 items-center rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600">
+              {t('สมาชิกทีม (ดูอย่างเดียว)', 'Team Member (View Only)')}
+            </span>
+          )}
 
           {isOwner && (
             <div className="flex flex-wrap items-center gap-2.5 shrink-0">

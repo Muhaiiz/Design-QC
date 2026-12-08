@@ -48,7 +48,7 @@ interface SelectedAbstractFile {
 export function UserEditAbstractPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { projects, saveOrSubmitAbstract } = useQuality();
+  const { projects, saveOrSubmitAbstract, recordActivityLog } = useQuality();
   const { t } = useLanguage();
 
   const project = projects.find((p) => p.id === id);
@@ -172,6 +172,14 @@ export function UserEditAbstractPage() {
     }
 
     if (filledLabels.length > 0) {
+      recordActivityLog({
+        category: 'submission',
+        action: 'ระบบ AI สรุปเอกสารเสร็จ',
+        projectId: project?.id,
+        projectCode: project?.projectCode,
+        projectTitle: res.data.title || project?.title || file.name,
+        detail: file.name,
+      });
       const timing =
         typeof res.elapsedMs === 'number'
           ? ` (${res.source === 'rule-based' ? 'Rule-based' : res.source === 'cache' ? 'Cache' : res.source === 'hybrid' ? 'Hybrid AI' : 'AI'} · ${(res.elapsedMs / 1000).toFixed(2)}s)`

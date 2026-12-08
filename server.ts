@@ -34,6 +34,7 @@ interface SharedStorePayload {
   accounts: unknown[];
   scheduleSlots?: unknown[];
   notifications?: unknown[];
+  activityLogs?: unknown[];
   evaluationConfig?: unknown;
   heroBanners?: unknown[];
   updatedAt?: string;
@@ -63,6 +64,7 @@ async function writeSharedStore(payload: SharedStorePayload): Promise<SharedStor
     accounts: payload.accounts,
     scheduleSlots: Array.isArray(payload.scheduleSlots) ? payload.scheduleSlots : [],
     notifications: Array.isArray(payload.notifications) ? payload.notifications : [],
+    activityLogs: Array.isArray(payload.activityLogs) ? payload.activityLogs.slice(0, 500) : [],
     ...(payload.evaluationConfig ? { evaluationConfig: payload.evaluationConfig } : {}),
     ...(Array.isArray(payload.heroBanners) ? { heroBanners: payload.heroBanners } : {}),
     updatedAt: new Date().toISOString(),
@@ -677,6 +679,7 @@ async function startServer() {
         accounts: body.accounts,
         scheduleSlots: Array.isArray(body.scheduleSlots) ? body.scheduleSlots : [],
         notifications: Array.isArray(body.notifications) ? body.notifications : [],
+        activityLogs: Array.isArray(body.activityLogs) ? body.activityLogs.slice(0, 500) : [],
         evaluationConfig: body.evaluationConfig,
         heroBanners: Array.isArray(body.heroBanners) ? body.heroBanners : undefined,
       });
@@ -702,6 +705,7 @@ async function startServer() {
           accounts: body.accounts,
           scheduleSlots: Array.isArray(body.scheduleSlots) ? body.scheduleSlots : [],
           notifications: Array.isArray(body.notifications) ? body.notifications : [],
+          activityLogs: Array.isArray(body.activityLogs) ? body.activityLogs.slice(0, 500) : [],
           evaluationConfig: body.evaluationConfig,
           heroBanners: Array.isArray(body.heroBanners) ? body.heroBanners : undefined,
         });

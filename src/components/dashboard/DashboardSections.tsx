@@ -361,46 +361,13 @@ export function PdcaTrendAndGaugeRow({
       >
         <div>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-sm font-bold text-navy-950">
-                {t('ภาพรวมสถานะโครงการตามวงจร PDCA', 'PDCA Project Activity & Status')}
-              </h2>
-              <p className="mt-0.5 text-xs text-slate-500">
-                {t(
-                  'แนวโน้มโครงการที่มีการอัปเดตและสัดส่วนในแต่ละขั้นตอน',
-                  'Project updates over time and breakdown across PDCA stages',
-                )}
-              </p>
-            </div>
+            <h2 className="text-sm font-bold text-navy-950">
+              {t('ภาพรวมสถานะโครงการตามวงจร PDCA', 'PDCA Project Activity & Status')}
+            </h2>
 
             <button type="button" onClick={onViewTable} className={BTN.secondarySm}>
               {t('ดูรายการทั้งหมด', 'View Table')}
             </button>
-          </div>
-
-          <div className="mt-4 flex flex-wrap items-center gap-6">
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-navy-50 text-navy-800">
-                <TrendingUp className="h-5 w-5" aria-hidden="true" />
-              </div>
-              <div>
-                <p className="text-[11px] font-medium text-slate-500">
-                  {t('โครงการรวมในช่วงที่เลือก', 'Projects in Scope')}
-                </p>
-                <p className="font-mono text-2xl font-bold text-navy-950 tabular-nums">
-                  {analytics.total}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-4 text-xs font-semibold tabular-nums">
-              <span className="text-emerald-700">
-                ↑ {t('ปิดแล้ว', 'Closed')} {analytics.closedCount}
-              </span>
-              <span className="text-amber-700">
-                • {t('รอพิจารณา', 'Pending')} {analytics.pendingReviewCount}
-              </span>
-            </div>
           </div>
 
           <div className="mt-4 w-full overflow-hidden">
@@ -412,19 +379,32 @@ export function PdcaTrendAndGaugeRow({
             >
               <defs>
                 <linearGradient id="qcTrendFill" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#1A3664" stopOpacity="0.18" />
-                  <stop offset="100%" stopColor="#1A3664" stopOpacity="0.0" />
+                  <stop offset="0%" stopColor="#1D4ED8" stopOpacity="0.22" />
+                  <stop offset="65%" stopColor="#3B82F6" stopOpacity="0.06" />
+                  <stop offset="100%" stopColor="#3B82F6" stopOpacity="0" />
                 </linearGradient>
               </defs>
-              {[0.25, 0.5, 0.75].map((ratio) => (
+              {[0.2, 0.45, 0.7, 0.9].map((ratio) => (
                 <line
                   key={ratio}
                   x1="20"
                   x2={chartGeometry.width - 20}
                   y1={chartGeometry.height * ratio}
                   y2={chartGeometry.height * ratio}
-                  stroke="#E6EEF8"
-                  strokeDasharray="4 4"
+                  stroke="#E2E8F0"
+                  strokeDasharray="3 4"
+                />
+              ))}
+              {chartGeometry.pts.map((pt) => (
+                <line
+                  key={`v-${pt.key}`}
+                  x1={pt.x}
+                  x2={pt.x}
+                  y1={pt.y}
+                  y2={chartGeometry.height - 18}
+                  stroke="#E2E8F0"
+                  strokeDasharray="2 3"
+                  opacity={pt.count > 0 ? 0.9 : 0.35}
                 />
               ))}
               {chartGeometry.areaPath && (
@@ -434,33 +414,63 @@ export function PdcaTrendAndGaugeRow({
                 <path
                   d={chartGeometry.linePath}
                   fill="none"
-                  stroke="#0F2547"
+                  stroke="#1E3A8A"
                   strokeWidth="2.8"
                   strokeLinecap="round"
                 />
               )}
-              {chartGeometry.pts.map((pt) => (
-                <circle
-                  key={pt.key}
-                  cx={pt.x}
-                  cy={pt.y}
-                  r="4"
-                  fill="#FFFFFF"
-                  stroke="#DC2626"
-                  strokeWidth="2.5"
-                />
-              ))}
+              {chartGeometry.pts.map((pt, idx) => {
+                const isLatest = idx === chartGeometry.pts.length - 1;
+                const hasValue = pt.count > 0;
+                return (
+                  <g key={pt.key}>
+                    {hasValue && (
+                      <text
+                        x={pt.x}
+                        y={pt.y - 10}
+                        textAnchor="middle"
+                        fill="#0F2547"
+                        fontSize="11"
+                        fontWeight="700"
+                      >
+                        {pt.count}
+                      </text>
+                    )}
+                    {isLatest && (
+                      <circle
+                        cx={pt.x}
+                        cy={pt.y}
+                        r="8"
+                        fill="#1D4ED8"
+                        fillOpacity="0.14"
+                      />
+                    )}
+                    <circle
+                      cx={pt.x}
+                      cy={pt.y}
+                      r={hasValue ? '4.5' : '3.5'}
+                      fill={hasValue ? '#1E3A8A' : '#CBD5E1'}
+                      stroke="#FFFFFF"
+                      strokeWidth="2"
+                    />
+                  </g>
+                );
+              })}
             </svg>
 
-            <div className="mt-1 flex items-center justify-between px-4 text-[11px] font-semibold text-slate-500">
+            <div className="mt-1.5 flex items-center justify-between px-4 text-[11px] font-semibold text-slate-500">
               {trendSeries.map((m, idx) => (
                 <span
                   key={m.key}
                   className={`rounded-full px-2.5 py-0.5 ${
-                    idx === trendSeries.length - 1 ? 'bg-navy-900 text-white shadow-xs' : ''
+                    idx === trendSeries.length - 1
+                      ? 'bg-navy-900 text-white shadow-xs'
+                      : m.count > 0
+                        ? 'text-navy-900'
+                        : 'text-slate-400'
                   }`}
                 >
-                  {m.label} ({m.count})
+                  {m.label}
                 </span>
               ))}
             </div>

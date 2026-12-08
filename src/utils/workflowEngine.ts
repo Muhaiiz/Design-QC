@@ -503,6 +503,30 @@ export function isProjectAssignedToJudge(project: QualityProject, judgeId: strin
   return project.assignedJudgeId === judgeId;
 }
 
+/** Users see projects they own (Project Lead) OR where their name is listed in the team members. */
+export function isUserInProjectTeam(
+  project: QualityProject,
+  user: { id: string; name: string } | null | undefined,
+): boolean {
+  if (!user) return false;
+  if (project.ownerUserId === user.id) return true;
+  const normalizedUserName = user.name.trim().toLowerCase();
+  if (!normalizedUserName) return false;
+  if (
+    (project.members ?? []).some((m) => m.trim().toLowerCase() === normalizedUserName)
+  ) {
+    return true;
+  }
+  if (
+    (project.memberDetails ?? []).some(
+      (m) => m.fullName.trim().toLowerCase() === normalizedUserName,
+    )
+  ) {
+    return true;
+  }
+  return false;
+}
+
 export interface StepApprovalProgress {
   currentVer: string;
   teamIds: string[];
@@ -608,12 +632,17 @@ export function getStep3StudyApprovalProgress(project: QualityProject): StepAppr
 /** Role-based file access check: Closed projects are public in Repository; active ones require owner/Admin/assigned Judge. */
 export function canAccessProjectFiles(
   project: QualityProject,
-  viewer: { id: string; role: UserRole } | null,
+  viewer: { id: string; role: UserRole; name?: string } | null,
 ): boolean {
   if (project.status === 'Closed') return true;
   if (!viewer) return false;
   if (viewer.role === 'admin') return true;
-  if (viewer.role === 'user') return project.ownerUserId === viewer.id;
+  if (viewer.role === 'user') {
+    return (
+      project.ownerUserId === viewer.id ||
+      (viewer.name ? isUserInProjectTeam(project, { id: viewer.id, name: viewer.name }) : false)
+    );
+  }
   if (viewer.role === 'judge') return isProjectAssignedToJudge(project, viewer.id);
   return false;
 }

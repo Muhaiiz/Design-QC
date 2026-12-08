@@ -175,6 +175,7 @@ export class StorageRepository {
             ? json.state.scheduleSlots
             : structuredClone(MOCK_SCHEDULE_SLOTS),
           notifications: Array.isArray(json.state.notifications) ? json.state.notifications : [],
+          activityLogs: Array.isArray(json.state.activityLogs) ? json.state.activityLogs : [],
           evaluationConfig: normalizeEvaluationConfig(json.state.evaluationConfig),
           heroBanners:
             Array.isArray(json.state.heroBanners) && json.state.heroBanners.length > 0
@@ -199,6 +200,7 @@ export class StorageRepository {
           accounts: state.accounts,
           scheduleSlots: state.scheduleSlots ?? [],
           notifications: state.notifications ?? [],
+          activityLogs: state.activityLogs ?? [],
           evaluationConfig: state.evaluationConfig ?? createDefaultEvaluationConfig(),
           heroBanners: state.heroBanners ?? createDefaultHeroBanners(),
         }),
@@ -223,6 +225,7 @@ export class StorageRepository {
           accounts: freshState.accounts,
           scheduleSlots: freshState.scheduleSlots ?? [],
           notifications: freshState.notifications ?? [],
+          activityLogs: freshState.activityLogs ?? [],
           evaluationConfig: freshState.evaluationConfig ?? createDefaultEvaluationConfig(),
           heroBanners: freshState.heroBanners ?? createDefaultHeroBanners(),
         }),
@@ -266,6 +269,7 @@ export class StorageRepository {
           ? parsed.scheduleSlots
           : structuredClone(MOCK_SCHEDULE_SLOTS),
         notifications: Array.isArray(parsed.notifications) ? parsed.notifications : [],
+        activityLogs: Array.isArray(parsed.activityLogs) ? parsed.activityLogs : [],
         evaluationConfig: normalizeEvaluationConfig(parsed.evaluationConfig),
         heroBanners:
           Array.isArray(parsed.heroBanners) && parsed.heroBanners.length > 0

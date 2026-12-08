@@ -28,6 +28,7 @@ import {
   formatThaiDate,
   formatThaiDateTime,
   getSummaryProgramLevel,
+  isUserInProjectTeam,
   PROGRAM_LEVEL_META,
 } from '../utils/workflowEngine';
 
@@ -41,7 +42,7 @@ export function UserProjectsPage() {
   const [statusScope, setStatusScope] = useState<'all' | 'active' | 'closed'>('active');
 
   const myProjects = useMemo(
-    () => (currentUser ? projects.filter((p) => p.ownerUserId === currentUser.id) : []),
+    () => (currentUser ? projects.filter((p) => isUserInProjectTeam(p, currentUser)) : []),
     [projects, currentUser],
   );
 
@@ -80,6 +81,7 @@ export function UserProjectsPage() {
   );
 
   const getPrimaryAction = (project: QualityProject) => {
+    if (currentUser?.id !== project.ownerUserId) return null;
     if (canUserEditAbstract(project)) {
       return {
         label:
@@ -106,6 +108,7 @@ export function UserProjectsPage() {
     searchQuery.trim().length > 0;
 
   const renderProjectCard = (project: QualityProject) => {
+    const isOwner = currentUser?.id === project.ownerUserId;
     const action = getPrimaryAction(project);
     const nextAppointment = project.finalAppointment ?? project.planAppointment;
     const evalSummary =
@@ -131,6 +134,11 @@ export function UserProjectsPage() {
                 {project.projectCode}
               </span>
               <StatusBadge status={project.status} />
+              {!isOwner && (
+                <span className="rounded-md border border-slate-200 bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+                  {t('สมาชิกทีม (ดูอย่างเดียว)', 'Team Member (View Only)')}
+                </span>
+              )}
               {evalSummary && (
                 <>
                   <span className="rounded bg-navy-900 px-2 py-0.5 font-mono text-[11px] font-bold text-white tabular-nums">
@@ -192,7 +200,7 @@ export function UserProjectsPage() {
                 <span>{action.label}</span>
               </button>
             )}
-            {project.status === 'Closed' && evalSummary?.contestEligible && (
+            {isOwner && project.status === 'Closed' && evalSummary?.contestEligible && (
               <button
                 type="button"
                 onClick={() => navigate(`/user/projects/${project.id}/contest`)}
@@ -202,7 +210,7 @@ export function UserProjectsPage() {
                 <span>{t('ส่งเข้าประกวด', 'Submit to Contest')}</span>
               </button>
             )}
-            {project.status === 'Closed' && !hasNextCycle && (
+            {isOwner && project.status === 'Closed' && !hasNextCycle && (
               <button
                 type="button"
                 onClick={() => {

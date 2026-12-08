@@ -4,10 +4,11 @@ import {
   BookMarked,
   FileSpreadsheet,
   FolderKanban,
-  Trophy,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { ActivityFeedSection } from '../components/dashboard/ActivityFeedSection';
+import { WorkingTeamOverviewSection } from '../components/dashboard/WorkingTeamOverviewSection';
 import {
   DashboardOverviewCards,
   DepartmentAndCategoryRow,
@@ -17,7 +18,6 @@ import {
   type DashboardKpiCard,
   type FiscalYearFilter,
 } from '../components/dashboard/DashboardSections';
-import { MedalBadge } from '../components/ui/StatusBadge';
 import { PageBackTop } from '../components/ui/PageBackNav';
 import { BTN, CARD_CLASS, SELECT_CLASS } from '../components/ui/uiTokens';
 import { useLanguage } from '../context/LanguageContext';
@@ -30,7 +30,7 @@ import {
 
 export function AdminDashboardPage() {
   const navigate = useNavigate();
-  const { currentUser, projects, evaluationConfig } = useQuality();
+  const { currentUser, projects, accounts, evaluationConfig, activityLogs } = useQuality();
   const { t } = useLanguage();
   const [fiscalYearFilter, setFiscalYearFilter] = useState<FiscalYearFilter>('2569');
   const [stepFilter, setStepFilter] = useState<'all' | PdcaStep>('all');
@@ -61,14 +61,6 @@ export function AdminDashboardPage() {
       evaluatedCount: scoredCount,
     };
   }, [scopedProjects, evaluationConfig]);
-
-  const sortedMedals = useMemo(
-    () =>
-      [...analytics.departmentMedals]
-        .filter((d) => d.closedCount > 0)
-        .sort((a, b) => b.closedCount - a.closedCount || b.totalCount - a.totalCount),
-    [analytics.departmentMedals],
-  );
 
   const kpiCards: DashboardKpiCard[] = [
     {
@@ -186,55 +178,11 @@ export function AdminDashboardPage() {
         onSelectFiscalYear={setFiscalYearFilter}
       />
 
-      {/* 5. Department Medals Leaderboard */}
-      {sortedMedals.length > 0 && (
-        <section className={`${CARD_CLASS} p-5`} aria-label="Department Medals Leaderboard">
-          <div className="mb-3 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-50 text-amber-700">
-                <Trophy className="h-4 w-4" aria-hidden="true" />
-              </div>
-              <div>
-                <h2 className="text-sm font-bold text-navy-950">
-                  {t('อันดับเหรียญรางวัลหน่วยงาน', 'Department Medal Leaderboard')}
-                </h2>
-                <p className="text-xs text-slate-500">
-                  {t(
-                    'จัดอันดับตามจำนวนโครงการที่ปิด Cycle สำเร็จในช่วงเวลาที่เลือก',
-                    'Ranked by closed projects within the selected fiscal year.',
-                  )}
-                </p>
-              </div>
-            </div>
-            <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600">
-              {sortedMedals.length} {t('หน่วยงาน', 'depts')}
-            </span>
-          </div>
+      {/* 5. Working Team Overview */}
+      <WorkingTeamOverviewSection projects={scopedProjects} accounts={accounts} />
 
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-            {sortedMedals.map((item, idx) => (
-              <div
-                key={item.department}
-                className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50/50 px-3.5 py-2.5"
-              >
-                <div className="min-w-0">
-                  <p className="truncate text-xs font-bold text-navy-950">
-                    <span className="mr-1.5 font-mono text-slate-400">#{idx + 1}</span>
-                    {item.department}
-                  </p>
-                  <p className="mt-0.5 text-[11px] text-slate-500">
-                    {t(
-                      `ปิดโครงการ ${item.closedCount} / ${item.totalCount} โครงการ`,
-                      `${item.closedCount} / ${item.totalCount} closed`,
-                    )}
-                  </p>
-                </div>
-                <MedalBadge tier={item.tier} closedCount={item.closedCount} />
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
+      {/* 6. Recent Activities */}
+      <ActivityFeedSection activityLogs={activityLogs} projects={projects} />
     </div>
   );
 }

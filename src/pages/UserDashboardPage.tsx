@@ -28,6 +28,7 @@ import {
   formatThaiDateTime,
   getProjectQueuePosition,
   getSummaryProgramLevel,
+  isUserInProjectTeam,
   PROGRAM_LEVEL_META,
   sortQueueOldestFirst,
 } from '../utils/workflowEngine';
@@ -44,7 +45,7 @@ export function UserDashboardPage() {
 
   const scopedProjects = useMemo(() => {
     if (!currentUser) return [];
-    return projects.filter((p) => p.ownerUserId === currentUser.id);
+    return projects.filter((p) => isUserInProjectTeam(p, currentUser));
   }, [projects, currentUser]);
 
   const activeQueueProjects = useMemo(
@@ -67,6 +68,7 @@ export function UserDashboardPage() {
   const analytics = useMemo(() => computeDashboardAnalytics(scopedProjects), [scopedProjects]);
 
   const getPrimaryAction = (project: QualityProject) => {
+    if (currentUser?.id !== project.ownerUserId) return null;
     if (canUserEditAbstract(project)) {
       return {
         label:
@@ -90,9 +92,11 @@ export function UserDashboardPage() {
   const actionRequiredProjects = useMemo(
     () =>
       activeQueueProjects.filter(
-        (p) => canUserEditAbstract(p) || canUserSubmitFull(p),
+        (p) =>
+          p.ownerUserId === currentUser?.id &&
+          (canUserEditAbstract(p) || canUserSubmitFull(p)),
       ),
-    [activeQueueProjects],
+    [activeQueueProjects, currentUser?.id],
   );
 
   const kpiCards = [
@@ -427,7 +431,7 @@ export function UserDashboardPage() {
                   </div>
 
                   <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 pt-1 md:pt-0">
-                    {summary?.contestEligible && (
+                    {project.ownerUserId === currentUser?.id && summary?.contestEligible && (
                       <button
                         type="button"
                         onClick={() => navigate(`/user/projects/${project.id}/contest`)}
@@ -438,7 +442,7 @@ export function UserDashboardPage() {
                       </button>
                     )}
 
-                    {!hasNextCycle && (
+                    {project.ownerUserId === currentUser?.id && !hasNextCycle && (
                       <button
                         type="button"
                         onClick={() => {

@@ -326,6 +326,22 @@ export interface QualityProject {
   updatedAt: string;
 }
 
+export type ActivityCategory = 'auth' | 'submission' | 'review' | 'confirm';
+
+export interface ActivityLog {
+  id: string;
+  category: ActivityCategory;
+  action: string;
+  actorId: string;
+  actorName: string;
+  actorRole: UserRole;
+  projectId?: string;
+  projectCode?: string;
+  projectTitle?: string;
+  detail?: string;
+  createdAt: string;
+}
+
 export interface HeroBannerSlide {
   id: string;
   imageUrl: string;
@@ -339,6 +355,7 @@ export interface QualityStoreState {
   accounts: UserAccount[];
   scheduleSlots?: ScheduleSlot[];
   notifications?: AppNotification[];
+  activityLogs?: ActivityLog[];
   evaluationConfig?: EvaluationFormConfig;
   heroBanners?: HeroBannerSlide[];
   currentUserId: string | null;

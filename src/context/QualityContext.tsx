@@ -2,11 +2,14 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { saveUploadedFileBlob } from '../services/pdfDocumentService';
 import { storageRepository } from '../services/storageRepository';
 import type {
+  ActivityCategory,
+  ActivityLog,
   AppNotification,
   AppointmentSlot,
   DimensionScoreMap,
   EvaluationFormConfig,
   HeroBannerSlide,
+  HistoryEntry,
   NotificationEventType,
   PageSlideReference,
   PdcaStep,
@@ -94,6 +97,7 @@ interface QualityContextValue {
   accounts: UserAccount[];
   scheduleSlots: ScheduleSlot[];
   notifications: AppNotification[];
+  activityLogs: ActivityLog[];
   evaluationConfig: EvaluationFormConfig;
   heroBanners: HeroBannerSlide[];
   currentUser: UserAccount | null;
@@ -104,6 +108,13 @@ interface QualityContextValue {
   resetDemoData: () => void;
   markNotificationRead: (notificationId: string) => void;
   markAllNotificationsRead: () => void;
+  recordActivityLog: (
+    entry: Omit<ActivityLog, 'id' | 'createdAt' | 'actorId' | 'actorName' | 'actorRole'> & {
+      actorId?: string;
+      actorName?: string;
+      actorRole?: UserRole;
+    },
+  ) => void;
   saveOrSubmitAbstract: (input: AbstractFormInput) => ActionResult<QualityProject>;
   adminReviewAbstract: (
     projectId: string,
@@ -168,6 +179,7 @@ interface QualityContextValue {
     slot: Omit<AppointmentSlot, 'id' | 'activityType' | 'scheduledBy' | 'scheduledAt'>,
   ) => ActionResult<QualityProject>;
   adminCloseProject: (projectId: string, comment?: string) => ActionResult<QualityProject>;
+  adminChangeProjectLead: (projectId: string, memberName: string) => ActionResult<QualityProject>;
   submitProjectToContest: (projectId: string, note?: string) => ActionResult<QualityProject>;
   startNextProjectCycle: (projectId: string) => ActionResult<QualityProject>;
   createAccount: (input: Omit<UserAccount, 'id' | 'createdAt' | 'active'>) => ActionResult<UserAccount>;
@@ -277,19 +289,90 @@ export function QualityProvider({ children }: { children: ReactNode }) {
     void storageRepository.pushRemoteState(store).then((stamp) => {
       if (stamp) lastRemoteUpdatedAtRef.current = stamp;
     });
-  }, [store.projects, store.accounts, store.scheduleSlots, store.notifications]);
+  }, [store.projects, store.accounts, store.scheduleSlots, store.notifications, store.activityLogs]);
 
   const currentUser =
     store.currentUserId !== null
       ? store.accounts.find((a) => a.id === store.currentUserId && a.active) ?? null
       : null;
 
+  const MAX_ACTIVITY_LOGS = 500;
+
+  const inferActivityCategory = (entry: HistoryEntry): ActivityCategory => {
+    const text = entry.action.toLowerCase();
+    if (
+      entry.toStatus === 'Closed' ||
+      text.includes('ยืนยัน') ||
+      text.includes('ปิดโครงการ') ||
+      text.includes('ประกวด') ||
+      text.includes('cycle')
+    ) {
+      return 'confirm';
+    }
+    if (
+      entry.actorRole === 'judge' ||
+      text.includes('ตรวจ') ||
+      text.includes('ประเมิน') ||
+      text.includes('ส่งกลับ') ||
+      text.includes('แก้ไขเพิ่มเติม')
+    ) {
+      return 'review';
+    }
+    return 'submission';
+  };
+
+  const appendActivityLog = (
+    existing: ActivityLog[] | undefined,
+    entry: Omit<ActivityLog, 'id' | 'createdAt'> & { createdAt?: string },
+  ): ActivityLog[] => {
+    const nextItem: ActivityLog = {
+      ...entry,
+      id: `act-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      createdAt: entry.createdAt ?? new Date().toISOString(),
+    };
+    return [nextItem, ...(existing ?? [])].slice(0, MAX_ACTIVITY_LOGS);
+  };
+
+  const recordActivityLog: QualityContextValue['recordActivityLog'] = (entry) => {
+    setStore((prev) => {
+      const actor =
+        prev.currentUserId !== null
+          ? prev.accounts.find((a) => a.id === prev.currentUserId) ?? null
+          : null;
+      return {
+        ...prev,
+        activityLogs: appendActivityLog(prev.activityLogs, {
+          category: entry.category,
+          action: entry.action,
+          actorId: entry.actorId ?? actor?.id ?? 'system',
+          actorName: entry.actorName ?? actor?.name ?? 'ระบบ AI',
+          actorRole: entry.actorRole ?? actor?.role ?? 'user',
+          projectId: entry.projectId,
+          projectCode: entry.projectCode,
+          projectTitle: entry.projectTitle,
+          detail: entry.detail,
+        }),
+      };
+    });
+  };
+
   const loginAsAccount = (accountId: string): ActionResult<UserAccount> => {
     const account = store.accounts.find((a) => a.id === accountId && a.active);
     if (!account) {
       return { ok: false, error: 'ไม่พบบัญชีผู้ใช้งาน หรือบัญชีถูกระงับการใช้งาน' };
     }
-    setStore((prev) => ({ ...prev, currentUserId: account.id }));
+    setStore((prev) => ({
+      ...prev,
+      currentUserId: account.id,
+      activityLogs: appendActivityLog(prev.activityLogs, {
+        category: 'auth',
+        action: 'เข้าสู่ระบบ',
+        actorId: account.id,
+        actorName: account.name,
+        actorRole: account.role,
+        detail: account.department || undefined,
+      }),
+    }));
     return { ok: true, data: account };
   };
 
@@ -320,7 +403,18 @@ export function QualityProvider({ children }: { children: ReactNode }) {
       return { ok: false, error: 'รหัสผ่านไม่ถูกต้อง กรุณาตรวจสอบอีกครั้ง' };
     }
 
-    setStore((prev) => ({ ...prev, currentUserId: account.id }));
+    setStore((prev) => ({
+      ...prev,
+      currentUserId: account.id,
+      activityLogs: appendActivityLog(prev.activityLogs, {
+        category: 'auth',
+        action: 'เข้าสู่ระบบ',
+        actorId: account.id,
+        actorName: account.name,
+        actorRole: account.role,
+        detail: account.department || undefined,
+      }),
+    }));
     return { ok: true, data: account };
   };
 
@@ -329,12 +423,42 @@ export function QualityProvider({ children }: { children: ReactNode }) {
     if (!account) {
       return { ok: false, error: 'ไม่พบบัญชีสำหรับบทบาทที่เลือก' };
     }
-    setStore((prev) => ({ ...prev, currentUserId: account.id }));
+    setStore((prev) => ({
+      ...prev,
+      currentUserId: account.id,
+      activityLogs: appendActivityLog(prev.activityLogs, {
+        category: 'auth',
+        action: 'เข้าสู่ระบบ',
+        actorId: account.id,
+        actorName: account.name,
+        actorRole: account.role,
+        detail: account.department || undefined,
+      }),
+    }));
     return { ok: true, data: account };
   };
 
   const logout = () => {
-    setStore((prev) => ({ ...prev, currentUserId: null }));
+    setStore((prev) => {
+      const actor =
+        prev.currentUserId !== null
+          ? prev.accounts.find((a) => a.id === prev.currentUserId) ?? null
+          : null;
+      return {
+        ...prev,
+        currentUserId: null,
+        activityLogs: actor
+          ? appendActivityLog(prev.activityLogs, {
+              category: 'auth',
+              action: 'ออกจากระบบ',
+              actorId: actor.id,
+              actorName: actor.name,
+              actorRole: actor.role,
+              detail: actor.department || undefined,
+            })
+          : prev.activityLogs,
+      };
+    });
   };
 
   const resetDemoData = () => {
@@ -375,6 +499,7 @@ export function QualityProvider({ children }: { children: ReactNode }) {
   ): QualityProject | null => {
     let updatedProject: QualityProject | null = null;
     setStore((prev) => {
+      const prevProject = prev.projects.find((p) => p.id === projectId) ?? null;
       const nextProjects = prev.projects.map((p) => {
         if (p.id !== projectId) return p;
         updatedProject = updater(p);
@@ -390,10 +515,33 @@ export function QualityProvider({ children }: { children: ReactNode }) {
               event.nowIso,
             )
           : (prev.notifications ?? []);
+
+      let nextActivityLogs = prev.activityLogs ?? [];
+      if (
+        updatedProject &&
+        prevProject &&
+        updatedProject.history.length > prevProject.history.length
+      ) {
+        const latestHistory = updatedProject.history[updatedProject.history.length - 1];
+        nextActivityLogs = appendActivityLog(nextActivityLogs, {
+          category: inferActivityCategory(latestHistory),
+          action: latestHistory.action,
+          actorId: currentUser?.id ?? updatedProject.ownerUserId,
+          actorName: latestHistory.actorName,
+          actorRole: latestHistory.actorRole,
+          projectId: updatedProject.id,
+          projectCode: updatedProject.projectCode,
+          projectTitle: updatedProject.title,
+          detail: latestHistory.note,
+          createdAt: latestHistory.createdAt,
+        });
+      }
+
       return {
         ...prev,
         projects: nextProjects,
         notifications: nextNotifications,
+        activityLogs: nextActivityLogs,
       };
     });
     return updatedProject;
@@ -634,10 +782,25 @@ export function QualityProvider({ children }: { children: ReactNode }) {
               now,
             )
           : (prev.notifications ?? []);
+      const initialHistory = newProject.history[newProject.history.length - 1];
       return {
         ...prev,
         projects: [newProject, ...prev.projects],
         notifications: nextNotifications,
+        activityLogs: initialHistory
+          ? appendActivityLog(prev.activityLogs, {
+              category: inferActivityCategory(initialHistory),
+              action: initialHistory.action,
+              actorId: currentUser.id,
+              actorName: initialHistory.actorName,
+              actorRole: initialHistory.actorRole,
+              projectId: newProject.id,
+              projectCode: newProject.projectCode,
+              projectTitle: newProject.title,
+              detail: initialHistory.note,
+              createdAt: initialHistory.createdAt,
+            })
+          : prev.activityLogs,
       };
     });
     return { ok: true, data: newProject };
@@ -1824,6 +1987,67 @@ export function QualityProvider({ children }: { children: ReactNode }) {
     return updated ? { ok: true, data: updated } : { ok: false, error: 'ปิดโครงการไม่สำเร็จ' };
   };
 
+  const adminChangeProjectLead = (
+    projectId: string,
+    memberName: string,
+  ): ActionResult<QualityProject> => {
+    if (!currentUser || currentUser.role !== 'admin') {
+      return { ok: false, error: 'เฉพาะผู้ดูแลระบบ (Admin) เท่านั้นที่สามารถเปลี่ยนผู้ดำเนินโครงการได้' };
+    }
+    const target = store.projects.find((p) => p.id === projectId);
+    if (!target) return { ok: false, error: 'ไม่พบข้อมูลโครงการ' };
+
+    const trimmedName = memberName.trim();
+    if (!trimmedName) {
+      return { ok: false, error: 'กรุณาเลือกผู้ดำเนินโครงการ' };
+    }
+
+    const isInMembers = (target.members ?? []).some(
+      (m) => m.trim().toLowerCase() === trimmedName.toLowerCase(),
+    );
+    if (!isInMembers) {
+      return { ok: false, error: 'สามารถเลือกได้เฉพาะรายชื่อสมาชิกในโครงการนี้เท่านั้น' };
+    }
+
+    const matchedAccount = store.accounts.find(
+      (a) => a.active && a.name.trim().toLowerCase() === trimmedName.toLowerCase(),
+    );
+    const prevOwnerName = target.ownerName;
+
+    if (
+      prevOwnerName.trim().toLowerCase() === trimmedName.toLowerCase() &&
+      (!matchedAccount || target.ownerUserId === matchedAccount.id)
+    ) {
+      return { ok: true, data: target };
+    }
+
+    const now = new Date().toISOString();
+    const updated = updateProjectWithNotifications(projectId, (p) => ({
+      ...p,
+      ownerName: matchedAccount ? matchedAccount.name : trimmedName,
+      ownerUserId: matchedAccount ? matchedAccount.id : p.ownerUserId,
+      contactPhone: matchedAccount?.phone || p.contactPhone,
+      updatedAt: now,
+      history: [
+        ...p.history,
+        {
+          id: `his-${Date.now()}`,
+          action: `เปลี่ยนผู้ดำเนินโครงการจาก ${prevOwnerName} เป็น ${matchedAccount ? matchedAccount.name : trimmedName}`,
+          fromStatus: p.status,
+          toStatus: p.status,
+          actorName: currentUser.name,
+          actorRole: 'admin',
+          note: matchedAccount
+            ? 'โอนสิทธิ์การจัดการโครงการให้บัญชีผู้ใช้งานในระบบแล้ว'
+            : 'อัปเดตชื่อผู้ดำเนินโครงการ (ยังไม่มีบัญชีผู้ใช้ที่ชื่อตรงกันในระบบ)',
+          createdAt: now,
+        },
+      ],
+    }));
+
+    return updated ? { ok: true, data: updated } : { ok: false, error: 'ไม่สามารถอัปเดตข้อมูลโครงการได้' };
+  };
+
   /** Post-Closure (User): Submit eligible Closed project to Contest (when 2/3 rule passed). */
   const submitProjectToContest = (
     projectId: string,
@@ -1868,7 +2092,7 @@ export function QualityProvider({ children }: { children: ReactNode }) {
         ...p.history,
         {
           id: `his-${Date.now()}`,
-          action: 'User ยืนยันส่งผลงานเข้าร่วมเวทีประกวด (ผ่านเกณฑ์ 2 ใน 3)',
+          action: 'ยืนยันส่งผลงานเข้าร่วมเวทีประกวด',
           fromStatus: p.status,
           toStatus: p.status,
           actorName: currentUser.name,
@@ -1955,9 +2179,24 @@ export function QualityProvider({ children }: { children: ReactNode }) {
       updatedAt: now,
     };
 
+    const cycleHistory = nextCycleProject.history[nextCycleProject.history.length - 1];
     setStore((prev) => ({
       ...prev,
       projects: [nextCycleProject, ...prev.projects],
+      activityLogs: cycleHistory
+        ? appendActivityLog(prev.activityLogs, {
+            category: inferActivityCategory(cycleHistory),
+            action: cycleHistory.action,
+            actorId: currentUser.id,
+            actorName: cycleHistory.actorName,
+            actorRole: cycleHistory.actorRole,
+            projectId: nextCycleProject.id,
+            projectCode: nextCycleProject.projectCode,
+            projectTitle: nextCycleProject.title,
+            detail: cycleHistory.note,
+            createdAt: cycleHistory.createdAt,
+          })
+        : prev.activityLogs,
     }));
 
     return { ok: true, data: nextCycleProject };
@@ -2197,6 +2436,7 @@ export function QualityProvider({ children }: { children: ReactNode }) {
         accounts: store.accounts,
         scheduleSlots: store.scheduleSlots ?? [],
         notifications: store.notifications ?? [],
+        activityLogs: store.activityLogs ?? [],
         evaluationConfig,
         heroBanners,
         currentUser,
@@ -2207,6 +2447,7 @@ export function QualityProvider({ children }: { children: ReactNode }) {
         resetDemoData,
         markNotificationRead,
         markAllNotificationsRead,
+        recordActivityLog,
         saveOrSubmitAbstract,
         adminReviewAbstract,
         judgeReviewAbstract,
@@ -2222,6 +2463,7 @@ export function QualityProvider({ children }: { children: ReactNode }) {
         adminReviewFinalSubmission,
         adminAssignFinalAppointment,
         adminCloseProject,
+        adminChangeProjectLead,
         submitProjectToContest,
         startNextProjectCycle,
         createAccount,

@@ -42,7 +42,7 @@ interface SelectedAbstractFile {
 
 export function UserSubmitAbstractPage() {
   const navigate = useNavigate();
-  const { saveOrSubmitAbstract, currentUser } = useQuality();
+  const { saveOrSubmitAbstract, currentUser, recordActivityLog } = useQuality();
   const { t } = useLanguage();
 
   const [title, setTitle] = useState('');
@@ -137,6 +137,12 @@ export function UserSubmitAbstractPage() {
     }
 
     if (filledLabels.length > 0) {
+      recordActivityLog({
+        category: 'submission',
+        action: 'ระบบ AI สรุปเอกสารเสร็จ',
+        projectTitle: res.data.title || file.name,
+        detail: file.name,
+      });
       const timing =
         typeof res.elapsedMs === 'number'
           ? ` (${res.source === 'rule-based' ? 'Rule-based' : res.source === 'cache' ? 'Cache' : res.source === 'hybrid' ? 'Hybrid AI' : 'AI'} · ${(res.elapsedMs / 1000).toFixed(2)}s)`

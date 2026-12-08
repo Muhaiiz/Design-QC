@@ -6,7 +6,11 @@ import { StatusBadge, StepTextLabel } from '../components/ui/StatusBadge';
 import { BTN, CARD_CLASS, INPUT_CLASS, SELECT_CLASS } from '../components/ui/uiTokens';
 import { useLanguage } from '../context/LanguageContext';
 import { useQuality } from '../context/QualityContext';
-import { PROJECT_CATEGORIES, formatThaiDateTime } from '../utils/workflowEngine';
+import {
+  PROJECT_CATEGORIES,
+  formatThaiDateTime,
+  isUserInProjectTeam,
+} from '../utils/workflowEngine';
 
 export function UserHistoryPage() {
   const navigate = useNavigate();
@@ -18,7 +22,7 @@ export function UserHistoryPage() {
 
   const ownedProjects = useMemo(
     () =>
-      (currentUser ? projects.filter((p) => p.ownerUserId === currentUser.id) : projects).sort(
+      (currentUser ? projects.filter((p) => isUserInProjectTeam(p, currentUser)) : projects).sort(
         (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
       ),
     [projects, currentUser],

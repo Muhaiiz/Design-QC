@@ -498,20 +498,6 @@ export function PublicDashboardPage() {
               fiscalYearFilter={fiscalYearFilter}
               onSelectFiscalYear={setFiscalYearFilter}
             />
-
-            <ProjectManagementTable
-              projects={periodFilteredProjects}
-              searchQuery={searchQuery}
-              onSearchChange={setSearchQuery}
-              statusFilter={statusFilter}
-              onStatusFilterChange={setStatusFilter}
-              stepFilter={stepFilter}
-              onStepFilterChange={setStepFilter}
-              getDetailPath={getDetailPath}
-              getPrimaryAction={getPrimaryAction}
-              closedOnly
-              title={t('ผลงานคุณภาพที่ปิดโครงการแล้ว (Closed)', 'Closed Quality Projects')}
-            />
           </div>
         </div>
       </main>

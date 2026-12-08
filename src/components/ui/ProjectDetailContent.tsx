@@ -11,6 +11,7 @@ import {
   Layers,
   Mail,
   MessageSquareText,
+  Pencil,
   Phone,
   RefreshCw,
   Sparkles,
@@ -44,7 +45,7 @@ import {
 import { PdfPreviewModal } from './PdfPreviewModal';
 import { ProjectTimelineTracker } from './ProjectTimelineTracker';
 import { StatusBadge } from './StatusBadge';
-import { BTN } from './uiTokens';
+import { BTN, SELECT_CLASS } from './uiTokens';
 import { WorkingTeamEvaluationsPanel } from './WorkingTeamEvaluationsPanel';
 
 type DetailTab = 'overview' | 'documents' | 'feedback' | 'history';
@@ -57,9 +58,12 @@ export function ProjectDetailContent({
   hideAdminEvaluationsPanel?: boolean;
 }) {
   const { lang, t } = useLanguage();
-  const { projects, accounts, currentUser } = useQuality();
+  const { projects, accounts, currentUser, adminChangeProjectLead } = useQuality();
   const [previewFile, setPreviewFile] = useState<UploadedFileMeta | null>(null);
   const [activeTab, setActiveTab] = useState<DetailTab>('overview');
+  const [editingLead, setEditingLead] = useState(false);
+  const [selectedLeadName, setSelectedLeadName] = useState(project.ownerName);
+  const [leadNotice, setLeadNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   const canAccessFiles = canAccessProjectFiles(project, currentUser);
   const approvedWorkGroup = getApprovedWorkGroup(project);
@@ -207,31 +211,123 @@ export function ProjectDetailContent({
 
         {/* Contact Cards: Submitter & Assigned Working Team */}
         <div className="space-y-3">
-          {/* Submitter Info */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50/50 px-4 py-3">
-            <div>
-              <p className="text-[11px] font-semibold text-slate-500">
-                {t('ผู้รับผิดชอบโครงการ (User)', 'Project Lead (Submitter)')}
-              </p>
-              <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-                <p className="text-sm font-bold text-navy-950">{project.ownerName}</p>
-                <span className="text-xs text-slate-500">· {project.department}</span>
+          {/* Project Lead Info */}
+          <div className="space-y-1.5">
+            {currentUser?.role === 'admin' && project.members.length > 0 && !editingLead && (
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedLeadName(project.ownerName);
+                    setLeadNotice(null);
+                    setEditingLead(true);
+                  }}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-navy-200 bg-navy-50/80 px-3 py-1.5 text-xs font-semibold text-navy-800 shadow-2xs transition-colors hover:border-navy-300 hover:bg-navy-100"
+                >
+                  <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{t('เปลี่ยนผู้ดำเนินโครงการ', 'Change Project Lead')}</span>
+                </button>
+              </div>
+            )}
+
+            <div className="rounded-xl border border-slate-200/80 bg-slate-50/50 px-4 py-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="text-[11px] font-semibold text-slate-500">
+                    {t('ผู้ดำเนินโครงการ', 'Project Lead')}
+                  </p>
+                  <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+                    <p className="text-sm font-bold text-navy-950">{project.ownerName}</p>
+                    <span className="text-xs text-slate-500">· {project.department}</span>
+                  </div>
+                </div>
+              <div className="flex flex-col items-start gap-1 text-xs text-slate-700 sm:border-l sm:border-slate-200/80 sm:pl-5">
+                <span className="inline-flex items-center gap-1.5 font-mono font-semibold tabular-nums">
+                  <Phone className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+                  {project.contactPhone || ownerAccount?.phone || '-'}
+                </span>
+                {ownerAccount?.email && (
+                  <a
+                    href={`mailto:${ownerAccount.email}`}
+                    className="inline-flex items-center gap-1.5 font-medium text-navy-800 underline-offset-2 hover:text-crimson-600 hover:underline"
+                  >
+                    <Mail className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+                    <span>{ownerAccount.email}</span>
+                  </a>
+                )}
               </div>
             </div>
-            <div className="flex flex-col items-start gap-1 text-xs text-slate-700 sm:border-l sm:border-slate-200/80 sm:pl-5">
-              <span className="inline-flex items-center gap-1.5 font-mono font-semibold tabular-nums">
-                <Phone className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
-                {project.contactPhone || ownerAccount?.phone || '-'}
-              </span>
-              {ownerAccount?.email && (
-                <a
-                  href={`mailto:${ownerAccount.email}`}
-                  className="inline-flex items-center gap-1.5 font-medium text-navy-800 underline-offset-2 hover:text-crimson-600 hover:underline"
+
+            {currentUser?.role === 'admin' && editingLead && (
+              <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-200/80 pt-3">
+                <select
+                  value={selectedLeadName}
+                  onChange={(e) => setSelectedLeadName(e.target.value)}
+                  aria-label={t('เลือกผู้ดำเนินโครงการจากรายชื่อสมาชิก', 'Select Project Lead from members')}
+                  className={`${SELECT_CLASS} h-9 min-w-[240px] flex-1 py-1 text-xs sm:max-w-sm`}
                 >
-                  <Mail className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
-                  <span>{ownerAccount.email}</span>
-                </a>
-              )}
+                  {project.members.map((memberName) => {
+                    const hasAccount = accounts.some(
+                      (a) =>
+                        a.active &&
+                        a.name.trim().toLowerCase() === memberName.trim().toLowerCase(),
+                    );
+                    return (
+                      <option key={memberName} value={memberName}>
+                        {memberName}
+                        {hasAccount
+                          ? ''
+                          : t(' (ยังไม่มีบัญชีในระบบ)', ' (No system account)')}
+                      </option>
+                    );
+                  })}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const res = adminChangeProjectLead(project.id, selectedLeadName);
+                    if (!res.ok) {
+                      setLeadNotice({
+                        type: 'err',
+                        text: res.error || t('ไม่สามารถเปลี่ยนผู้ดำเนินโครงการได้', 'Failed to update Project Lead.'),
+                      });
+                      return;
+                    }
+                    setLeadNotice({
+                      type: 'ok',
+                      text: t(
+                        `เปลี่ยนผู้ดำเนินโครงการเป็น ${selectedLeadName} เรียบร้อยแล้ว`,
+                        `Project Lead changed to ${selectedLeadName}.`,
+                      ),
+                    });
+                    setEditingLead(false);
+                  }}
+                  className={`${BTN.primary} h-9 px-3.5 text-xs`}
+                >
+                  {t('บันทึก', 'Save')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingLead(false);
+                    setLeadNotice(null);
+                  }}
+                  className={`${BTN.secondary} h-9 px-3 text-xs`}
+                >
+                  {t('ยกเลิก', 'Cancel')}
+                </button>
+              </div>
+            )}
+
+            {leadNotice && (
+              <p
+                className={`mt-2 text-xs font-medium ${
+                  leadNotice.type === 'ok' ? 'text-emerald-700' : 'text-crimson-600'
+                }`}
+              >
+                {leadNotice.text}
+              </p>
+            )}
             </div>
           </div>
 
