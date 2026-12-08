@@ -23,11 +23,15 @@ export function AdminProjectsPage() {
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [departmentFilter, setDepartmentFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
-  const [scopeFilter, setScopeFilter] = useState<'active' | 'all'>('active');
+  const [scopeFilter, setScopeFilter] = useState<'active' | 'closed' | 'all'>('active');
   const [feedback, setFeedback] = useState('');
 
   const activeCount = useMemo(
     () => projects.filter((p) => p.status !== 'Closed').length,
+    [projects],
+  );
+  const closedCount = useMemo(
+    () => projects.filter((p) => p.status === 'Closed').length,
     [projects],
   );
 
@@ -35,6 +39,9 @@ export function AdminProjectsPage() {
     const q = searchQuery.trim().toLowerCase();
     return projects.filter((p) => {
       if (scopeFilter === 'active' && statusFilter === 'all' && p.status === 'Closed') {
+        return false;
+      }
+      if (scopeFilter === 'closed' && statusFilter === 'all' && p.status !== 'Closed') {
         return false;
       }
       if (categoryFilter !== 'all' && p.category !== categoryFilter) return false;
@@ -92,13 +99,17 @@ export function AdminProjectsPage() {
         </p>
       </div>
 
-      {/* Scope Toggle: Active vs All */}
+      {/* Scope Toggle: Active vs Closed vs All */}
       <div className="flex flex-wrap items-center gap-2">
         {(
           [
             {
               id: 'active' as const,
               label: t(`กำลังดำเนินการ (${activeCount})`, `Active (${activeCount})`),
+            },
+            {
+              id: 'closed' as const,
+              label: t(`ปิดโครงการแล้ว (${closedCount})`, `Closed (${closedCount})`),
             },
             {
               id: 'all' as const,

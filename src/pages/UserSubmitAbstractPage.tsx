@@ -13,6 +13,7 @@ import {
 import { useEffect, useState, type ChangeEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { PageBackTop } from '../components/ui/PageBackNav';
+import { AutoResizeTextarea } from '../components/ui/AutoResizeTextarea';
 import {
   TeamMembersTableInput,
   createEmptyTeamMember,
@@ -489,7 +490,7 @@ export function UserSubmitAbstractPage() {
           <label htmlFor="projObjectives" className="block text-sm font-medium text-slate-800">
             {t('วัตถุประสงค์', 'Objectives')} <span className="text-rose-600">*</span>
           </label>
-          <textarea
+          <AutoResizeTextarea
             id="projObjectives"
             rows={3}
             value={objectives}
@@ -503,7 +504,7 @@ export function UserSubmitAbstractPage() {
           <label htmlFor="projExpectedOutcomes" className="block text-sm font-medium text-slate-800">
             {t('ผลที่คาดว่าจะได้รับ', 'Expected Outcomes')} <span className="text-rose-600">*</span>
           </label>
-          <textarea
+          <AutoResizeTextarea
             id="projExpectedOutcomes"
             rows={3}
             value={expectedOutcomes}
@@ -531,7 +532,7 @@ export function UserSubmitAbstractPage() {
               {t('แสดงให้ Admin และ Judge อ่านคู่กับไฟล์จริง', 'Shown to Admin & Judge alongside original file')}
             </span>
           </div>
-          <textarea
+          <AutoResizeTextarea
             id="projAiSummary"
             rows={3}
             value={aiSummary}
