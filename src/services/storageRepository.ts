@@ -119,8 +119,9 @@ export function normalizeAccounts(rawAccounts: UserAccount[]): UserAccount[] {
       ['user', 'admin', 'judge'].includes((a.username ?? '').toLowerCase()) &&
       !existingUsernames.has((a.username ?? '').toLowerCase()),
   );
-  return [...quickAccounts, ...rawAccounts].map((account) => ({
+  return [...quickAccounts, ...rawAccounts].map((account, idx) => ({
     ...account,
+    employeeId: account.employeeId?.trim() || String(100001 + idx),
     password:
       !account.password || account.password === 'password123' ? '1234' : account.password,
   }));

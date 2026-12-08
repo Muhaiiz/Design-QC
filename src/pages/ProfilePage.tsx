@@ -12,6 +12,7 @@ export function ProfilePage() {
   const { t } = useLanguage();
   const { currentUser, updateAccount, resetDemoData } = useQuality();
 
+  const [employeeId, setEmployeeId] = useState(currentUser?.employeeId ?? '');
   const [name, setName] = useState(currentUser?.name ?? '');
   const [department, setDepartment] = useState(currentUser?.department ?? '');
   const [email, setEmail] = useState(currentUser?.email ?? '');
@@ -24,6 +25,7 @@ export function ProfilePage() {
 
   useEffect(() => {
     if (!currentUser) return;
+    setEmployeeId(currentUser.employeeId ?? '');
     setName(currentUser.name);
     setDepartment(currentUser.department);
     setEmail(currentUser.email);
@@ -64,6 +66,7 @@ export function ProfilePage() {
 
     const res = updateAccount({
       ...currentUser,
+      employeeId: employeeId.trim() || undefined,
       name: name.trim(),
       department: department.trim() || currentUser.department,
       email: email.trim(),
@@ -111,6 +114,7 @@ export function ProfilePage() {
             <p className="text-xs font-semibold text-crimson-600">{roleLabel}</p>
             <h2 className="truncate text-lg font-bold text-navy-950">{currentUser.name}</h2>
             <p className="truncate text-xs text-slate-500">
+              {currentUser.employeeId ? `${currentUser.employeeId} · ` : ''}
               {currentUser.username ? `@${currentUser.username} · ` : ''}
               {currentUser.department}
             </p>
@@ -118,7 +122,21 @@ export function ProfilePage() {
         </div>
 
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-          <div className="sm:col-span-2">
+          <div>
+            <label htmlFor="profileEmpId" className="block text-sm font-medium text-slate-800">
+              {t('รหัสประจำตัว', 'ID Code')}
+            </label>
+            <input
+              id="profileEmpId"
+              type="text"
+              value={employeeId}
+              onChange={(e) => setEmployeeId(e.target.value)}
+              placeholder={t('เช่น 100001', 'e.g., 100001')}
+              className={`mt-1.5 ${INPUT_CLASS} font-mono`}
+            />
+          </div>
+
+          <div>
             <label htmlFor="profileName" className="block text-sm font-medium text-slate-800">
               {t('ชื่อ - นามสกุล', 'Full Name')} <span className="text-rose-600">*</span>
             </label>

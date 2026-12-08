@@ -2219,8 +2219,17 @@ export function QualityProvider({ children }: { children: ReactNode }) {
       return { ok: false, error: 'อีเมลนี้มีอยู่ในระบบแล้ว' };
     }
 
+    const nextEmpId =
+      input.employeeId?.trim() ||
+      String(
+        Math.max(
+          100000,
+          ...store.accounts.map((a) => Number(a.employeeId) || 100000),
+        ) + 1,
+      );
     const newAccount: UserAccount = {
       ...input,
+      employeeId: nextEmpId,
       id: `${input.role}-${Date.now()}`,
       name: input.name.trim(),
       department: input.department.trim(),

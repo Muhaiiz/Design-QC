@@ -18,6 +18,7 @@ export function AdminUsersPage({ embedded = false }: { embedded?: boolean }) {
 
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<UserAccount | null>(null);
+  const [employeeId, setEmployeeId] = useState('');
   const [name, setName] = useState('');
   const [role, setRole] = useState<UserRole>('user');
   const [department, setDepartment] = useState(HOSPITAL_DEPARTMENTS[0]);
@@ -28,6 +29,7 @@ export function AdminUsersPage({ embedded = false }: { embedded?: boolean }) {
 
   const openCreate = () => {
     setEditing(null);
+    setEmployeeId('');
     setName('');
     setRole('user');
     setDepartment(HOSPITAL_DEPARTMENTS[0]);
@@ -40,6 +42,7 @@ export function AdminUsersPage({ embedded = false }: { embedded?: boolean }) {
 
   const openEdit = (acc: UserAccount) => {
     setEditing(acc);
+    setEmployeeId(acc.employeeId ?? '');
     setName(acc.name);
     setRole(acc.role);
     setDepartment(acc.department);
@@ -92,6 +95,7 @@ export function AdminUsersPage({ embedded = false }: { embedded?: boolean }) {
       }
       const res = updateAccount({
         ...editing,
+        employeeId: employeeId.trim() || undefined,
         name: name.trim(),
         role,
         department,
@@ -113,6 +117,7 @@ export function AdminUsersPage({ embedded = false }: { embedded?: boolean }) {
     }
 
     const res = createAccount({
+      employeeId: employeeId.trim() || undefined,
       name,
       role,
       department,
@@ -250,6 +255,20 @@ export function AdminUsersPage({ embedded = false }: { embedded?: boolean }) {
               : t('เพิ่มบัญชีผู้ใช้ใหม่', 'Add New Account')}
           </h2>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div>
+              <label htmlFor="uEmpId" className="block text-xs font-semibold text-slate-700">
+                {t('รหัสประจำตัว (6 หลัก)', 'ID Code (6 digits)')}
+              </label>
+              <input
+                id="uEmpId"
+                type="text"
+                value={employeeId}
+                onChange={(e) => setEmployeeId(e.target.value)}
+                placeholder={t('เช่น 100001 (เว้นว่างเพื่อสร้างอัตโนมัติ)', 'e.g., 100001 (auto if blank)')}
+                className={`mt-1.5 ${INPUT_CLASS} py-2 font-mono`}
+              />
+            </div>
+
             <div>
               <label htmlFor="uName" className="block text-xs font-semibold text-slate-700">
                 {t('ชื่อ - นามสกุล / ตำแหน่ง', 'Full Name / Position')}{' '}
@@ -391,7 +410,14 @@ export function AdminUsersPage({ embedded = false }: { embedded?: boolean }) {
                 return (
                   <tr key={acc.id} className="transition-colors hover:bg-navy-50/60">
                     <td className="px-4 py-4">
-                      <p className="font-bold text-navy-950">{acc.name}</p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="font-bold text-navy-950">{acc.name}</p>
+                        {acc.employeeId && (
+                          <span className="rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-600">
+                            {acc.employeeId}
+                          </span>
+                        )}
+                      </div>
                       <p className="font-mono text-[11px] text-slate-500 tabular-nums">
                         {acc.username ?? acc.email.split('@')[0]} · {t('สร้างเมื่อ', 'Created')}{' '}
                         {formatThaiDateTime(acc.createdAt, lang)}

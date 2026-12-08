@@ -29,6 +29,7 @@ export type WorkflowStatus =
 
 export interface UserAccount {
   id: string;
+  employeeId?: string;
   username?: string;
   password?: string;
   name: string;
