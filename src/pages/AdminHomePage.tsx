@@ -9,7 +9,6 @@ import {
   FileCheck2,
   FolderKanban,
   RefreshCw,
-  Users,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -134,15 +133,6 @@ export function AdminHomePage() {
       onClick: () => navigate('/admin/document-review'),
     },
     {
-      id: 'pendingAssign',
-      label: t('รอมอบหมายทีม', 'Awaiting Team'),
-      value: pendingAbstracts.length,
-      icon: Users,
-      iconBoxClass: 'bg-indigo-50 text-indigo-700',
-      valueClass: 'text-indigo-700',
-      onClick: () => navigate('/admin/working-team'),
-    },
-    {
       id: 'closed',
       label: t('ปิด Cycle แล้ว', 'Closed Cycles'),
       value: analytics.closedCount,
@@ -168,8 +158,8 @@ export function AdminHomePage() {
         </h1>
       </div>
 
-      {/* 5 Minimal KPI Summary Cards (matches User & Judge style) */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+      {/* 4 Minimal KPI Summary Cards (matches User & Judge style) */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {kpiCards.map((card) => {
           const Icon = card.icon;
           return (
