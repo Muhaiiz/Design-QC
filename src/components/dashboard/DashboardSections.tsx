@@ -14,7 +14,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { motion } from 'motion/react';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLanguage } from '../../context/LanguageContext';
 import type { PdcaStep, QualityProject, UserRole, WorkflowStatus } from '../../types/quality';
@@ -46,12 +46,79 @@ export interface DashboardKpiCard {
   onClick?: () => void;
 }
 
+function AnimatedNumber({
+  value,
+  delay = 0,
+  decimals = 0,
+  suffix = '',
+}: {
+  value: number;
+  delay?: number;
+  decimals?: number;
+  suffix?: string;
+}) {
+  const [displayValue, setDisplayValue] = useState(0);
+
+  useEffect(() => {
+    if (value <= 0) {
+      setDisplayValue(0);
+      return;
+    }
+
+    let rafId = 0;
+    const duration = 800;
+    const startDelayMs = delay * 1000;
+    const startTime = performance.now() + startDelayMs;
+
+    const tick = (now: number) => {
+      if (now < startTime) {
+        rafId = window.requestAnimationFrame(tick);
+        return;
+      }
+      const elapsed = now - startTime;
+      const progress = Math.min(elapsed / duration, 1);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      const next = eased * value;
+      setDisplayValue(decimals > 0 ? Number(next.toFixed(decimals)) : Math.round(next));
+      if (progress < 1) {
+        rafId = window.requestAnimationFrame(tick);
+      }
+    };
+
+    setDisplayValue(0);
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [value, delay, decimals]);
+
+  const formatted = decimals > 0 ? displayValue.toFixed(decimals) : String(displayValue);
+
+  return (
+    <motion.span
+      key={value}
+      initial={{ scale: 0.68, y: 8, opacity: 0.35 }}
+      animate={{ scale: 1, y: 0, opacity: 1 }}
+      transition={{
+        type: 'spring',
+        stiffness: 340,
+        damping: 12,
+        delay,
+      }}
+      className="inline-block origin-left"
+    >
+      {formatted}
+      {suffix}
+    </motion.span>
+  );
+}
+
 export function DashboardOverviewCards({
   cards,
   columnsClass = 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4',
+  animateNumbers = false,
 }: {
   cards: DashboardKpiCard[];
   columnsClass?: string;
+  animateNumbers?: boolean;
 }) {
   return (
     <section aria-label="Dashboard Overview" className={`grid gap-4 ${columnsClass}`}>
@@ -86,7 +153,11 @@ export function DashboardOverviewCards({
               <p
                 className={`font-mono text-2xl font-bold leading-none tabular-nums sm:text-[26px] ${card.valueClass}`}
               >
-                {card.value}
+                {animateNumbers ? (
+                  <AnimatedNumber value={card.value} delay={idx * 0.06} />
+                ) : (
+                  card.value
+                )}
               </p>
               {card.sublabel && (
                 <span className="truncate rounded-md bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-500 ring-1 ring-slate-200/70 transition-colors group-hover:bg-navy-50 group-hover:text-navy-800">
@@ -226,6 +297,7 @@ export function PdcaTrendAndGaugeRow({
   onSecondaryAction,
   showBanner = true,
   showGauge = true,
+  animateNumbers = false,
 }: {
   projects: QualityProject[];
   analytics: DashboardAnalytics;
@@ -240,6 +312,7 @@ export function PdcaTrendAndGaugeRow({
   onSecondaryAction?: () => void;
   showBanner?: boolean;
   showGauge?: boolean;
+  animateNumbers?: boolean;
 }) {
   const { lang, t } = useLanguage();
 
@@ -500,7 +573,11 @@ export function PdcaTrendAndGaugeRow({
                     {tile.code}
                   </span>
                   <span className="font-mono text-sm font-bold text-navy-950 tabular-nums">
-                    {tile.count}
+                    {animateNumbers ? (
+                      <AnimatedNumber value={tile.count} delay={0.05} />
+                    ) : (
+                      tile.count
+                    )}
                   </span>
                 </div>
                 <p className="mt-1 truncate text-[11px] text-slate-500">{tile.label}</p>
@@ -594,7 +671,11 @@ export function PdcaTrendAndGaugeRow({
                   </svg>
                   <div className="absolute bottom-1 text-center">
                     <p className="font-mono text-2xl font-bold text-navy-950 tabular-nums">
-                      {completionPct}%
+                      {animateNumbers ? (
+                        <AnimatedNumber value={completionPct} decimals={1} suffix="%" delay={0.12} />
+                      ) : (
+                        `${completionPct}%`
+                      )}
                     </p>
                     <p className="text-[11px] font-semibold text-emerald-700">
                       {analytics.closedCount} / {analytics.total} {t('โครงการ', 'projects')}
@@ -607,13 +688,21 @@ export function PdcaTrendAndGaugeRow({
                 <div className="flex items-center justify-between rounded-xl bg-navy-50/70 px-3 py-2">
                   <span className="text-slate-600">{t('กำลังดำเนินการ', 'Active')}</span>
                   <span className="font-mono font-bold text-navy-950 tabular-nums">
-                    {activeInProgressCount}
+                    {animateNumbers ? (
+                      <AnimatedNumber value={activeInProgressCount} delay={0.16} />
+                    ) : (
+                      activeInProgressCount
+                    )}
                   </span>
                 </div>
                 <div className="flex items-center justify-between rounded-xl bg-emerald-50/80 px-3 py-2">
                   <span className="text-emerald-800">{t('ปิดแล้ว', 'Closed')}</span>
                   <span className="font-mono font-bold text-emerald-700 tabular-nums">
-                    {analytics.closedCount}
+                    {animateNumbers ? (
+                      <AnimatedNumber value={analytics.closedCount} delay={0.2} />
+                    ) : (
+                      analytics.closedCount
+                    )}
                   </span>
                 </div>
               </div>

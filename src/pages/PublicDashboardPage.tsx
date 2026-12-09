@@ -436,11 +436,10 @@ export function PublicDashboardPage() {
                     key={item.value}
                     type="button"
                     onClick={() => setFiscalYearFilter(item.value)}
-                    className={`cursor-pointer rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-all duration-150 ${
-                      isActive
+                    className={`cursor-pointer rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-all duration-150 ${isActive
                         ? 'bg-white text-navy-950 shadow-xs'
                         : 'text-navy-100 hover:bg-white/10 hover:text-white'
-                    }`}
+                      }`}
                   >
                     {item.label}
                   </button>
@@ -455,6 +454,7 @@ export function PublicDashboardPage() {
             <DashboardOverviewCards
               cards={kpiCards}
               columnsClass="grid-cols-1 sm:grid-cols-2 lg:grid-cols-4"
+              animateNumbers
             />
 
             <PdcaTrendAndGaugeRow
@@ -463,6 +463,7 @@ export function PublicDashboardPage() {
               stepFilter={stepFilter}
               onSelectStep={setStepFilter}
               onViewTable={scrollToTable}
+              animateNumbers
               bannerTitle={
                 currentUser
                   ? t('พร้อมดำเนินการขั้นตอนถัดไป', 'Ready for Your Next Step?')
@@ -471,13 +472,13 @@ export function PublicDashboardPage() {
               bannerDescription={
                 currentUser
                   ? t(
-                      'เข้าสู่พื้นที่ทำงานเพื่อจัดการเอกสาร ตรวจสอบสถานะ และรับข้อเสนอแนะแบบ Coaching',
-                      'Open your workspace to manage files, track status, and review coaching feedback.',
-                    )
+                    'เข้าสู่พื้นที่ทำงานเพื่อจัดการเอกสาร ตรวจสอบสถานะ และรับข้อเสนอแนะแบบ Coaching',
+                    'Open your workspace to manage files, track status, and review coaching feedback.',
+                  )
                   : t(
-                      'เช็คสถานะผลงานแบบเรียลไทม์ หรือเข้าสู่ระบบเพื่อส่งแผนงาน PDCA ของหน่วยงาน',
-                      'Track project status in real time or sign in to submit your department PDCA plan.',
-                    )
+                    'เช็คสถานะผลงานแบบเรียลไทม์ หรือเข้าสู่ระบบเพื่อส่งแผนงาน PDCA ของหน่วยงาน',
+                    'Track project status in real time or sign in to submit your department PDCA plan.',
+                  )
               }
               primaryActionLabel={primaryCta.label}
               onPrimaryAction={primaryCta.onClick}
@@ -513,7 +514,6 @@ export function PublicDashboardPage() {
             )}
           </p>
         </div>
-      </footer>
-    </div>
+      </footer>    </div>
   );
 }
