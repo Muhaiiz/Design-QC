@@ -28,6 +28,11 @@ import { formatThaiDateTime } from '../utils/workflowEngine';
 
 type VenueFilter = 'all' | VenueScope;
 
+interface DocDraftItem {
+  name: string;
+  format: string;
+}
+
 interface VenueFormState {
   id: string;
   scope: VenueScope;
@@ -37,9 +42,23 @@ interface VenueFormState {
   openDateTh: string;
   closeDateTh: string;
   eligibilityNoteTh: string;
-  requiredFieldsText: string;
-  requiredDocsText: string;
+  requiredFields: string[];
+  requiredDocs: DocDraftItem[];
   active: boolean;
+}
+
+function parseDocString(raw: string): DocDraftItem {
+  const match = raw.match(/^(.*?)\s*\(([^)]+)\)\s*$/);
+  if (match) {
+    return { name: match[1].trim(), format: match[2].trim() };
+  }
+  return { name: raw.trim(), format: '' };
+}
+
+function formatDocItem(item: DocDraftItem): string {
+  const n = item.name.trim();
+  const f = item.format.trim();
+  return f ? `${n} (${f})` : n;
 }
 
 function emptyFormState(): VenueFormState {
@@ -52,8 +71,14 @@ function emptyFormState(): VenueFormState {
     openDateTh: '',
     closeDateTh: '',
     eligibilityNoteTh: 'สำหรับโครงการ Closed ที่ผ่านเกณฑ์ประเมิน 2 ใน 3 (Simple / Innovative)',
-    requiredFieldsText: 'บทคัดย่อโครงการ (Abstract)\nตัวชี้วัดผลลัพธ์ก่อน–หลัง (KPI)',
-    requiredDocsText: 'แบบฟอร์มเสนอผลงานนวัตกรรม\nสไลด์นำเสนอ (PDF)',
+    requiredFields: [
+      'บทคัดย่อโครงการ (Abstract)',
+      'ตัวชี้วัดผลลัพธ์ก่อน–หลัง (KPI)',
+    ],
+    requiredDocs: [
+      { name: 'แบบฟอร์มเสนอผลงานนวัตกรรม', format: 'PDF' },
+      { name: 'สไลด์นำเสนอ', format: 'PDF' },
+    ],
     active: true,
   };
 }
@@ -68,6 +93,9 @@ export function AdminContestVenuesPage() {
   const [search, setSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [form, setForm] = useState<VenueFormState>(emptyFormState);
+  const [newFieldInput, setNewFieldInput] = useState('');
+  const [newDocNameInput, setNewDocNameInput] = useState('');
+  const [newDocFormatInput, setNewDocFormatInput] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
@@ -84,6 +112,7 @@ export function AdminContestVenuesPage() {
     () => venues.filter((v) => v.scope === 'external').length,
     [venues],
   );
+  const openCount = useMemo(() => venues.filter((v) => v.active).length, [venues]);
 
   const filteredVenues = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -113,6 +142,9 @@ export function AdminContestVenuesPage() {
 
   const openCreateModal = () => {
     setForm(emptyFormState());
+    setNewFieldInput('');
+    setNewDocNameInput('');
+    setNewDocFormatInput('');
     setModalOpen(true);
     setNotice(null);
   };
@@ -127,10 +159,13 @@ export function AdminContestVenuesPage() {
       openDateTh: venue.openDateTh,
       closeDateTh: venue.closeDateTh,
       eligibilityNoteTh: venue.eligibilityNoteTh,
-      requiredFieldsText: venue.requiredFieldsTh.join('\n'),
-      requiredDocsText: venue.requiredDocsTh.join('\n'),
+      requiredFields: [...venue.requiredFieldsTh],
+      requiredDocs: venue.requiredDocsTh.map(parseDocString),
       active: venue.active,
     });
+    setNewFieldInput('');
+    setNewDocNameInput('');
+    setNewDocFormatInput('');
     setModalOpen(true);
     setNotice(null);
   };
@@ -147,14 +182,10 @@ export function AdminContestVenuesPage() {
       return;
     }
 
-    const fields = form.requiredFieldsText
-      .split('\n')
-      .map((s) => s.trim())
-      .filter(Boolean);
-    const docs = form.requiredDocsText
-      .split('\n')
-      .map((s) => s.trim())
-      .filter(Boolean);
+    const fields = form.requiredFields.map((s) => s.trim()).filter(Boolean);
+    const docs = form.requiredDocs
+      .filter((d) => d.name.trim())
+      .map(formatDocItem);
 
     const now = new Date().toISOString();
 
@@ -246,16 +277,20 @@ export function AdminContestVenuesPage() {
   };
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
+    <div className="space-y-6">
       <PageBackTop />
 
-      {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="space-y-1">
-          <h1 className="text-2xl font-bold tracking-tight text-navy-950">
+      {/* Page Header */}
+      <div className="flex flex-col gap-4 border-b border-navy-200/70 pb-5 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="text-xs font-bold text-crimson-600">
+            {t('ผู้ดูแลระบบ (Admin)', 'Administrator (Admin)')} ·{' '}
+            {t(`เปิดรับ ${openCount}/${venues.length} เวที`, `${openCount}/${venues.length} Open`)}
+          </p>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight text-navy-950">
             {t('จัดการเวทีประกวดผลงานนวัตกรรม', 'Manage Contest Venues')}
           </h1>
-          <p className="text-sm text-slate-600">
+          <p className="mt-1 text-sm text-slate-600">
             {t(
               'เพิ่ม แก้ไข เปิด/ปิดรับสมัคร และกำหนดรายการเอกสาร Template ของเวทีประกวดทั้งภายในและภายนอก',
               'Create, edit, open/close, and configure template requirements for internal and external contest venues.',
@@ -265,7 +300,7 @@ export function AdminContestVenuesPage() {
 
         <button type="button" onClick={openCreateModal} className={BTN.primary}>
           <Plus className="h-4 w-4" aria-hidden="true" />
-          <span>{t('เพิ่มเวทีประกวดใหม่', 'Add Contest Venue')}</span>
+          <span>{t('เพิ่มเวทีประกวดใหม่', 'Add Venue')}</span>
         </button>
       </div>
 
@@ -293,8 +328,8 @@ export function AdminContestVenuesPage() {
       )}
 
       {/* Filter & Search Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-navy-200/70 pb-4">
-        <div className="inline-flex flex-wrap items-center gap-1 rounded-2xl border border-navy-200/80 bg-white p-1 shadow-[0_1px_2px_rgba(9,24,48,0.03)]">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="inline-flex flex-wrap items-center gap-1 self-start rounded-2xl border border-navy-200/80 bg-white p-1 shadow-[0_1px_2px_rgba(9,24,48,0.03)]">
           <button
             type="button"
             onClick={() => setScopeFilter('all')}
@@ -316,7 +351,7 @@ export function AdminContestVenuesPage() {
             }`}
           >
             <Building2 className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{t(`ประกวดภายใน (${internalCount})`, `Internal (${internalCount})`)}</span>
+            <span>{t(`ภายใน (${internalCount})`, `Internal (${internalCount})`)}</span>
           </button>
           <button
             type="button"
@@ -328,13 +363,13 @@ export function AdminContestVenuesPage() {
             }`}
           >
             <Globe className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{t(`ประกวดภายนอก (${externalCount})`, `External (${externalCount})`)}</span>
+            <span>{t(`ภายนอก (${externalCount})`, `External (${externalCount})`)}</span>
           </button>
         </div>
 
         <div className="relative w-full sm:w-72">
           <Search
-            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+            className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
             aria-hidden="true"
           />
           <input
@@ -342,14 +377,14 @@ export function AdminContestVenuesPage() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder={t('ค้นหาชื่อเวที หรือหน่วยงานผู้จัด...', 'Search venue or organizer...')}
-            className={`${INPUT_CLASS} py-2 pl-9 text-xs`}
+            className={`${INPUT_CLASS} py-2 pl-8.5 text-xs`}
           />
         </div>
       </div>
 
       {/* 2-Column Venue Management Grid */}
       {filteredVenues.length === 0 ? (
-        <div className={`${CARD_CLASS} p-8 text-center text-sm text-slate-500`}>
+        <div className={`${CARD_CLASS} p-10 text-center text-sm text-slate-500`}>
           {t('ไม่พบเวทีประกวดที่ตรงกับเงื่อนไขการค้นหา', 'No contest venues match your filter.')}
         </div>
       ) : (
@@ -359,23 +394,23 @@ export function AdminContestVenuesPage() {
             return (
               <div
                 key={venue.id}
-                className={`${CARD_CLASS} flex flex-col justify-between p-5 ${
-                  !venue.active ? 'opacity-75' : ''
+                className={`flex flex-col justify-between rounded-2xl border border-navy-200/80 bg-white p-5 transition-colors hover:border-navy-300 ${
+                  !venue.active ? 'opacity-70' : ''
                 }`}
               >
                 <div>
-                  <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="flex items-center justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2 text-xs">
                       <span
-                        className={`shrink-0 rounded-md px-2 py-0.5 text-[11px] font-bold ${
+                        className={`shrink-0 rounded-md px-2 py-0.5 text-[11px] font-semibold ${
                           isInternal
-                            ? 'bg-blue-50 text-blue-700 ring-1 ring-blue-200/80'
-                            : 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/80'
+                            ? 'bg-blue-50 text-blue-700'
+                            : 'bg-emerald-50 text-emerald-700'
                         }`}
                       >
                         {isInternal
-                          ? t('ประกวดภายในโรงพยาบาล', 'Internal')
-                          : t('ประกวดภายนอก', 'External')}
+                          ? t('ภายใน', 'Internal')
+                          : t('ภายนอก', 'External')}
                       </span>
                       <span className="truncate text-slate-500">
                         {t(venue.organizerTh, venue.organizerEn)}
@@ -385,37 +420,34 @@ export function AdminContestVenuesPage() {
                     <span
                       className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
                         venue.active
-                          ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
-                          : 'bg-slate-100 text-slate-600 ring-1 ring-slate-200'
+                          ? 'bg-emerald-50 text-emerald-700'
+                          : 'bg-slate-100 text-slate-600'
                       }`}
                     >
-                      {venue.active ? t('เปิดรับผลงาน', 'Open') : t('ปิดรับชั่วคราว', 'Closed')}
+                      {venue.active ? t('เปิดรับ', 'Open') : t('ปิดรับ', 'Closed')}
                     </span>
                   </div>
 
-                  <h2 className="mt-3 text-base font-bold text-navy-950 sm:text-lg">
+                  <h2 className="mt-3 text-base font-bold text-navy-950">
                     {venue.title}
                   </h2>
-                  <p className="mt-1.5 line-clamp-3 text-xs leading-relaxed text-slate-600 sm:text-sm">
+                  <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-slate-600">
                     {t(venue.descriptionTh, venue.descriptionEn)}
                   </p>
 
-                  <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-slate-500">
+                  <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
                     <span className="inline-flex items-center gap-1.5">
                       <Calendar className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
                       <span>
-                        {t('เปิดรับ', 'Open')} {t(venue.openDateTh, venue.openDateEn)} —{' '}
-                        {t('ปิดรับ', 'Close')}{' '}
-                        <strong className="font-semibold text-navy-900">
-                          {t(venue.closeDateTh, venue.closeDateEn)}
-                        </strong>
+                        {t(venue.openDateTh, venue.openDateEn)} –{' '}
+                        {t(venue.closeDateTh, venue.closeDateEn)}
                       </span>
                     </span>
                     <span className="inline-flex items-center gap-1.5">
                       <FileText className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
                       <span>
                         {t(
-                          `ข้อมูล ${venue.requiredFieldsTh.length} รายการ · เอกสารแนบ ${venue.requiredDocsTh.length} ฉบับ`,
+                          `ข้อมูล ${venue.requiredFieldsTh.length} · เอกสาร ${venue.requiredDocsTh.length}`,
                           `${venue.requiredFieldsEn.length} fields · ${venue.requiredDocsEn.length} docs`,
                         )}
                       </span>
@@ -424,7 +456,7 @@ export function AdminContestVenuesPage() {
                 </div>
 
                 {/* Admin Actions Footer */}
-                <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-navy-100 pt-4">
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3.5">
                   <button
                     type="button"
                     onClick={() => handleToggleActive(venue)}
@@ -510,7 +542,7 @@ export function AdminContestVenuesPage() {
                     <span className="rounded bg-navy-100 px-2 py-0.5 font-mono text-[11px] font-bold text-navy-800">
                       {project.projectCode}
                     </span>
-                    <span className="text-xs font-semibold text-navy-950 truncate">
+                    <span className="truncate text-xs font-semibold text-navy-950">
                       {project.title}
                     </span>
                   </div>
@@ -540,7 +572,7 @@ export function AdminContestVenuesPage() {
       {/* Add / Edit Venue Modal */}
       {modalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/45 p-4 backdrop-blur-[2px]"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/50 p-4 backdrop-blur-[2px]"
           role="dialog"
           aria-modal="true"
           aria-labelledby="admin-venue-modal-title"
@@ -585,8 +617,8 @@ export function AdminContestVenuesPage() {
                     onChange={(e) => setForm({ ...form, scope: e.target.value as VenueScope })}
                     className={`${SELECT_CLASS} mt-1.5 w-full`}
                   >
-                    <option value="internal">{t('ประกวดภายในโรงพยาบาล', 'Internal')}</option>
-                    <option value="external">{t('ประกวดภายนอก', 'External')}</option>
+                    <option value="internal">{t('ภายใน', 'Internal')}</option>
+                    <option value="external">{t('ภายนอก', 'External')}</option>
                   </select>
                 </div>
               </div>
@@ -656,28 +688,151 @@ export function AdminContestVenuesPage() {
                 />
               </div>
 
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="block text-xs font-semibold text-navy-900">
-                    {t('ข้อมูลที่ต้องเตรียม (1 บรรทัด / รายการ)', 'Required Info (1 per line)')}
-                  </label>
-                  <textarea
-                    rows={3}
-                    value={form.requiredFieldsText}
-                    onChange={(e) => setForm({ ...form, requiredFieldsText: e.target.value })}
-                    className={`${INPUT_CLASS} mt-1.5 resize-y text-xs`}
+              {/* 2. ข้อมูลที่ต้องเตรียม */}
+              <div className="space-y-2.5">
+                <p className="text-xs font-bold text-navy-900">
+                  {t(
+                    `2. ข้อมูลที่ต้องเตรียม (${form.requiredFields.length} รายการ)`,
+                    `2. Required Information (${form.requiredFields.length})`,
+                  )}
+                </p>
+
+                {form.requiredFields.length > 0 && (
+                  <div className="divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 bg-white">
+                    {form.requiredFields.map((field, idx) => (
+                      <div
+                        key={`${field}-${idx}`}
+                        className="flex items-center justify-between gap-3 px-4 py-2.5 text-xs"
+                      >
+                        <span className="font-medium text-navy-950">{field}</span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setForm({
+                              ...form,
+                              requiredFields: form.requiredFields.filter((_, i) => i !== idx),
+                            })
+                          }
+                          className="shrink-0 rounded-lg p-1 text-slate-400 transition-colors hover:bg-crimson-50 hover:text-crimson-600 cursor-pointer"
+                          aria-label={t('ลบรายการ', 'Remove item')}
+                        >
+                          <Trash2 className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <input
+                    type="text"
+                    value={newFieldInput}
+                    onChange={(e) => setNewFieldInput(e.target.value)}
+                    placeholder={t(
+                      'ชื่อข้อมูลที่ต้องเตรียม เช่น บทคัดย่อโครงการ (Abstract)',
+                      'Field name e.g. Project Abstract',
+                    )}
+                    className={`${INPUT_CLASS} flex-1 py-2 text-xs`}
                   />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const trimmed = newFieldInput.trim();
+                      if (!trimmed) return;
+                      setForm({
+                        ...form,
+                        requiredFields: [...form.requiredFields, trimmed],
+                      });
+                      setNewFieldInput('');
+                    }}
+                    className="inline-flex min-h-[38px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-blue-50 px-4 py-2 text-xs font-semibold text-blue-700 transition-colors hover:bg-blue-100"
+                  >
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{t('เพิ่มข้อมูล', 'Add Field')}</span>
+                  </button>
                 </div>
-                <div>
-                  <label className="block text-xs font-semibold text-navy-900">
-                    {t('เอกสารแนบตาม Template (1 บรรทัด / ฉบับ)', 'Required Docs (1 per line)')}
-                  </label>
-                  <textarea
-                    rows={3}
-                    value={form.requiredDocsText}
-                    onChange={(e) => setForm({ ...form, requiredDocsText: e.target.value })}
-                    className={`${INPUT_CLASS} mt-1.5 resize-y text-xs`}
+              </div>
+
+              {/* 3. Template เอกสารที่ต้องแนบ */}
+              <div className="space-y-2.5">
+                <p className="text-xs font-bold text-navy-900">
+                  {t(
+                    `3. Template เอกสารที่ต้องแนบ (${form.requiredDocs.length} ฉบับ)`,
+                    `3. Required Document Templates (${form.requiredDocs.length})`,
+                  )}
+                </p>
+
+                {form.requiredDocs.length > 0 && (
+                  <div className="divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 bg-white">
+                    {form.requiredDocs.map((doc, idx) => (
+                      <div
+                        key={`${doc.name}-${idx}`}
+                        className="flex items-center justify-between gap-3 px-4 py-2.5 text-xs"
+                      >
+                        <div className="min-w-0 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+                          <span className="font-semibold text-navy-950">{doc.name}</span>
+                          {doc.format && (
+                            <span className="text-slate-400">
+                              {t('รูปแบบ:', 'Format:')} {doc.format}
+                            </span>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setForm({
+                              ...form,
+                              requiredDocs: form.requiredDocs.filter((_, i) => i !== idx),
+                            })
+                          }
+                          className="shrink-0 rounded-lg p-1 text-slate-400 transition-colors hover:bg-crimson-50 hover:text-crimson-600 cursor-pointer"
+                          aria-label={t('ลบเอกสารแนบ', 'Remove document')}
+                        >
+                          <Trash2 className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <input
+                    type="text"
+                    value={newDocNameInput}
+                    onChange={(e) => setNewDocNameInput(e.target.value)}
+                    placeholder={t(
+                      'ชื่อเอกสารที่ต้องแนบ เช่น แบบฟอร์มรับรองจากหัวหน้าแผนก',
+                      'Document name e.g. Department Head Endorsement',
+                    )}
+                    className={`${INPUT_CLASS} flex-1 py-2 text-xs`}
                   />
+                  <input
+                    type="text"
+                    value={newDocFormatInput}
+                    onChange={(e) => setNewDocFormatInput(e.target.value)}
+                    placeholder={t('รูปแบบไฟล์ เช่น PDF', 'Format e.g. PDF')}
+                    className={`${INPUT_CLASS} py-2 text-xs sm:w-44`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const docName = newDocNameInput.trim();
+                      if (!docName) return;
+                      setForm({
+                        ...form,
+                        requiredDocs: [
+                          ...form.requiredDocs,
+                          { name: docName, format: newDocFormatInput.trim() },
+                        ],
+                      });
+                      setNewDocNameInput('');
+                      setNewDocFormatInput('');
+                    }}
+                    className="inline-flex min-h-[38px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-blue-50 px-4 py-2 text-xs font-semibold text-blue-700 transition-colors hover:bg-blue-100"
+                  >
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{t('เพิ่มเอกสารแนบ', 'Add Document')}</span>
+                  </button>
                 </div>
               </div>
 
