@@ -35,6 +35,9 @@ function getUserBreadcrumbs(
   if (pathname === '/user/submit') {
     return [dash, { label: t('ส่งแผนงาน / บทคัดย่อ', 'Submit Plan') }];
   }
+  if (pathname === '/user/contest') {
+    return [dash, { label: t('ส่งผลงานเข้าประกวด', 'Submit to Contest') }];
+  }
   if (pathname === '/user/history') {
     return [dash, { label: t('ประวัติผลงานทั้งหมด', 'Project History') }];
   }
@@ -53,6 +56,9 @@ function getUserBreadcrumbs(
   }
   if (/^\/user\/projects\/[^/]+\/final-submission$/.test(pathname)) {
     return [dash, projects, { label: t('ยืนยันไฟล์ฉบับสุดท้าย', 'Final Submission') }];
+  }
+  if (/^\/user\/projects\/[^/]+\/contest$/.test(pathname)) {
+    return [dash, projects, { label: t('ส่งผลงานเข้าประกวด', 'Submit to Contest') }];
   }
   if (/^\/user\/projects\/[^/]+$/.test(pathname)) {
     return [dash, projects, { label: t('รายละเอียดโครงการ', 'Project Detail') }];
@@ -126,6 +132,9 @@ function getAdminBreadcrumbs(
       { label: t('ตรวจสอบเอกสาร', 'Document Review'), to: '/admin/document-review' },
       { label: t('พิจารณาเอกสาร', 'Review Detail') },
     ];
+  }
+  if (pathname === '/admin/contests') {
+    return [dash, { label: t('จัดการเวทีประกวด', 'Manage Contests') }];
   }
   if (pathname === '/admin/working-team') {
     return [dash, { label: t('จัดการ Working Team', 'Manage Working Team') }];
