@@ -17,8 +17,8 @@ import {
   Mail,
   Menu,
   Settings,
+  Trophy,
   User,
-  Users,
   X,
 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
@@ -32,6 +32,7 @@ import {
   canJudgeReviewAbstract,
   canJudgeReviewFinalChange,
   canJudgeReviewFull,
+  computeEvaluationSummary,
   formatThaiDateTime,
   isProjectAssignedToJudge,
 } from '../../utils/workflowEngine';
@@ -51,6 +52,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const {
     currentUser,
     projects,
+    evaluationConfig,
     notifications,
     logout,
     markNotificationRead,
@@ -73,6 +75,11 @@ export function AppShell({ children }: { children: ReactNode }) {
   const unreadCount = myNotifications.filter((n) => !n.read).length;
 
   const userProjects = projects.filter((p) => p.ownerUserId === currentUser.id);
+  const contestEligiblePendingCount = userProjects.filter((p) => {
+    if (p.status !== 'Closed' || p.contestEntry?.submitted) return false;
+    const summary = p.evaluationSummary ?? computeEvaluationSummary(p, evaluationConfig);
+    return Boolean(summary?.contestEligible);
+  }).length;
   const pendingAdminAbs = projects.filter((p) => p.status === 'Pending Admin Abstract').length;
   const pendingAdminFinal = projects.filter((p) => p.status === 'Pending Admin Final Review').length;
   const pendingJudgeAbs = projects.filter(
@@ -104,6 +111,12 @@ export function AppShell({ children }: { children: ReactNode }) {
           icon: <FilePlus2 className="h-4 w-4 shrink-0" />,
         },
         {
+          to: '/user/contest',
+          label: t('ส่งผลงานเข้าประกวด', 'Submit to Contest'),
+          icon: <Trophy className="h-4 w-4 shrink-0" />,
+          badgeCount: contestEligiblePendingCount,
+        },
+        {
           to: '/user/history',
           label: t('ประวัติผลงานทั้งหมด', 'Project History'),
           icon: <History className="h-4 w-4 shrink-0" />,
@@ -133,9 +146,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             badgeCount: pendingAdminAbs + pendingAdminFinal,
           },
           {
-            to: '/admin/working-team',
-            label: t('จัดการ Working Team', 'Manage Working Team'),
-            icon: <Users className="h-4 w-4 shrink-0" />,
+            to: '/admin/contests',
+            label: t('จัดการเวทีประกวด', 'Manage Contests'),
+            icon: <Trophy className="h-4 w-4 shrink-0" />,
           },
           {
             to: '/admin/history',
