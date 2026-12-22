@@ -136,6 +136,20 @@ function getAdminBreadcrumbs(
   if (pathname === '/admin/contests') {
     return [dash, { label: t('จัดการเวทีประกวด', 'Manage Contests') }];
   }
+  if (pathname === '/admin/contests/new') {
+    return [
+      dash,
+      { label: t('จัดการเวทีประกวด', 'Manage Contests'), to: '/admin/contests' },
+      { label: t('เพิ่มเวทีประกวดใหม่', 'Add Contest Venue') },
+    ];
+  }
+  if (/^\/admin\/contests\/[^/]+\/edit$/.test(pathname)) {
+    return [
+      dash,
+      { label: t('จัดการเวทีประกวด', 'Manage Contests'), to: '/admin/contests' },
+      { label: t('แก้ไขเวทีประกวด', 'Edit Contest Venue') },
+    ];
+  }
   if (pathname === '/admin/working-team') {
     return [dash, { label: t('จัดการ Working Team', 'Manage Working Team') }];
   }

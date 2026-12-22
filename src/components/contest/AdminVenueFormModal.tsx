@@ -3,16 +3,17 @@ import {
   ArrowUp,
   Calendar,
   FileText,
-  Info,
   Link as LinkIcon,
-  ListChecks,
   Plus,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useState, type ChangeEvent, type FormEvent } from 'react';
 import { useLanguage } from '../../context/LanguageContext';
 import {
+  formatContestDate,
+  formatFileSize,
   TEMPLATE_FIELD_TYPE_LABELS,
   type ContestReferenceLink,
   type ContestTemplateDoc,
@@ -31,13 +32,47 @@ interface AdminVenueFormModalProps {
   onSave: (venue: ContestVenue) => void;
 }
 
+function CleanDateInput({
+  value,
+  onChange,
+  placeholder,
+  lang,
+}: {
+  value: string;
+  onChange: (val: string) => void;
+  placeholder: string;
+  lang: 'th' | 'en';
+}) {
+  return (
+    <div className="relative mt-1.5 flex items-center justify-between rounded-xl border border-navy-200 bg-white px-3.5 py-2.5 text-sm transition-all focus-within:border-navy-800 focus-within:ring-4 focus-within:ring-navy-900/10 hover:border-navy-300">
+      <span className={value ? 'font-medium text-navy-950' : 'text-slate-400'}>
+        {value ? formatContestDate(value, lang) : placeholder}
+      </span>
+      <Calendar className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+      <input
+        type="date"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onClick={(e) => {
+          try {
+            (e.currentTarget as HTMLInputElement & { showPicker?: () => void }).showPicker?.();
+          } catch {
+            // Fallback to native browser date picker behavior
+          }
+        }}
+        className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+      />
+    </div>
+  );
+}
+
 export function AdminVenueFormModal({
   venue,
   initialTab = 'info',
   onClose,
   onSave,
 }: AdminVenueFormModalProps) {
-  const { t } = useLanguage();
+  const { lang, t } = useLanguage();
   const [activeTab, setActiveTab] = useState<'info' | 'template'>(initialTab);
 
   // Venue General Info
@@ -46,13 +81,10 @@ export function AdminVenueFormModal({
   const [status, setStatus] = useState<VenueStatus>(venue?.status ?? 'open');
   const [organizer, setOrganizer] = useState(venue?.organizer ?? '');
   const [description, setDescription] = useState(venue?.description ?? '');
-  const [conditions, setConditions] = useState(
-    venue?.conditions ??
-      '1. เป็นโครงการคุณภาพ/นวัตกรรมของบุคลากรโรงพยาบาลที่ปิดโครงการ (Closed) และผ่านเกณฑ์ 2 ใน 3\n2. มีผลลัพธ์เปรียบเทียบก่อนและหลังดำเนินการที่ชัดเจน',
-  );
-  const [openDate, setOpenDate] = useState(venue?.openDate ?? '2026-12-20');
-  const [closeDate, setCloseDate] = useState(venue?.closeDate ?? '2027-01-31');
-  const [announceDate, setAnnounceDate] = useState(venue?.announceDate ?? '2027-02-28');
+  const [conditions, setConditions] = useState(venue?.conditions ?? '');
+  const [openDate, setOpenDate] = useState(venue?.openDate ?? '');
+  const [closeDate, setCloseDate] = useState(venue?.closeDate ?? '');
+  const [announceDate, setAnnounceDate] = useState(venue?.announceDate ?? '');
   const [websiteUrl, setWebsiteUrl] = useState(venue?.websiteUrl ?? '');
   const [referenceLinks, setReferenceLinks] = useState<ContestReferenceLink[]>(
     venue?.referenceLinks ?? [],
@@ -117,6 +149,20 @@ export function AdminVenueFormModal({
     ]);
     setRefLabel('');
     setRefUrl('');
+  };
+
+  const handleUploadReferenceFile = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setReferenceLinks((prev) => [
+      ...prev,
+      {
+        id: `ref-file-${Date.now()}`,
+        label: `${file.name} (${formatFileSize(file.size)})`,
+        url: `#file:${encodeURIComponent(file.name)}`,
+      },
+    ]);
+    e.target.value = '';
   };
 
   const handleAddField = () => {
@@ -216,14 +262,19 @@ export function AdminVenueFormModal({
       aria-labelledby="admin-venue-modal-title"
     >
       <div className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-navy-200 bg-white shadow-2xl">
-        {/* Modal Header */}
+        {/* Modal Header (Clean 2-Step Heading) */}
         <div className="flex items-start justify-between gap-3 border-b border-navy-100 bg-white px-6 py-4">
           <div>
             <p className="text-[11px] font-bold uppercase tracking-wide text-crimson-600">
-              {venue ? t('แก้ไขข้อมูลเวทีและ Template', 'Edit Venue & Template') : t('สร้างเวทีประกวดใหม่', 'New Contest Venue')}
+              {activeTab === 'info'
+                ? t('ขั้นตอนที่ 1 จาก 2', 'Step 1 of 2')
+                : t('ขั้นตอนที่ 2 จาก 2', 'Step 2 of 2')}
+              {venue ? ` · ${venue.title}` : ''}
             </p>
             <h2 id="admin-venue-modal-title" className="mt-0.5 text-lg font-bold text-navy-950">
-              {venue ? venue.title : t('เพิ่มเวทีประกวดผลงานนวัตกรรม', 'Create Contest Venue')}
+              {activeTab === 'info'
+                ? t('ข้อมูลเวทีประกวดและกำหนดการ', 'Venue Information & Schedule')
+                : t('จัดการ Template การส่งผลงาน', 'Submission Form Template')}
             </h2>
           </div>
           <button
@@ -233,39 +284,6 @@ export function AdminVenueFormModal({
             aria-label={t('ปิดหน้าต่าง', 'Close')}
           >
             <X className="h-5 w-5" />
-          </button>
-        </div>
-
-        {/* Sub-Tabs: Venue Info vs Template Builder */}
-        <div className="flex items-center gap-2 border-b border-navy-100 bg-navy-50/50 px-6 py-2.5">
-          <button
-            type="button"
-            onClick={() => setActiveTab('info')}
-            className={`inline-flex cursor-pointer items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all ${
-              activeTab === 'info'
-                ? 'bg-navy-900 text-white shadow-sm'
-                : 'text-navy-800 hover:bg-white'
-            }`}
-          >
-            <Info className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{t('1. ข้อมูลเวทีประกวดและกำหนดการ', '1. Venue Information')}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('template')}
-            className={`inline-flex cursor-pointer items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all ${
-              activeTab === 'template'
-                ? 'bg-navy-900 text-white shadow-sm'
-                : 'text-navy-800 hover:bg-white'
-            }`}
-          >
-            <ListChecks className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>
-              {t(
-                `2. จัดการ Template การส่งผลงาน (${templateFields.length} ช่อง · ${templateDocs.length} เอกสาร)`,
-                `2. Submission Template (${templateFields.length} fields · ${templateDocs.length} docs)`,
-              )}
-            </span>
           </button>
         </div>
 
@@ -388,108 +406,135 @@ export function AdminVenueFormModal({
                     <label className="block text-xs font-semibold text-navy-900">
                       {t('วันเปิดรับสมัคร', 'Open Date')}
                     </label>
-                    <input
-                      type="date"
+                    <CleanDateInput
                       value={openDate}
-                      onChange={(e) => setOpenDate(e.target.value)}
-                      className={`${INPUT_CLASS} mt-1.5`}
+                      onChange={setOpenDate}
+                      placeholder={t('เลือกวันที่', 'Select date')}
+                      lang={lang}
                     />
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-navy-900">
                       {t('วันปิดรับสมัคร', 'Deadline Date')}
                     </label>
-                    <input
-                      type="date"
+                    <CleanDateInput
                       value={closeDate}
-                      onChange={(e) => setCloseDate(e.target.value)}
-                      className={`${INPUT_CLASS} mt-1.5`}
+                      onChange={setCloseDate}
+                      placeholder={t('เลือกวันที่', 'Select date')}
+                      lang={lang}
                     />
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-navy-900">
                       {t('วันประกาศผล', 'Result Announcement')}
                     </label>
-                    <input
-                      type="date"
+                    <CleanDateInput
                       value={announceDate}
-                      onChange={(e) => setAnnounceDate(e.target.value)}
-                      className={`${INPUT_CLASS} mt-1.5`}
+                      onChange={setAnnounceDate}
+                      placeholder={t('เลือกวันที่', 'Select date')}
+                      lang={lang}
                     />
                   </div>
                 </div>
               </section>
 
-              {/* Section 4: Website & Reference Links */}
-              <section className="space-y-4 rounded-xl border border-navy-100 bg-slate-50/50 p-4">
-                <div className="flex items-center gap-2">
-                  <LinkIcon className="h-3.5 w-3.5 text-navy-700" aria-hidden="true" />
-                  <h3 className="text-xs font-bold uppercase tracking-wide text-navy-800">
-                    {t('หมวดที่ 4 · ช่องทางการสมัครและเอกสารประกอบ / ลิงก์ที่เกี่ยวข้อง', 'Section 4 · Portal & Reference Links')}
-                  </h3>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-navy-900">
-                    {t('เว็บไซต์หรือช่องทางการสมัคร (แนะนำสำหรับเวทีภายนอก)', 'Official Registration Website')}
-                  </label>
+              {/* Section 4: External Portal (only if external) & Downloadable Guides */}
+              {scope === 'external' && (
+                <section className="space-y-3 rounded-xl border border-crimson-200/80 bg-crimson-50/40 p-4">
+                  <div className="flex items-center gap-2">
+                    <LinkIcon className="h-3.5 w-3.5 text-crimson-600" aria-hidden="true" />
+                    <h3 className="text-xs font-bold uppercase tracking-wide text-crimson-800">
+                      {t('เว็บไซต์หรือช่องทางการสมัคร (เวทีภายนอก)', 'External Registration Portal')}
+                    </h3>
+                  </div>
                   <input
                     type="url"
                     value={websiteUrl}
                     onChange={(e) => setWebsiteUrl(e.target.value)}
                     placeholder="https://..."
-                    className={`${INPUT_CLASS} mt-1.5`}
+                    className={INPUT_CLASS}
                   />
+                </section>
+              )}
+
+              <section className="space-y-3 rounded-xl border border-navy-100 bg-slate-50/50 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-xs font-bold uppercase tracking-wide text-navy-800">
+                      {t('หมวดที่ 4 · เอกสารคู่มือ / แบบฟอร์มเปล่าให้ผู้ส่งดาวน์โหลด (ไม่บังคับ)', 'Section 4 · Guides & Blank Templates (Optional)')}
+                    </h3>
+                  </div>
+                  <label className={`${BTN.secondarySm} cursor-pointer`}>
+                    <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{t('อัปโหลดไฟล์', 'Upload File')}</span>
+                    <input
+                      type="file"
+                      className="sr-only"
+                      onChange={handleUploadReferenceFile}
+                    />
+                  </label>
                 </div>
 
-                <div className="space-y-2">
-                  <p className="text-xs font-semibold text-navy-900">
-                    {t('เอกสารคู่มือ / ลิงก์ดาวน์โหลด Template ที่เกี่ยวข้อง', 'Reference Documents & Links')}
-                  </p>
-                  {referenceLinks.length > 0 && (
-                    <div className="divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 bg-white">
-                      {referenceLinks.map((ref) => (
-                        <div key={ref.id} className="flex items-center justify-between gap-3 px-3.5 py-2 text-xs">
-                          <div className="min-w-0">
-                            <p className="truncate font-semibold text-navy-950">{ref.label}</p>
-                            <p className="truncate text-[11px] text-slate-400">{ref.url}</p>
+                {referenceLinks.length > 0 && (
+                  <div className="divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 bg-white">
+                    {referenceLinks.map((ref) => {
+                      const isFile = ref.url.startsWith('#file:');
+                      return (
+                        <div
+                          key={ref.id}
+                          className="flex items-center justify-between gap-3 px-3.5 py-2 text-xs"
+                        >
+                          <div className="flex min-w-0 items-center gap-2">
+                            {isFile ? (
+                              <FileText className="h-3.5 w-3.5 shrink-0 text-navy-600" />
+                            ) : (
+                              <LinkIcon className="h-3.5 w-3.5 shrink-0 text-blue-600" />
+                            )}
+                            <div className="min-w-0">
+                              <p className="truncate font-semibold text-navy-950">{ref.label}</p>
+                              {!isFile && (
+                                <p className="truncate text-[11px] text-slate-400">{ref.url}</p>
+                              )}
+                            </div>
                           </div>
                           <button
                             type="button"
                             onClick={() =>
                               setReferenceLinks(referenceLinks.filter((item) => item.id !== ref.id))
                             }
-                            className="shrink-0 rounded-lg p-1 text-slate-400 hover:bg-crimson-50 hover:text-crimson-600 cursor-pointer"
+                            className="shrink-0 cursor-pointer rounded-lg p-1 text-slate-400 hover:bg-crimson-50 hover:text-crimson-600"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
                         </div>
-                      ))}
-                    </div>
-                  )}
-                  <div className="flex flex-col gap-2 sm:flex-row">
-                    <input
-                      type="text"
-                      value={refLabel}
-                      onChange={(e) => setRefLabel(e.target.value)}
-                      placeholder={t('ชื่อลิงก์ เช่น คู่มือเกณฑ์การประกวด', 'Link title')}
-                      className={`${INPUT_CLASS} flex-1 py-2 text-xs`}
-                    />
-                    <input
-                      type="url"
-                      value={refUrl}
-                      onChange={(e) => setRefUrl(e.target.value)}
-                      placeholder="https://..."
-                      className={`${INPUT_CLASS} flex-1 py-2 text-xs`}
-                    />
-                    <button
-                      type="button"
-                      onClick={handleAddReferenceLink}
-                      className={BTN.secondarySm}
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                      <span>{t('เพิ่มลิงก์', 'Add Link')}</span>
-                    </button>
+                      );
+                    })}
                   </div>
+                )}
+
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <input
+                    type="text"
+                    value={refLabel}
+                    onChange={(e) => setRefLabel(e.target.value)}
+                    placeholder={t('ชื่อลิงก์ เช่น คู่มือเกณฑ์การประกวด', 'Link title')}
+                    className={`${INPUT_CLASS} flex-1 py-2 text-xs`}
+                  />
+                  <input
+                    type="url"
+                    value={refUrl}
+                    onChange={(e) => setRefUrl(e.target.value)}
+                    placeholder="https://..."
+                    className={`${INPUT_CLASS} flex-1 py-2 text-xs`}
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddReferenceLink}
+                    className={BTN.secondarySm}
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>{t('เพิ่มลิงก์', 'Add Link')}</span>
+                  </button>
                 </div>
               </section>
             </div>
@@ -767,30 +812,54 @@ export function AdminVenueFormModal({
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-navy-100 bg-slate-50/70 px-6 py-4">
           <p className="text-xs text-slate-500">
             {t(
-              `Template ปัจจุบัน: ${templateFields.length} ช่องกรอกข้อมูล · ${templateDocs.length} เอกสารแนบ`,
-              `Current template: ${templateFields.length} fields · ${templateDocs.length} docs`,
+              `Template: ${templateFields.length} ช่อง · ${templateDocs.length} เอกสาร`,
+              `Template: ${templateFields.length} fields · ${templateDocs.length} docs`,
             )}
           </p>
           <div className="flex items-center gap-2">
-            <button type="button" onClick={onClose} className={BTN.secondary}>
-              {t('ยกเลิก', 'Cancel')}
-            </button>
-            {activeTab === 'info' && !venue && (
+            {activeTab === 'template' ? (
               <button
                 type="button"
-                onClick={() => setActiveTab('template')}
-                className={BTN.ghost}
+                onClick={() => setActiveTab('info')}
+                className={BTN.secondary}
               >
-                {t('ถัดไป: ตั้งค่า Template →', 'Next: Configure Template →')}
+                {t('ย้อนกลับ', 'Back')}
+              </button>
+            ) : (
+              <button type="button" onClick={onClose} className={BTN.secondary}>
+                {t('ยกเลิก', 'Cancel')}
               </button>
             )}
-            <button type="submit" form="admin-venue-form" className={BTN.primary}>
-              <span>
-                {venue
-                  ? t('บันทึกการเปลี่ยนแปลง', 'Save Changes')
-                  : t('สร้างเวทีประกวด', 'Create Venue')}
-              </span>
-            </button>
+
+            {activeTab === 'info' ? (
+              <button
+                type="button"
+                onClick={() => {
+                  if (!title.trim() || !organizer.trim()) {
+                    setError(
+                      t(
+                        'กรุณากรอกชื่อเวทีประกวดและหน่วยงานผู้จัดให้ครบถ้วน',
+                        'Please enter venue title and organizer.',
+                      ),
+                    );
+                    return;
+                  }
+                  setError(null);
+                  setActiveTab('template');
+                }}
+                className={BTN.primary}
+              >
+                <span>{t('ถัดไป', 'Next')}</span>
+              </button>
+            ) : (
+              <button type="submit" form="admin-venue-form" className={BTN.primary}>
+                <span>
+                  {venue
+                    ? t('บันทึกการเปลี่ยนแปลง', 'Save Changes')
+                    : t('สร้างเวทีประกวด', 'Create Venue')}
+                </span>
+              </button>
+            )}
           </div>
         </div>
       </div>

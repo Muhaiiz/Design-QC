@@ -5,6 +5,7 @@ import { LanguageProvider } from './context/LanguageContext';
 import { QualityProvider, useQuality } from './context/QualityContext';
 import { AdminAbstractReviewPage } from './pages/AdminAbstractReviewPage';
 import { AdminAppointmentsPage } from './pages/AdminAppointmentsPage';
+import { AdminContestVenueFormPage } from './pages/AdminContestVenueFormPage';
 import { AdminContestVenuesPage } from './pages/AdminContestVenuesPage';
 import { AdminDashboardPage } from './pages/AdminDashboardPage';
 import { AdminDocumentReviewDetailPage } from './pages/AdminDocumentReviewDetailPage';
@@ -267,6 +268,22 @@ export default function App() {
             element={
               <RoleRoute allowedRole="admin">
                 <AdminContestVenuesPage />
+              </RoleRoute>
+            }
+          />
+          <Route
+            path="/admin/contests/new"
+            element={
+              <RoleRoute allowedRole="admin">
+                <AdminContestVenueFormPage />
+              </RoleRoute>
+            }
+          />
+          <Route
+            path="/admin/contests/:id/edit"
+            element={
+              <RoleRoute allowedRole="admin">
+                <AdminContestVenueFormPage />
               </RoleRoute>
             }
           />
