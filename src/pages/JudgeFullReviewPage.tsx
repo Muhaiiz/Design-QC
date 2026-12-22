@@ -13,7 +13,7 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { PageBackBottom, PageBackTop } from '../components/ui/PageBackNav';
@@ -43,6 +43,7 @@ import {
   getStepFileVersions,
   getStep3StudyApprovalProgress,
   isProjectAssignedToJudge,
+  loadProjectCategories,
 } from '../utils/workflowEngine';
 
 function buildInitialScoresFromConfig(config: EvaluationFormConfig): DimensionScoreMap {
@@ -112,6 +113,7 @@ export function JudgeFullReviewPage() {
   );
   const [scoreInputs, setScoreInputs] = useState<Record<string, string>>({});
   const [programLevel, setProgramLevel] = useState<'' | ProgramLevel>('');
+  const projectCategories = useMemo(() => loadProjectCategories(), []);
   const [evalSubmitted, setEvalSubmitted] = useState(false);
   const [confirmEvalOpen, setConfirmEvalOpen] = useState(false);
 
@@ -1234,13 +1236,8 @@ export function JudgeFullReviewPage() {
               <div className="flex flex-col gap-3 rounded-xl border border-navy-200 bg-navy-50/40 p-3.5 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex flex-col gap-1">
                   <label htmlFor="programLevelSelect" className="text-xs font-bold text-navy-950">
-                    {evaluationConfig.programLevelTitle}:
+                    {t('ประเภทโครงการ', 'Project Category')}:
                   </label>
-                  {evaluationConfig.programLevelDescription && (
-                    <p className="text-[11px] text-slate-600">
-                      {evaluationConfig.programLevelDescription}
-                    </p>
-                  )}
                   <select
                     id="programLevelSelect"
                     disabled={evalSubmitted}
@@ -1248,10 +1245,10 @@ export function JudgeFullReviewPage() {
                     onChange={(e) => setProgramLevel(e.target.value as typeof programLevel)}
                     className={`${SELECT_CLASS} mt-1 h-9 text-xs sm:max-w-md`}
                   >
-                    <option value="">{t('เลือกระดับโครงการ...', 'Select Program Level...')}</option>
-                    {evaluationConfig.programLevelOptions.map((opt) => (
-                      <option key={opt.code} value={opt.code}>
-                        {opt.label}
+                    <option value="">{t('เลือกประเภทโครงการ...', 'Select Project Category...')}</option>
+                    {projectCategories.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat}
                       </option>
                     ))}
                   </select>
@@ -1292,8 +1289,8 @@ export function JudgeFullReviewPage() {
         open={confirmEvalOpen}
         title={t('ยืนยันการส่งผลประเมิน', 'Confirm Evaluation Submission')}
         description={t(
-          `ยืนยันการส่งคะแนนประเมิน 5 ด้าน และระดับโครงการ "${programLevel}" ใช่หรือไม่?`,
-          `Submit 5-dimension evaluation with Program Level "${programLevel}"?`,
+          `ยืนยันการส่งคะแนนประเมิน และประเภทโครงการ "${programLevel}" ใช่หรือไม่?`,
+          `Submit evaluation with Project Category "${programLevel}"?`,
         )}
         confirmLabel={t('ยืนยันส่งผลประเมิน', 'Submit Evaluation')}
         cancelLabel={t('ยกเลิก', 'Cancel')}

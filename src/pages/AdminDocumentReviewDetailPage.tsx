@@ -5,7 +5,7 @@ import {
   RotateCcw,
   UserCheck,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { PageBackBottom, PageBackTop } from '../components/ui/PageBackNav';
 import { ProjectDetailContent } from '../components/ui/ProjectDetailContent';
@@ -13,9 +13,15 @@ import { WorkingTeamEvaluationsPanel } from '../components/ui/WorkingTeamEvaluat
 import { BTN, CARD_CLASS, INPUT_CLASS, SELECT_CLASS } from '../components/ui/uiTokens';
 import { useLanguage } from '../context/LanguageContext';
 import { useQuality } from '../context/QualityContext';
+import type { ProgramLevel } from '../types/quality';
+import { loadContestVenues } from '../utils/contestVenues';
 import {
   canAdminReviewAbstract,
   canAdminReviewFinal,
+  computeEvaluationSummary,
+  formatProgramLevelLabel,
+  getSummaryProgramLevel,
+  loadProjectCategories,
 } from '../utils/workflowEngine';
 
 export function AdminDocumentReviewDetailPage() {
@@ -24,6 +30,7 @@ export function AdminDocumentReviewDetailPage() {
   const {
     projects,
     accounts,
+    evaluationConfig,
     adminReviewAbstract,
     adminReviewFinalSubmission,
   } = useQuality();
@@ -58,6 +65,42 @@ export function AdminDocumentReviewDetailPage() {
   }, [defaultTeamIds]);
   const [comment, setComment] = useState('');
   const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  const contestVenues = useMemo(() => loadContestVenues(), []);
+  const projectCategories = useMemo(() => loadProjectCategories(), []);
+  const currentEvalSummary = useMemo(() => {
+    if (!project) return undefined;
+    return project.evaluationSummary ?? computeEvaluationSummary(project, evaluationConfig);
+  }, [project, evaluationConfig]);
+
+  const currentSuggestedLevel: ProgramLevel = useMemo(() => {
+    const raw =
+      project?.adminFinalProgramLevel ??
+      (currentEvalSummary ? getSummaryProgramLevel(currentEvalSummary) : undefined);
+    const formatted = raw ? formatProgramLevelLabel(raw) : projectCategories[0] ?? 'Simple / Innovative';
+    return formatted;
+  }, [project?.adminFinalProgramLevel, currentEvalSummary, projectCategories]);
+
+  const categoryOptions = useMemo(() => {
+    if (projectCategories.includes(currentSuggestedLevel)) return projectCategories;
+    return [currentSuggestedLevel, ...projectCategories];
+  }, [projectCategories, currentSuggestedLevel]);
+
+  const [selectedProgramLevel, setSelectedProgramLevel] =
+    useState<ProgramLevel>(currentSuggestedLevel);
+  const [recommendedVenueIds, setRecommendedVenueIds] = useState<string[]>(
+    project?.recommendedContestVenueIds ?? [],
+  );
+
+  useEffect(() => {
+    setSelectedProgramLevel(currentSuggestedLevel);
+  }, [currentSuggestedLevel]);
+
+  const toggleRecommendedVenue = (venueId: string) => {
+    setRecommendedVenueIds((prev) =>
+      prev.includes(venueId) ? prev.filter((item) => item !== venueId) : [...prev, venueId],
+    );
+  };
 
   if (!project) {
     return (
@@ -108,26 +151,39 @@ export function AdminDocumentReviewDetailPage() {
 
   const handleFinalReviewDecision = (decision: 'approved' | 'revision_required') => {
     setNotice(null);
-    const res = adminReviewFinalSubmission(project.id, decision, comment);
+    const recommendedTitles = contestVenues
+      .filter((v) => recommendedVenueIds.includes(v.id))
+      .map((v) => v.title);
+
+    const res = adminReviewFinalSubmission(
+      project.id,
+      decision,
+      comment,
+      decision === 'approved'
+        ? {
+            finalProgramLevel: selectedProgramLevel,
+            recommendedContestVenueIds: recommendedVenueIds,
+            recommendedContestVenueTitles: recommendedTitles,
+          }
+        : undefined,
+    );
     if (!res.ok) {
       setNotice({ type: 'err', text: res.error || t('ดำเนินการไม่สำเร็จ', 'Action failed') });
       return;
     }
     setComment('');
-    const summary = res.data?.evaluationSummary;
+    const chosenLabel = formatProgramLevelLabel(selectedProgramLevel);
     setNotice({
       type: 'ok',
       text:
         decision === 'approved'
           ? t(
-              `ตรวจสอบครบถ้วนและปิดโครงการ ${project.projectCode} เรียบร้อยแล้ว${
-                summary
-                  ? ` (เกณฑ์ 2 ใน 3: ${summary.passingCount}/${summary.totalEvaluators} คน · ${
-                      summary.contestEligible ? 'ผ่านส่งเข้าประกวดได้' : 'ไม่ผ่านเกณฑ์ 2 ใน 3'
-                    } · คะแนนเฉลี่ย ${summary.averageTotalScore}/100)`
+              `ยืนยันปิดโครงการ ${project.projectCode} เรียบร้อยแล้ว · ประเภท: ${chosenLabel}${
+                recommendedTitles.length > 0
+                  ? ` · แนะนำเวที: ${recommendedTitles.join(', ')}`
                   : ''
               }`,
-              `Verified and closed ${project.projectCode} successfully.`,
+              `Closed ${project.projectCode} (${chosenLabel}) successfully.`,
             )
           : t(
               'ส่งกลับให้ User แก้ไขผลงาน (ขั้น DO) เรียบร้อยแล้ว',
@@ -182,13 +238,93 @@ export function AdminDocumentReviewDetailPage() {
                     'Screen Plan & Assign Working Team · Step 1: PLAN',
                   )
                 : t(
-                    'ตรวจสอบความครบถ้วนและปิดโครงการ (คำนวณผล 2 ใน 3) · Step 4: CLOSED',
-                    'Verify Completeness & Close Project (2/3 Calculation) · Step 4: CLOSED',
+                    'สรุปประเภทโครงการและปิดโครงการ · Step 4: CLOSED',
+                    'Summarize Project Category & Close · Step 4: CLOSED',
                   )}
             </h2>
           </div>
 
           {canReviewFinal && <WorkingTeamEvaluationsPanel project={project} />}
+
+          {/* Admin Final Summary: Project Category + Recommended Contest Venues */}
+          {canReviewFinal && (
+            <div className="space-y-3">
+              {/* Box 1: สรุปประเภทโครงการ * */}
+              <div className="flex flex-col gap-3 rounded-2xl border border-navy-200/80 bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <label
+                    htmlFor="adminSummaryProgramLevel"
+                    className="block text-sm font-bold text-navy-950"
+                  >
+                    {t('สรุปประเภทโครงการ', 'Final Project Category')}{' '}
+                    <span className="text-crimson-600">*</span>
+                  </label>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    {t('ประเภทปัจจุบัน:', 'Current category:')}{' '}
+                    {formatProgramLevelLabel(currentSuggestedLevel)}
+                  </p>
+                </div>
+
+                <select
+                  id="adminSummaryProgramLevel"
+                  value={selectedProgramLevel}
+                  onChange={(e) => setSelectedProgramLevel(e.target.value as ProgramLevel)}
+                  className={`${SELECT_CLASS} w-full font-semibold sm:w-72`}
+                >
+                  {categoryOptions.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Box 2: แนะนำเวทีประกวด */}
+              <div className="space-y-3 rounded-2xl border border-navy-200/80 bg-white p-4">
+                <div>
+                  <p className="text-sm font-bold text-navy-950">
+                    {t('แนะนำเวทีประกวด', 'Recommend Contest Venues')}
+                  </p>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    {t(
+                      'เลือกเวทีประกวดที่เหมาะกับผลงานนี้ (เลือกได้มากกว่า 1 เวที)',
+                      'Select contest venues suitable for this project (multiple allowed)',
+                    )}
+                  </p>
+                </div>
+
+                {contestVenues.length === 0 ? (
+                  <p className="text-xs text-slate-400">
+                    {t('ยังไม่มีเวทีประกวดในระบบ', 'No contest venues configured yet.')}
+                  </p>
+                ) : (
+                  <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                    {contestVenues.map((venue) => {
+                      const checked = recommendedVenueIds.includes(venue.id);
+                      return (
+                        <label
+                          key={venue.id}
+                          className={`flex cursor-pointer items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs font-medium transition-all ${
+                            checked
+                              ? 'border-navy-800 bg-navy-50/70 text-navy-950 ring-1 ring-navy-900/10'
+                              : 'border-navy-200/80 bg-white text-slate-700 hover:border-navy-300 hover:bg-slate-50/60'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleRecommendedVenue(venue.id)}
+                            className="h-4 w-4 shrink-0 rounded border-navy-300 text-navy-900"
+                          />
+                          <span className="truncate">{venue.title}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
 
           {canReviewAbs && (
             <div>
@@ -282,17 +418,10 @@ export function AdminDocumentReviewDetailPage() {
               rows={2}
               value={comment}
               onChange={(e) => setComment(e.target.value)}
-              placeholder={
-                canReviewAbs
-                  ? t(
-                      'กรอกข้อเสนอแนะหรือบันทึกเพิ่มเติมสำหรับทีมพัฒนาคุณภาพ...',
-                      'Enter feedback or notes for the quality team...',
-                    )
-                  : t(
-                      'ระบุเอกสารหรือรายละเอียดที่ต้องการให้แก้ไขเพิ่มเติม...',
-                      'Specify missing items or requested corrections...',
-                    )
-              }
+              placeholder={t(
+                'กรอกข้อเสนอแนะหรือบันทึกเพิ่มเติมสำหรับทีมพัฒนาคุณภาพ...',
+                'Enter feedback or notes for the quality team...',
+              )}
               className={`mt-1.5 ${INPUT_CLASS} py-2`}
             />
           </div>
@@ -333,15 +462,14 @@ export function AdminDocumentReviewDetailPage() {
                   className={BTN.dangerSoft}
                 >
                   <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{t('ไม่ครบถ้วน · ส่งกลับ User แก้ไข (DO)', 'Incomplete · Return to DO')}</span>
+                  <span>{t('ส่งกลับ User แก้ไข', 'Return to User')}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => handleFinalReviewDecision('approved')}
                   className={BTN.emerald}
                 >
-                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{t('ตรวจสอบครบถ้วน · ปิดโครงการ (Closed)', 'Verify & Close Project (Closed)')}</span>
+                  <span>{t('ยืนยันปิดโครงการ (CLOSED)', 'Confirm Close Project (CLOSED)')}</span>
                 </button>
               </>
             )}

@@ -51,6 +51,7 @@ import {
   getStep1PlanApprovalProgress,
   getStep3StudyApprovalProgress,
   isProjectAssignedToJudge,
+  PROGRAM_LEVEL_META,
 } from '../utils/workflowEngine';
 
 export interface AbstractFileInput {
@@ -173,12 +174,25 @@ interface QualityContextValue {
     projectId: string,
     decision: 'approved' | 'revision_required',
     comment: string,
+    summaryOptions?: {
+      finalProgramLevel?: ProgramLevel;
+      recommendedContestVenueIds?: string[];
+      recommendedContestVenueTitles?: string[];
+    },
   ) => ActionResult<QualityProject>;
   adminAssignFinalAppointment: (
     projectId: string,
     slot: Omit<AppointmentSlot, 'id' | 'activityType' | 'scheduledBy' | 'scheduledAt'>,
   ) => ActionResult<QualityProject>;
-  adminCloseProject: (projectId: string, comment?: string) => ActionResult<QualityProject>;
+  adminCloseProject: (
+    projectId: string,
+    comment?: string,
+    summaryOptions?: {
+      finalProgramLevel?: ProgramLevel;
+      recommendedContestVenueIds?: string[];
+      recommendedContestVenueTitles?: string[];
+    },
+  ) => ActionResult<QualityProject>;
   adminChangeProjectLead: (projectId: string, memberName: string) => ActionResult<QualityProject>;
   submitProjectToContest: (projectId: string, note?: string) => ActionResult<QualityProject>;
   startNextProjectCycle: (projectId: string) => ActionResult<QualityProject>;
@@ -1767,9 +1781,14 @@ export function QualityProvider({ children }: { children: ReactNode }) {
     projectId: string,
     decision: 'approved' | 'revision_required',
     comment: string,
+    summaryOptions?: {
+      finalProgramLevel?: ProgramLevel;
+      recommendedContestVenueIds?: string[];
+      recommendedContestVenueTitles?: string[];
+    },
   ): ActionResult<QualityProject> => {
     if (decision === 'approved') {
-      return adminCloseProject(projectId, comment);
+      return adminCloseProject(projectId, comment, summaryOptions);
     }
     if (!currentUser || currentUser.role !== 'admin') {
       return { ok: false, error: 'เฉพาะ Admin เท่านั้นที่สามารถตรวจเอกสารในขั้น CLOSED ได้' };
@@ -1915,7 +1934,15 @@ export function QualityProvider({ children }: { children: ReactNode }) {
    * Admin confirms presentation completion -> Status becomes 'Closed',
    * final file enters Repository, Dashboard & Medal Tiers update automatically.
    */
-  const adminCloseProject = (projectId: string, comment = ''): ActionResult<QualityProject> => {
+  const adminCloseProject = (
+    projectId: string,
+    comment = '',
+    summaryOptions?: {
+      finalProgramLevel?: ProgramLevel;
+      recommendedContestVenueIds?: string[];
+      recommendedContestVenueTitles?: string[];
+    },
+  ): ActionResult<QualityProject> => {
     if (!currentUser || currentUser.role !== 'admin') {
       return { ok: false, error: 'เฉพาะ Admin เท่านั้นที่สามารถปิดโครงการได้' };
     }
@@ -1929,20 +1956,45 @@ export function QualityProvider({ children }: { children: ReactNode }) {
 
     const now = new Date().toISOString();
     const trimmed = comment.trim();
+    const chosenLevel = summaryOptions?.finalProgramLevel;
+    const recIds = summaryOptions?.recommendedContestVenueIds ?? [];
+    const recTitles = summaryOptions?.recommendedContestVenueTitles ?? [];
+
     const updated = updateProjectWithNotifications(
       projectId,
       (p) => {
-        const summary = computeEvaluationSummary(p, store.evaluationConfig);
-        const summaryLabel = summary
-          ? ` (เกณฑ์ 2 ใน 3: ${summary.passingCount}/${summary.totalEvaluators} คน · ${
-              summary.contestEligible ? 'ผ่าน' : 'ไม่ผ่าน'
-            } · คะแนนเฉลี่ย ${summary.averageTotalScore}/${summary.maxTotalScore ?? 100})`
+        const baseSummary = computeEvaluationSummary(p, store.evaluationConfig);
+        const finalSummary = baseSummary
+          ? {
+              ...baseSummary,
+              adminOverrideLevel: chosenLevel ?? baseSummary.adminOverrideLevel,
+              contestEligible:
+                recIds.length > 0
+                  ? true
+                  : chosenLevel
+                    ? chosenLevel !== 'SIMPLE_INNOVATIVE'
+                    : baseSummary.contestEligible,
+            }
+          : undefined;
+
+        const levelLabel = chosenLevel
+          ? ` · ประเภท: ${PROGRAM_LEVEL_META[chosenLevel].shortLabel}`
           : '';
+        const recLabel =
+          recTitles.length > 0 ? ` · แนะนำเวที: ${recTitles.join(', ')}` : '';
+        const scoreLabel = finalSummary
+          ? ` · คะแนนเฉลี่ย ${finalSummary.averageTotalScore}/${finalSummary.maxTotalScore ?? 100}`
+          : '';
+
         return {
           ...p,
           status: 'Closed',
           currentStep: 4,
-          evaluationSummary: summary,
+          evaluationSummary: finalSummary,
+          adminFinalProgramLevel: chosenLevel ?? p.adminFinalProgramLevel,
+          recommendedContestVenueIds: recIds.length > 0 ? recIds : p.recommendedContestVenueIds,
+          recommendedContestVenueTitles:
+            recTitles.length > 0 ? recTitles : p.recommendedContestVenueTitles,
           presentationCompletedAt: p.presentationCompletedAt ?? now,
           closedAt: now,
           updatedAt: now,
@@ -1966,7 +2018,7 @@ export function QualityProvider({ children }: { children: ReactNode }) {
             ...p.history,
             {
               id: `his-${Date.now()}`,
-              action: `Admin ตรวจสอบครบถ้วนและปิดโครงการ (Closed) · จัดเก็บเข้าคลังผลงาน${summaryLabel}`,
+              action: `Admin สรุปผลและปิดโครงการ (Closed)${levelLabel}${recLabel}${scoreLabel}`,
               fromStatus: p.status,
               toStatus: 'Closed',
               actorName: currentUser.name,

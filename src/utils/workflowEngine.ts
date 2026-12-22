@@ -18,12 +18,32 @@ import type {
 } from '../types/quality';
 
 export const PROJECT_CATEGORIES: ProjectCategory[] = [
-  'CQI',
-  'Kaizen',
-  'Lean',
-  'Innovation',
-  'R2R',
+  'Simple / Innovative',
+  'CQI-Intermediate (PDSA 2nd loop)',
+  'CQI-Stronger (PDSA 3rd loop up)',
+  'R2R / Research',
 ];
+
+const PROJECT_CATEGORIES_STORAGE_KEY = 'bpk_project_categories_v1';
+
+export function loadProjectCategories(): string[] {
+  try {
+    const raw = localStorage.getItem(PROJECT_CATEGORIES_STORAGE_KEY);
+    if (!raw) return PROJECT_CATEGORIES;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) && parsed.length > 0 ? parsed : PROJECT_CATEGORIES;
+  } catch {
+    return PROJECT_CATEGORIES;
+  }
+}
+
+export function saveProjectCategories(categories: string[]): void {
+  try {
+    localStorage.setItem(PROJECT_CATEGORIES_STORAGE_KEY, JSON.stringify(categories));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 export const HOSPITAL_DEPARTMENTS: string[] = [
   'กลุ่มงานผู้ป่วยนอก (OPD)',
@@ -1003,14 +1023,14 @@ export function computeEvaluationSummary(
   const sumScores: Record<string, number> = {};
   for (const key of orderedKeys) sumScores[key] = 0;
 
-  const levelCounts: Record<ProgramLevel, number> = {
+  const levelCounts: Record<string, number> = {
     SIMPLE_INNOVATIVE: 0,
     CQI_INTERMEDIATE: 0,
     CQI_STRONGER: 0,
     R2R_RESEARCH: 0,
   };
 
-  const passMap = new Map<ProgramLevel, boolean>();
+  const passMap = new Map<string, boolean>();
   if (evaluationConfig?.programLevelOptions) {
     for (const opt of evaluationConfig.programLevelOptions) {
       passMap.set(opt.code, opt.passesTwoThirdsRule);
@@ -1032,10 +1052,15 @@ export function computeEvaluationSummary(
       maxTotalCount += 1;
     }
     levelCounts[ev.programLevel] = (levelCounts[ev.programLevel] ?? 0) + 1;
+    const legacyMeta =
+      ev.programLevel in PROGRAM_LEVEL_META
+        ? PROGRAM_LEVEL_META[ev.programLevel as keyof typeof PROGRAM_LEVEL_META]
+        : undefined;
     const passes =
       passMap.get(ev.programLevel) ??
-      PROGRAM_LEVEL_META[ev.programLevel]?.passesTwoThirdsRule ??
-      ev.programLevel !== 'SIMPLE_INNOVATIVE';
+      legacyMeta?.passesTwoThirdsRule ??
+      (ev.programLevel !== 'SIMPLE_INNOVATIVE' &&
+        ev.programLevel !== 'Simple / Innovative');
     if (passes) {
       passingCount += 1;
     }
@@ -1078,20 +1103,50 @@ export function computeEvaluationSummary(
   };
 }
 
-/** Returns the resulting ProgramLevel from the 2/3 rule summary. */
+const LEGACY_PROGRAM_LEVEL_TO_CATEGORY: Record<string, string> = {
+  SIMPLE_INNOVATIVE: 'Simple / Innovative',
+  CQI_INTERMEDIATE: 'CQI-Intermediate (PDSA 2nd loop)',
+  CQI_STRONGER: 'CQI-Stronger (PDSA 3rd loop up)',
+  R2R_RESEARCH: 'R2R / Research',
+};
+
+/** Maps legacy ProgramLevel codes to readable project category labels, or returns custom labels as-is. */
+export function formatProgramLevelLabel(level: ProgramLevel | undefined): string {
+  if (!level) return '-';
+  return LEGACY_PROGRAM_LEVEL_TO_CATEGORY[level] ?? level;
+}
+
+/** Returns the resulting ProgramLevel from evaluation summary (admin override > majority vote). */
 export function getSummaryProgramLevel(summary: EvaluationSummary): ProgramLevel {
-  if (!summary.contestEligible) return 'SIMPLE_INNOVATIVE';
-  const passingOrder: ProgramLevel[] = ['R2R_RESEARCH', 'CQI_STRONGER', 'CQI_INTERMEDIATE'];
-  let bestLevel: ProgramLevel = 'CQI_INTERMEDIATE';
-  let bestCount = -1;
-  for (const lvl of passingOrder) {
-    const count = summary.levelCounts?.[lvl] ?? 0;
-    if (count > bestCount) {
-      bestCount = count;
-      bestLevel = lvl;
+  if (summary.adminOverrideLevel) return summary.adminOverrideLevel;
+  const counts = summary.levelCounts ?? {};
+  const entries = Object.entries(counts).filter(([, c]) => c > 0);
+  if (entries.length === 0) return 'CQI_INTERMEDIATE';
+
+  // Preserve legacy 2/3 tie-breaking for legacy codes when all entries are legacy codes
+  const legacyKeys = new Set([
+    'SIMPLE_INNOVATIVE',
+    'CQI_INTERMEDIATE',
+    'CQI_STRONGER',
+    'R2R_RESEARCH',
+  ]);
+  if (entries.every(([k]) => legacyKeys.has(k))) {
+    if (!summary.contestEligible) return 'SIMPLE_INNOVATIVE';
+    const passingOrder: ProgramLevel[] = ['R2R_RESEARCH', 'CQI_STRONGER', 'CQI_INTERMEDIATE'];
+    let bestLevel: ProgramLevel = 'CQI_INTERMEDIATE';
+    let bestCount = -1;
+    for (const lvl of passingOrder) {
+      const count = counts[lvl] ?? 0;
+      if (count > bestCount) {
+        bestCount = count;
+        bestLevel = lvl;
+      }
     }
+    return bestLevel;
   }
-  return bestLevel;
+
+  entries.sort((a, b) => b[1] - a[1]);
+  return entries[0][0];
 }
 
 // ======================================================

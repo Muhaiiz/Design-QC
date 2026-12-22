@@ -172,7 +172,8 @@ export type ProgramLevel =
   | 'SIMPLE_INNOVATIVE'
   | 'CQI_INTERMEDIATE'
   | 'CQI_STRONGER'
-  | 'R2R_RESEARCH';
+  | 'R2R_RESEARCH'
+  | (string & {});
 
 export type EvaluationDimensionKey =
   | 'Value'
@@ -265,7 +266,8 @@ export interface EvaluationSummary {
   passingCount: number;
   requiredPassingCount: number;
   contestEligible: boolean;
-  levelCounts: Record<ProgramLevel, number>;
+  levelCounts: Record<string, number>;
+  adminOverrideLevel?: ProgramLevel;
   computedAt: string;
 }
 
@@ -321,6 +323,9 @@ export interface QualityProject {
   evaluations?: WorkingTeamEvaluation[];
   evaluationSummary?: EvaluationSummary;
   contestEntry?: ContestEntryInfo;
+  adminFinalProgramLevel?: ProgramLevel;
+  recommendedContestVenueIds?: string[];
+  recommendedContestVenueTitles?: string[];
   history: HistoryEntry[];
   closedAt?: string;
   createdAt: string;

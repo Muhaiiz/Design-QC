@@ -8,7 +8,6 @@ import {
   ClipboardList,
   FolderKanban,
   Image as ImageIcon,
-  Lock,
   Pencil,
   Plus,
   RotateCcw,
@@ -37,7 +36,8 @@ import {
   getItemMaxScore,
   getSectionEffectiveMaxScore,
   HOSPITAL_DEPARTMENTS,
-  PROJECT_CATEGORIES,
+  loadProjectCategories,
+  saveProjectCategories,
 } from '../utils/workflowEngine';
 import { AdminUsersPage } from './AdminUsersPage';
 
@@ -60,7 +60,7 @@ export function AdminSettingsPage() {
   const [newDept, setNewDept] = useState('');
 
   // Categories state
-  const [categories, setCategories] = useState<string[]>(PROJECT_CATEGORIES);
+  const [categories, setCategories] = useState<string[]>(() => loadProjectCategories());
   const [newCategory, setNewCategory] = useState('');
 
   // Dynamic evaluation criteria draft state
@@ -420,7 +420,9 @@ export function AdminSettingsPage() {
               type="button"
               onClick={() => {
                 if (!newCategory.trim()) return;
-                setCategories((prev) => [...prev, newCategory.trim()]);
+                const next = [...categories, newCategory.trim()];
+                setCategories(next);
+                saveProjectCategories(next);
                 setNewCategory('');
                 triggerSaved();
               }}
@@ -436,7 +438,11 @@ export function AdminSettingsPage() {
                 <span className="font-medium text-navy-950">{cat}</span>
                 <button
                   type="button"
-                  onClick={() => setCategories((prev) => prev.filter((_, i) => i !== idx))}
+                  onClick={() => {
+                    const next = categories.filter((_, i) => i !== idx);
+                    setCategories(next);
+                    saveProjectCategories(next);
+                  }}
                   className="cursor-pointer text-xs font-medium text-rose-600 hover:underline"
                 >
                   {t('ลบ', 'Remove')}
@@ -1035,92 +1041,6 @@ export function AdminSettingsPage() {
           </div>
 
           {/* Mandatory Final Section Card: Simple / Program Level */}
-          <div className={`${CARD_CLASS} border-2 border-navy-200 bg-navy-50/40 p-5 space-y-3`}>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-amber-500 text-white">
-                  <Lock className="h-3.5 w-3.5" />
-                </span>
-                <span className="text-sm font-bold text-navy-950">
-                  {t('หัวข้อบังคับสุดท้าย: เกณฑ์ระดับโครงการ', 'Mandatory Final Criterion: Program Level')}
-                </span>
-              </div>
-            </div>
-
-            <div className="grid gap-2 sm:grid-cols-2">
-              <div>
-                <label className="mb-1 block text-[11px] font-semibold text-slate-600">
-                  {t('ชื่อหัวข้อในหน้าประเมิน', 'Display Title')}
-                </label>
-                <input
-                  type="text"
-                  value={draftConfig.programLevelTitle}
-                  onChange={(e) =>
-                    mutateDraft((prev) => ({ ...prev, programLevelTitle: e.target.value }))
-                  }
-                  className={INPUT_CLASS}
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-[11px] font-semibold text-slate-600">
-                  {t('คำอธิบายเพิ่มเติม', 'Description')}
-                </label>
-                <input
-                  type="text"
-                  value={draftConfig.programLevelDescription ?? ''}
-                  onChange={(e) =>
-                    mutateDraft((prev) => ({
-                      ...prev,
-                      programLevelDescription: e.target.value,
-                    }))
-                  }
-                  className={INPUT_CLASS}
-                />
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              {draftConfig.programLevelOptions.map((opt, idx) => (
-                <div
-                  key={opt.code}
-                  className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2"
-                >
-                  <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-600">
-                    {opt.code}
-                  </span>
-                  <input
-                    type="text"
-                    value={opt.label}
-                    onChange={(e) =>
-                      mutateDraft((prev) => ({
-                        ...prev,
-                        programLevelOptions: prev.programLevelOptions.map((o, i) =>
-                          i === idx ? { ...o, label: e.target.value } : o,
-                        ),
-                      }))
-                    }
-                    className="min-w-[200px] flex-1 rounded border border-slate-200 px-2.5 py-1 text-xs font-medium text-navy-950"
-                  />
-                  <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-slate-700">
-                    <input
-                      type="checkbox"
-                      checked={opt.passesTwoThirdsRule}
-                      onChange={(e) =>
-                        mutateDraft((prev) => ({
-                          ...prev,
-                          programLevelOptions: prev.programLevelOptions.map((o, i) =>
-                            i === idx ? { ...o, passesTwoThirdsRule: e.target.checked } : o,
-                          ),
-                        }))
-                      }
-                      className="h-4 w-4 rounded border-slate-300 text-navy-900"
-                    />
-                    {t('ผ่านเกณฑ์ 2 ใน 3 (ส่งประกวดได้)', 'Counts for 2/3 Contest Rule')}
-                  </label>
-                </div>
-              ))}
-            </div>
-          </div>
         </div>
       )}
 

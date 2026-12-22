@@ -3,8 +3,8 @@ import { useLanguage } from '../../context/LanguageContext';
 import type { QualityProject } from '../../types/quality';
 import {
   EVALUATION_DIMENSION_KEYS,
-  PROGRAM_LEVEL_META,
   computeEvaluationSummary,
+  formatProgramLevelLabel,
   formatThaiDateTime,
   getSummaryProgramLevel,
 } from '../../utils/workflowEngine';
@@ -37,7 +37,7 @@ export function WorkingTeamEvaluationsPanel({ project }: { project: QualityProje
 
         <p className="text-xs text-slate-600">
           {t(
-            'โครงการนี้ผ่านการพิจารณาในรอบก่อนเปิดระบบบันทึกคะแนน 5 ด้าน จึงมีเฉพาะความเห็นรายกรรมการด้านล่าง (ระบบจะคำนวณเกณฑ์ 2 ใน 3 อัตโนมัติสำหรับโครงการที่มีการให้คะแนน 5 ด้านครบ)',
+            'โครงการนี้ผ่านการพิจารณาในรอบก่อนเปิดระบบบันทึกคะแนน 5 ด้าน จึงมีเฉพาะความเห็นรายกรรมการด้านล่าง',
             'This project was reviewed before 5-dimension score persistence was enabled; only reviewer feedback is shown below.',
           )}
         </p>
@@ -89,24 +89,9 @@ export function WorkingTeamEvaluationsPanel({ project }: { project: QualityProje
                 `Avg Total ${summary.averageTotalScore} / ${summary.maxTotalScore ?? 100}`,
               )}
             </span>
-            <span
-              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold ${
-                summary.contestEligible
-                  ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200'
-                  : 'bg-amber-50 text-amber-800 ring-1 ring-amber-200'
-              }`}
-            >
-              {summary.contestEligible && (
-                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
-              )}
-              <span>
-                {summary.contestEligible
-                  ? t(
-                      PROGRAM_LEVEL_META[getSummaryProgramLevel(summary)].shortLabel,
-                      PROGRAM_LEVEL_META[getSummaryProgramLevel(summary)].enLabel,
-                    )
-                  : 'Simple / Innovative'}
-              </span>
+            <span className="inline-flex items-center gap-1 rounded-full bg-navy-50 px-2.5 py-1 text-[11px] font-bold text-navy-900 ring-1 ring-navy-200">
+              <CheckCircle2 className="h-3.5 w-3.5 text-navy-700" aria-hidden="true" />
+              <span>{formatProgramLevelLabel(getSummaryProgramLevel(summary))}</span>
             </span>
           </div>
         )}
@@ -141,8 +126,7 @@ export function WorkingTeamEvaluationsPanel({ project }: { project: QualityProje
       {/* Individual Judges Breakdown */}
       <div className="space-y-3">
         {evaluations.map((ev, idx) => {
-          const levelMeta = PROGRAM_LEVEL_META[ev.programLevel];
-          const passesRule = ev.programLevel !== 'SIMPLE_INNOVATIVE';
+          const categoryLabel = formatProgramLevelLabel(ev.programLevel);
           return (
             <div
               key={ev.id}
@@ -155,17 +139,8 @@ export function WorkingTeamEvaluationsPanel({ project }: { project: QualityProje
                   <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-700">
                     {ev.fileVersion}
                   </span>
-                  <span
-                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                      passesRule
-                        ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200'
-                        : 'bg-amber-50 text-amber-800 ring-1 ring-amber-200'
-                    }`}
-                  >
-                    {t(levelMeta.shortLabel, levelMeta.enLabel)}
-                    {passesRule
-                      ? t(' (ผ่านเกณฑ์)', ' (Passes)')
-                      : t(' (Simple · ไม่ผ่านเกณฑ์)', ' (Simple · Non-passing)')}
+                  <span className="rounded-full bg-navy-50 px-2.5 py-0.5 text-[11px] font-bold text-navy-900 ring-1 ring-navy-200">
+                    {categoryLabel}
                   </span>
                 </div>
 
