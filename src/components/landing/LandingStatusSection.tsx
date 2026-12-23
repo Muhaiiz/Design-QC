@@ -59,33 +59,14 @@ export function LandingStatusSection({ onPreviewFile }: LandingStatusSectionProp
   return (
     <section id="status" className="scroll-mt-24">
       {/* ============================================================
-          CLEAN WHITE PUBLIC LOOKUP BANNER
+          UNIFIED PUBLIC LOOKUP SECTION (Matches Full-Page Canvas)
          ============================================================ */}
-      <div className="relative overflow-hidden border-y border-slate-200/70 bg-white py-14 text-[#0A1F44] sm:py-16">
-        {/* Subtle Light Grid */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 opacity-[0.45]"
-          style={{
-            backgroundImage:
-              'linear-gradient(to right, rgba(226,232,240,0.6) 1px, transparent 1px), linear-gradient(to bottom, rgba(226,232,240,0.6) 1px, transparent 1px)',
-            backgroundSize: '44px 44px',
-          }}
-        />
-        {/* Subtle Ambient Accents */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-24 right-1/4 h-72 w-72 rounded-full bg-crimson-50/70 blur-3xl"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -bottom-24 left-1/4 h-72 w-72 rounded-full bg-navy-50/90 blur-3xl"
-        />
+      <div className="py-14 text-[#0A1F44] sm:py-16">
 
         <div className="relative mx-auto max-w-[920px] px-4 text-center sm:px-6">
           {/* Top Pill */}
-          <span className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-4 py-1 text-xs font-semibold text-[#0A1F44]">
-            <span className="h-2 w-2 rounded-full bg-[#E11D48]" aria-hidden="true" />
+          <span className="inline-flex items-center gap-2 rounded-full border border-[#EEF2F6] bg-[#FFFFFF] px-4 py-1 text-xs font-semibold text-[#0A1F44] shadow-2xs">
+            <span className="h-2 w-2 rounded-full bg-[#C8102E]" aria-hidden="true" />
             <span>{t('ตรวจสอบสถานะสาธารณะ', 'Public Status Lookup')}</span>
           </span>
 
@@ -96,21 +77,21 @@ export function LandingStatusSection({ onPreviewFile }: LandingStatusSectionProp
               'Search & Check Quality Project Status',
             )}
           </h2>
-          <p className="mt-2 text-xs text-slate-500 sm:text-sm">
+          <p className="mt-2 text-xs text-slate-600 sm:text-sm">
             {t(
-              'ค้นหาด้วยรหัสโครงการ ชื่อโครงการ หรือหน่วยงาน เพื่อดูสถานะ PDCA และรายละเอียดล่าสุด',
-              'Search by project code, title, or department to view live PDCA status and details',
+              'ตรวจสอบความคืบหน้าโครงการตามขั้นตอน PDCA และเปิดดูเอกสารประกอบได้ทันที',
+              'Track project progress across PDCA stages and preview attached documents instantly',
             )}
           </p>
 
-          {/* Elevated White Search Bar with Crimson Action Button */}
+          {/* Elevated Warm Ivory Search Bar with Crimson Action Button */}
           <form
             onSubmit={(e) => {
               e.preventDefault();
             }}
             className="mx-auto mt-7 max-w-[740px]"
           >
-            <div className="flex items-center rounded-2xl border border-slate-200/90 bg-white p-1.5 shadow-[0_18px_40px_-18px_rgba(9,24,48,0.16)] focus-within:border-[#0A1F44] focus-within:ring-4 focus-within:ring-navy-900/10">
+            <div className="flex items-center rounded-2xl border border-[#EEF2F6] bg-[#FFFFFF] p-1.5 shadow-[0_18px_40px_-16px_rgba(15,23,42,0.06)] focus-within:border-[#0A1F44] focus-within:bg-white focus-within:ring-4 focus-within:ring-navy-900/10">
               <Search
                 className="ml-3.5 h-5 w-5 shrink-0 text-slate-400"
                 aria-hidden="true"
@@ -134,14 +115,14 @@ export function LandingStatusSection({ onPreviewFile }: LandingStatusSectionProp
                   type="button"
                   onClick={() => setSearchQuery('')}
                   aria-label={t('ล้างคำค้นหา', 'Clear search')}
-                  className="mr-1.5 flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                  className="mr-1.5 flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-400 hover:bg-slate-200/70 hover:text-slate-700"
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
                 </button>
               )}
               <button
                 type="submit"
-                className="h-11 shrink-0 cursor-pointer rounded-xl bg-[#D91E36] px-6 text-sm font-bold text-white shadow-sm transition-colors hover:bg-[#B8162B]"
+                className="h-11 shrink-0 cursor-pointer rounded-xl bg-[#C8102E] px-6 text-sm font-bold text-white shadow-sm transition-colors hover:bg-[#A60D25]"
               >
                 {t('ค้นหา', 'Search')}
               </button>
@@ -149,14 +130,14 @@ export function LandingStatusSection({ onPreviewFile }: LandingStatusSectionProp
           </form>
 
           {/* Subtle Quick-Pick Hints */}
-          <div className="mt-4 flex flex-wrap items-center justify-center gap-2 text-xs text-slate-500">
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-2 text-xs text-slate-600">
             <span>{t('ลองค้นหา:', 'Try:')}</span>
             {['QC-2569', ...recentCodes].map((hint) => (
               <button
                 key={hint}
                 type="button"
                 onClick={() => setSearchQuery(hint)}
-                className="cursor-pointer rounded-full border border-slate-200 bg-slate-50 px-3 py-1 font-mono text-[11px] font-semibold text-[#0A1F44] transition-colors hover:border-[#C8102E]/40 hover:bg-crimson-50 hover:text-[#C8102E]"
+                className="cursor-pointer rounded-full border border-[#EEF2F6] bg-[#FFFFFF] px-3 py-1 font-mono text-[11px] font-semibold text-[#0A1F44] shadow-2xs transition-colors hover:border-[#C8102E]/40 hover:bg-crimson-50 hover:text-[#C8102E]"
               >
                 {hint}
               </button>
@@ -169,10 +150,10 @@ export function LandingStatusSection({ onPreviewFile }: LandingStatusSectionProp
           SEARCH RESULTS DRAWER (Appears Cleanly When Query Is Entered)
          ============================================================ */}
       {trimmedQuery && (
-        <div className="border-b border-slate-200/80 bg-[#F4F7FC] py-8">
+        <div className="py-8">
           <div className="mx-auto max-w-[1100px] px-4 sm:px-6 lg:px-8">
-            <div className="overflow-hidden rounded-2xl border border-slate-200/85 bg-white shadow-[0_8px_28px_-14px_rgba(9,24,48,0.12)]">
-              <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/70 px-5 py-3 text-xs font-semibold text-slate-500">
+            <div className="overflow-hidden rounded-2xl border border-[#EEF2F6] bg-[#FFFFFF] shadow-[0_18px_42px_-16px_rgba(15,23,42,0.06)]">
+              <div className="flex items-center justify-between border-b border-[#EEF2F6] bg-white/70 px-5 py-3 text-xs font-semibold text-slate-600">
                 <span>
                   {t(
                     `ผลการค้นหา “${trimmedQuery}” (${matchedProjects.length} โครงการ)`,
@@ -204,7 +185,7 @@ export function LandingStatusSection({ onPreviewFile }: LandingStatusSectionProp
                   </p>
                 </div>
               ) : (
-                <div className="divide-y divide-slate-100">
+                <div className="divide-y divide-[#EEF2F6]">
                   {matchedProjects.map((project) => {
                     const isExpanded = expandedIds.includes(project.id);
                     const finalFiles = project.finalSubmissionFiles?.length
@@ -243,21 +224,21 @@ export function LandingStatusSection({ onPreviewFile }: LandingStatusSectionProp
                     ];
 
                     return (
-                      <div key={project.id} className="transition-colors hover:bg-slate-50/60">
+                      <div key={project.id} className="transition-colors hover:bg-white/70">
                         <button
                           type="button"
                           onClick={() => toggleExpand(project.id)}
                           className="flex w-full cursor-pointer flex-col gap-3 px-5 py-4 text-left sm:flex-row sm:items-center sm:justify-between"
                         >
                           <div className="flex min-w-0 flex-1 items-start gap-3.5 sm:items-center">
-                            <span className="shrink-0 rounded-lg bg-[#EEF3FA] px-2.5 py-1 font-mono text-xs font-bold text-[#0A1F44]">
+                            <span className="shrink-0 rounded-lg bg-white px-2.5 py-1 font-mono text-xs font-bold text-[#0A1F44] ring-1 ring-[#EEF2F6]">
                               {project.projectCode}
                             </span>
                             <div className="min-w-0 flex-1">
                               <h3 className="truncate text-sm font-bold text-[#0A1F44]">
                                 {project.title}
                               </h3>
-                              <p className="mt-0.5 truncate text-xs text-slate-500">
+                              <p className="mt-0.5 truncate text-xs text-slate-600">
                                 {project.department} · {project.ownerName}
                               </p>
                             </div>
@@ -265,7 +246,7 @@ export function LandingStatusSection({ onPreviewFile }: LandingStatusSectionProp
 
                           <div className="flex shrink-0 items-center justify-between gap-3 sm:justify-end">
                             <StatusBadge status={project.status} />
-                            <span className="flex h-7 w-7 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500">
+                            <span className="flex h-7 w-7 items-center justify-center rounded-full border border-[#EEF2F6] bg-white text-slate-600">
                               {isExpanded ? (
                                 <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
                               ) : (
@@ -276,7 +257,7 @@ export function LandingStatusSection({ onPreviewFile }: LandingStatusSectionProp
                         </button>
 
                         {isExpanded && (
-                          <div className="space-y-5 border-t border-slate-100 bg-slate-50/50 px-5 py-5">
+                          <div className="space-y-5 border-t border-slate-100 bg-white px-5 py-5">
                             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
                               <span>
                                 {t('ประเภท:', 'Category:')}{' '}

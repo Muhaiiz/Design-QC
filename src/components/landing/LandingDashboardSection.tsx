@@ -128,7 +128,7 @@ export function LandingDashboardSection({ onJumpToSection }: LandingDashboardSec
       value: liveStats.totalProjects,
       label: t('โครงการทั้งหมด', 'Total Projects'),
       icon: FolderOpen,
-      iconClass: 'bg-[#EEF3FA] text-[#0A1F44]',
+      iconClass: 'bg-white text-[#0A1F44] ring-1 ring-[#EEF2F6]',
       accentBar: 'bg-[#0A1F44]',
       onClick: () => onJumpToSection('status'),
     },
@@ -137,7 +137,7 @@ export function LandingDashboardSection({ onJumpToSection }: LandingDashboardSec
       value: liveStats.closedProjects,
       label: t('โครงการสำเร็จ', 'Completed Projects'),
       icon: CheckCircle2,
-      iconClass: 'bg-emerald-50 text-emerald-600',
+      iconClass: 'bg-emerald-50 text-emerald-600 ring-1 ring-emerald-200/70',
       accentBar: 'bg-emerald-500',
       onClick: () => onJumpToSection('repository'),
     },
@@ -146,7 +146,7 @@ export function LandingDashboardSection({ onJumpToSection }: LandingDashboardSec
       value: liveStats.awardedProjects,
       label: t('รางวัลที่ได้รับ', 'Awards Received'),
       icon: Trophy,
-      iconClass: 'bg-crimson-50 text-[#C8102E]',
+      iconClass: 'bg-crimson-50 text-[#C8102E] ring-1 ring-crimson-200/70',
       accentBar: 'bg-[#C8102E]',
       onClick: () => onJumpToSection('awards'),
     },
@@ -155,7 +155,7 @@ export function LandingDashboardSection({ onJumpToSection }: LandingDashboardSec
       value: liveStats.participatingDepts,
       label: t('หน่วยงานที่เข้าร่วม', 'Participating Units'),
       icon: Building2,
-      iconClass: 'bg-sky-50 text-sky-700',
+      iconClass: 'bg-white text-sky-700 ring-1 ring-[#EEF2F6]',
       accentBar: 'bg-sky-600',
       onClick: () => onJumpToSection('status'),
     },
@@ -164,7 +164,7 @@ export function LandingDashboardSection({ onJumpToSection }: LandingDashboardSec
   return (
     <section
       id="dashboard"
-      className="scroll-mt-24 border-y border-slate-200/70 bg-[#F4F7FC] py-14 sm:py-16"
+      className="scroll-mt-24 py-14 sm:py-16"
     >
       <div className="mx-auto max-w-[1280px] space-y-6 px-4 sm:px-6 lg:px-8">
         {/* Section Heading */}
@@ -177,7 +177,7 @@ export function LandingDashboardSection({ onJumpToSection }: LandingDashboardSec
         </h2>
 
         {/* ============================================================
-            ROW 1: 4 MINIMAL KPI CARDS
+            ROW 1: 4 WARM IVORY KPI CARDS
            ============================================================ */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {kpiCards.map((card) => {
@@ -187,7 +187,7 @@ export function LandingDashboardSection({ onJumpToSection }: LandingDashboardSec
                 key={card.id}
                 type="button"
                 onClick={card.onClick}
-                className="group relative flex cursor-pointer items-center justify-between gap-4 overflow-hidden rounded-2xl border border-slate-200/85 bg-white px-5 py-5 text-left shadow-[0_4px_20px_-12px_rgba(9,24,48,0.1)] transition-all duration-200 hover:-translate-y-0.5 hover:border-navy-200 hover:shadow-[0_14px_30px_-14px_rgba(9,24,48,0.16)]"
+                className="group relative flex cursor-pointer items-center justify-between gap-4 overflow-hidden rounded-2xl border border-[#EEF2F6] bg-[#FFFFFF] px-5 py-5 text-left shadow-[0_14px_34px_-16px_rgba(15,23,42,0.05)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#DCE3EC] hover:bg-white"
               >
                 <div className="min-w-0">
                   <p className="text-xs font-semibold text-slate-500">{card.label}</p>
@@ -216,7 +216,7 @@ export function LandingDashboardSection({ onJumpToSection }: LandingDashboardSec
            ============================================================ */}
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
           {/* Left: Annual Project Trend */}
-          <div className="rounded-2xl border border-slate-200/85 bg-white p-6 shadow-[0_6px_26px_-14px_rgba(9,24,48,0.1)] sm:p-7 lg:col-span-7">
+          <div className="rounded-2xl border border-[#EEF2F6] bg-[#FFFFFF] p-6 shadow-[0_14px_34px_-16px_rgba(15,23,42,0.05)] sm:p-7 lg:col-span-7">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h3 className="flex items-center gap-2.5 text-lg font-bold tracking-tight text-[#0A1F44] sm:text-xl">
                 <span
@@ -238,7 +238,7 @@ export function LandingDashboardSection({ onJumpToSection }: LandingDashboardSec
                     setSelectedBarYear(null);
                   }}
                   aria-label={t('เลือกช่วงปีงบประมาณ', 'Select fiscal year range')}
-                  className="h-9 cursor-pointer appearance-none rounded-full border border-slate-200 bg-slate-50/80 pr-9 pl-9 text-xs font-semibold text-[#0A1F44] shadow-2xs transition-colors hover:border-slate-300 hover:bg-white focus:border-[#0A1F44] focus:outline-none"
+                  className="h-9 cursor-pointer appearance-none rounded-full border border-[#EEF2F6] bg-white pr-9 pl-9 text-xs font-semibold text-[#0A1F44] shadow-2xs transition-colors hover:border-[#0A1F44] focus:border-[#0A1F44] focus:outline-none"
                 >
                   <option value="2565-2568">
                     {t('ปีงบประมาณ 2565 – 2568', 'Fiscal Years 2565 – 2568')}
@@ -276,8 +276,8 @@ export function LandingDashboardSection({ onJumpToSection }: LandingDashboardSec
                       key={tick}
                       className={`w-full border-t ${
                         tick === 0
-                          ? 'border-slate-300'
-                          : 'border-dashed border-slate-200/90'
+                          ? 'border-[#DCE3EC]'
+                          : 'border-dashed border-[#EEF2F6]'
                       }`}
                     />
                   ))}
@@ -309,7 +309,7 @@ export function LandingDashboardSection({ onJumpToSection }: LandingDashboardSec
                           className={`absolute bottom-0 left-1/2 w-12 -translate-x-1/2 rounded-t-xl transition-all duration-300 sm:w-16 ${
                             isActive
                               ? 'bg-gradient-to-b from-[#E11D48] via-[#C8102E] to-[#9E0E24] shadow-[0_10px_24px_-8px_rgba(200,16,46,0.5)]'
-                              : 'bg-gradient-to-b from-[#234782] to-[#0E264E] opacity-80 group-hover:opacity-100'
+                              : 'bg-gradient-to-b from-[#234782] to-[#0E264E] opacity-85 group-hover:opacity-100'
                           }`}
                         />
                       </button>
@@ -342,7 +342,7 @@ export function LandingDashboardSection({ onJumpToSection }: LandingDashboardSec
           </div>
 
           {/* Right: Submissions by Department */}
-          <div className="flex flex-col justify-between rounded-2xl border border-slate-200/85 bg-white p-6 shadow-[0_6px_26px_-14px_rgba(9,24,48,0.1)] sm:p-7 lg:col-span-5">
+          <div className="flex flex-col justify-between rounded-2xl border border-[#EEF2F6] bg-[#FFFFFF] p-6 shadow-[0_14px_34px_-16px_rgba(15,23,42,0.05)] sm:p-7 lg:col-span-5">
             <div>
               <div className="flex items-center justify-between gap-3">
                 <h3 className="flex items-center gap-2.5 text-lg font-bold tracking-tight text-[#0A1F44] sm:text-xl">
@@ -406,7 +406,7 @@ export function LandingDashboardSection({ onJumpToSection }: LandingDashboardSec
                           {dept.count}
                         </span>
                       </div>
-                      <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                      <div className="h-2 w-full overflow-hidden rounded-full bg-[#EEF2F6]">
                         <div
                           style={{ width: `${pct}%` }}
                           className={`h-full rounded-full transition-all duration-500 ${

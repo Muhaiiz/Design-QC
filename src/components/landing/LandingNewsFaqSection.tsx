@@ -103,7 +103,7 @@ export function LandingNewsFaqSection() {
   };
 
   return (
-    <section id="news-faq" className="border-t border-slate-200/70 bg-white py-14 sm:py-16">
+    <section id="news-faq" className="py-14 sm:py-16">
       <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:gap-0">
           {/* Left: ข่าวสารและประกาศ */}
@@ -117,34 +117,34 @@ export function LandingNewsFaqSection() {
                   />
                   <span>{t('ข่าวสารและประกาศ', 'News & Announcements')}</span>
                 </h2>
-                <p className="mt-1 text-xs text-slate-500 sm:text-sm">
+                <p className="mt-1 text-xs text-slate-600 sm:text-sm">
                   {t('ติดตามข่าวสาร กิจกรรม และกำหนดการสำคัญ', 'Stay updated on key dates, workshops, and announcements')}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setSelectedNews(NEWS_ITEMS[0])}
-                className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-slate-300 bg-white px-4 py-1.5 text-xs font-semibold text-[#0A1F44] transition-colors hover:border-[#0A1F44] hover:bg-slate-50"
+                className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-[#EEF2F6] bg-[#FFFFFF] px-4 py-1.5 text-xs font-semibold text-[#0A1F44] shadow-2xs transition-colors hover:border-[#0A1F44] hover:bg-white"
               >
                 <span>{t('ดูทั้งหมด', 'View All')}</span>
                 <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
             </div>
 
-            <div className="mt-5 divide-y divide-slate-100">
+            <div className="mt-5 divide-y divide-[#F1F5F9] rounded-2xl border border-[#EEF2F6] bg-[#FFFFFF] p-2 shadow-[0_14px_34px_-16px_rgba(15,23,42,0.05)]">
               {NEWS_ITEMS.map((item) => (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => setSelectedNews(item)}
-                  className="group flex w-full cursor-pointer items-center gap-4 py-3.5 text-left transition-colors hover:bg-slate-50/80 sm:rounded-xl sm:px-2.5"
+                  className="group flex w-full cursor-pointer items-center gap-4 py-3.5 text-left transition-colors hover:bg-white/80 sm:rounded-xl sm:px-2.5"
                 >
                   <img
                     src={item.thumbnail}
                     alt={lang === 'en' ? item.enTitle : item.title}
-                    className="h-14 w-20 shrink-0 rounded-lg object-cover ring-1 ring-slate-200/80 sm:h-[60px] sm:w-24"
+                    className="h-14 w-20 shrink-0 rounded-lg object-cover ring-1 ring-[#EEF2F6] sm:h-[60px] sm:w-24"
                   />
-                  <div className="flex w-14 shrink-0 flex-col items-center justify-center rounded-lg border-r border-slate-200 pr-3 text-center">
+                  <div className="flex w-14 shrink-0 flex-col items-center justify-center border-r border-[#EEF2F6] pr-3 text-center">
                     <span className="text-xl font-extrabold leading-none text-[#0A1F44] tabular-nums">
                       {item.day}
                     </span>
@@ -170,7 +170,7 @@ export function LandingNewsFaqSection() {
           </div>
 
           {/* Right: คำถามที่พบบ่อย */}
-          <div className="lg:col-span-5 lg:border-l lg:border-slate-200/90 lg:pl-10">
+          <div className="lg:col-span-5 lg:border-l lg:border-[#EEF2F6] lg:pl-10">
             <div className="flex items-start justify-between gap-4">
               <div>
                 <h2 className="flex items-center gap-2.5 text-xl font-bold tracking-tight text-[#0A1F44] sm:text-2xl">
@@ -180,14 +180,14 @@ export function LandingNewsFaqSection() {
                   />
                   <span>{t('คำถามที่พบบ่อย', 'Frequently Asked Questions')}</span>
                 </h2>
-                <p className="mt-1 text-xs text-slate-500 sm:text-sm">
+                <p className="mt-1 text-xs text-slate-600 sm:text-sm">
                   {t('คำถามสำหรับการใช้งานระบบ', 'Common questions about using the system')}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={toggleAllFaqs}
-                className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-slate-300 bg-white px-4 py-1.5 text-xs font-semibold text-[#0A1F44] transition-colors hover:border-[#0A1F44] hover:bg-slate-50"
+                className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-[#EEF2F6] bg-[#FFFFFF] px-4 py-1.5 text-xs font-semibold text-[#0A1F44] shadow-2xs transition-colors hover:border-[#0A1F44] hover:bg-white"
               >
                 <span>{showAllFaqs ? t('ย่อทั้งหมด', 'Collapse') : t('ดูทั้งหมด', 'Expand All')}</span>
                 <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -202,8 +202,8 @@ export function LandingNewsFaqSection() {
                     key={faq.id}
                     className={`overflow-hidden rounded-xl border transition-colors ${
                       isOpen
-                        ? 'border-navy-200 bg-white shadow-xs'
-                        : 'border-slate-200/70 bg-[#F7F9FC] hover:bg-[#EFF4FB]'
+                        ? 'border-[#DCE3EC] bg-white shadow-sm'
+                        : 'border-[#EEF2F6] bg-[#FFFFFF] hover:bg-white'
                     }`}
                   >
                     <button
@@ -226,7 +226,7 @@ export function LandingNewsFaqSection() {
                       </span>
                     </button>
                     {isOpen && (
-                      <div className="border-t border-slate-100 px-4 py-3 text-xs leading-relaxed text-slate-600">
+                      <div className="border-t border-[#F1F5F9] px-4 py-3 text-xs leading-relaxed text-slate-600">
                         {lang === 'en' ? faq.enA : faq.a}
                       </div>
                     )}

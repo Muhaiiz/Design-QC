@@ -112,45 +112,65 @@ export function LandingPage() {
         : '/user/dashboard'
     : '/login';
 
-  // Primary photorealistic innovation slide + secondary slides
+  // Three Hero slides featuring all 3 professional copy styles
   const heroSlides = useMemo<HeroSlide[]>(() => {
-    const baseSlide: HeroSlide = {
+    const slide1: HeroSlide = {
       id: 'hero-primary-innovation',
       imageUrl: '/assets/landing/hero-innovation.jpg',
-      badge: 'INNOVATION FOR BETTER HEALTHCARE',
-      enBadge: 'INNOVATION FOR BETTER HEALTHCARE',
-      headlineTop: 'เปลี่ยนแนวคิด',
-      enHeadlineTop: 'Transform Ideas',
-      headlinePre: 'สู่การพัฒนา',
-      enHeadlinePre: 'Into Sustainable ',
-      headlineHighlight: 'คุณภาพ',
-      enHeadlineHighlight: 'Quality',
-      headlinePost: 'ที่ยั่งยืน',
-      enHeadlinePost: ' Care',
+      badge: 'โรงพยาบาลกรุงเทพภูเก็ต · ศูนย์พัฒนาคุณภาพ',
+      enBadge: 'BANGKOK HOSPITAL PHUKET · QUALITY CENTER',
+      headlineTop: 'ยกระดับคุณภาพบริการ',
+      enHeadlineTop: 'Elevating Clinical Care',
+      headlinePre: 'สู่',
+      enHeadlinePre: 'Into ',
+      headlineHighlight: 'นวัตกรรม',
+      enHeadlineHighlight: 'Medical',
+      headlinePost: 'ทางการแพทย์',
+      enHeadlinePost: ' Innovation',
       subtitle:
-        'พื้นที่รวบรวมและบริหารจัดการผลงานพัฒนาคุณภาพของโรงพยาบาล ส่งเสริมการสร้างสรรค์นวัตกรรม เพื่อสุขภาพที่ดีกว่าในอนาคต',
+        'แพลตฟอร์มกลางสำหรับบริหารจัดการโครงการพัฒนาคุณภาพ (CQI / Lean / Innovation) ตามมาตรฐาน PDCA ตั้งแต่การเสนอแนวคิด การให้คำแนะนำเชิงวิชาการ จนถึงการต่อยอดสู่เวทีประกวดระดับประเทศ',
       enSubtitle:
-        'A unified platform for hospital quality improvement and healthcare innovation—from PDCA planning to award-winning clinical impact.',
+        'A unified platform for managing CQI, Lean, and Innovation projects under PDCA standards—from proposal and academic coaching to national recognition.',
       objectPosition: 'center right',
     };
 
-    const secondSlide: HeroSlide = {
+    const slide2: HeroSlide = {
       id: 'hero-hospital-excellence',
       imageUrl: '/assets/bangkok-hospital-phuket.webp',
-      badge: 'BANGKOK HOSPITAL PHUKET · QUALITY CENTER',
-      enBadge: 'BANGKOK HOSPITAL PHUKET · QUALITY CENTER',
-      headlineTop: 'มาตรฐานคุณภาพ',
-      enHeadlineTop: 'Clinical Excellence',
-      headlinePre: 'ขับเคลื่อนด้วย',
-      enHeadlinePre: 'Powered by ',
+      badge: 'BPK QUALITY & INNOVATION PLATFORM',
+      enBadge: 'BPK QUALITY & INNOVATION PLATFORM',
+      headlineTop: 'ขับเคลื่อนคุณภาพองค์กร',
+      enHeadlineTop: 'Driving Organizational Quality',
+      headlinePre: 'ด้วย',
+      enHeadlinePre: 'Through ',
       headlineHighlight: 'นวัตกรรม',
-      enHeadlineHighlight: 'PDCA',
-      headlinePost: 'องค์กร',
+      enHeadlineHighlight: 'Sustainable',
+      headlinePost: 'ที่ยั่งยืน',
       enHeadlinePost: ' Innovation',
       subtitle:
-        'ติดตามความคืบหน้าโครงการ รับคำแนะนำจาก Working Team และต่อยอดผลงานคุณภาพสู่เวทีประกวดระดับโรงพยาบาลและระดับประเทศ',
+        'ศูนย์กลางการส่งผลงาน ติดตามสถานะ และแลกเปลี่ยนองค์ความรู้ด้านการพัฒนาคุณภาพโรงพยาบาลอย่างเป็นระบบ',
       enSubtitle:
-        'Track every PDCA milestone, receive Working Team coaching, and elevate hospital projects to national recognition.',
+        'A centralized hub for submitting quality projects, tracking PDCA progress, and sharing hospital-wide healthcare innovations.',
+      objectPosition: 'center center',
+    };
+
+    const slide3: HeroSlide = {
+      id: 'hero-contest-stage',
+      imageUrl: '/assets/landing/repo-showcase.jpg',
+      badge: 'โรงพยาบาลกรุงเทพภูเก็ต · QUALITY CENTER',
+      enBadge: 'BANGKOK HOSPITAL PHUKET · QUALITY CENTER',
+      headlineTop: 'ระบบบริหารจัดการ',
+      enHeadlineTop: 'Quality Improvement',
+      headlinePre: 'ผลงาน',
+      enHeadlinePre: 'Project ',
+      headlineHighlight: 'พัฒนาคุณภาพ',
+      enHeadlineHighlight: 'Management',
+      headlinePost: '',
+      enHeadlinePost: ' System',
+      subtitle:
+        'เชื่อมโยงทุกขั้นตอนการพัฒนาคุณภาพตามวงจร PDCA ตั้งแต่การส่งบทคัดย่อ การ Coaching โดยคณะทำงาน สู่การปิดโครงการและต่อยอดอย่างยั่งยืน',
+      enSubtitle:
+        'Connecting every stage of the PDCA quality cycle—from abstract submission and Working Team coaching to closure and sustainable scaling.',
       objectPosition: 'center center',
     };
 
@@ -163,49 +183,13 @@ export function LandingPage() {
           !b.imageUrl.includes('announcement_coaching'),
       )
       .map((b) => ({
+        ...slide2,
         id: b.id,
         imageUrl: b.imageUrl,
-        badge: 'BPK INNOVATION CONCEPTUAL',
-        enBadge: 'BPK INNOVATION CONCEPTUAL',
-        headlineTop: b.title || 'เปลี่ยนแนวคิด',
-        enHeadlineTop: b.title || 'Transform Ideas',
-        headlinePre: 'สู่การพัฒนา',
-        enHeadlinePre: 'Toward ',
-        headlineHighlight: 'คุณภาพ',
-        enHeadlineHighlight: 'Quality',
-        headlinePost: 'ที่ยั่งยืน',
-        enHeadlinePost: ' Excellence',
-        subtitle:
-          'พื้นที่รวบรวมและบริหารจัดการผลงานพัฒนาคุณภาพของโรงพยาบาล ส่งเสริมการสร้างสรรค์นวัตกรรม เพื่อสุขภาพที่ดีกว่าในอนาคต',
-        enSubtitle:
-          'Centralized hospital quality improvement platform supporting PDCA workflows and contest submissions.',
         objectPosition: 'center center',
       }));
 
-    return [
-      baseSlide,
-      secondSlide,
-      {
-        id: 'hero-contest-stage',
-        imageUrl: '/assets/landing/repo-showcase.jpg',
-        badge: 'QUALITY & INNOVATION CONTEST',
-        enBadge: 'QUALITY & INNOVATION CONTEST',
-        headlineTop: 'ต่อยอดผลงาน',
-        enHeadlineTop: 'Showcase Impact',
-        headlinePre: 'สู่เวที',
-        enHeadlinePre: 'Across ',
-        headlineHighlight: 'ประกวด',
-        enHeadlineHighlight: 'Award',
-        headlinePost: 'ระดับประเทศ',
-        enHeadlinePost: ' Stages',
-        subtitle:
-          'รองรับการส่งผลงานเข้าประกวดทั้งเวทีภายในและภายนอก พร้อมคลังผลงานคุณภาพและแดชบอร์ดสรุปผลครบในหน้าเดียว',
-        enSubtitle:
-          'Submit to internal and external innovation contests, explore published best practices, and monitor live analytics in one page.',
-        objectPosition: 'center center',
-      },
-      ...customSlides,
-    ];
+    return [slide1, slide2, slide3, ...customSlides];
   }, [heroBanners]);
 
   useEffect(() => {
@@ -293,11 +277,11 @@ export function LandingPage() {
     .filter(Boolean);
 
   return (
-    <div className="flex min-h-screen flex-col bg-white text-[#0A1F44]">
+    <div className="flex min-h-screen flex-col bg-[#FFFFFF] text-[#0A1F44]">
       {/* Sticky Single-Page Top Navigation */}
       <PublicNavbar active={activeSection} onNavigateSection={scrollToSection} />
 
-      <main className="flex-1">
+      <main className="flex-1 bg-white">
         {/* ============================================================
             1. HERO BANNER CAROUSEL (#home)
            ============================================================ */}
@@ -315,9 +299,8 @@ export function LandingPage() {
                 <div
                   key={slide.id}
                   aria-hidden={!isCurrent}
-                  className={`absolute inset-0 transition-opacity duration-700 ease-out ${
-                    isCurrent ? 'opacity-100' : 'pointer-events-none opacity-0'
-                  }`}
+                  className={`absolute inset-0 transition-opacity duration-700 ease-out ${isCurrent ? 'opacity-100' : 'pointer-events-none opacity-0'
+                    }`}
                 >
                   <img
                     src={slide.imageUrl}
@@ -338,7 +321,7 @@ export function LandingPage() {
               );
             })}
 
-            {/* Signature Diagonal Crimson & White Corner Ribbons (matches mockup) */}
+            {/* Signature Diagonal Crimson & Navy Corner Ribbons */}
             <div
               aria-hidden="true"
               className="pointer-events-none absolute -bottom-10 -left-16 z-10 h-20 w-[44%] -rotate-[4deg] bg-gradient-to-r from-[#C8102E] to-[#E11D48] opacity-95"
@@ -456,11 +439,10 @@ export function LandingPage() {
                     aria-selected={idx === activeSlide}
                     aria-label={`Slide ${idx + 1}`}
                     onClick={() => setActiveSlide(idx)}
-                    className={`h-2.5 cursor-pointer rounded-full transition-all duration-300 ${
-                      idx === activeSlide
-                        ? 'w-7 bg-[#E11D48] shadow-sm'
-                        : 'w-2.5 bg-white/60 hover:bg-white'
-                    }`}
+                    className={`h-2.5 cursor-pointer rounded-full transition-all duration-300 ${idx === activeSlide
+                      ? 'w-7 bg-[#E11D48] shadow-sm'
+                      : 'w-2.5 bg-white/60 hover:bg-white'
+                      }`}
                   />
                 ))}
               </div>
@@ -468,293 +450,321 @@ export function LandingPage() {
           </div>
         </section>
 
-        {/* ============================================================
+        {/* White Content Area with Balanced Full-Width Deep Navy & Crimson Diagonal Mesh */}
+        <div className="relative overflow-hidden bg-white">
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+            {/* Soft Diagonal Mesh Glows — Balanced Left, Center & Right */}
+            <div className="absolute -top-16 -left-20 h-[380px] w-[62%] -rotate-12 rounded-full bg-gradient-to-r from-[#0A1F44]/[0.11] via-sky-200/45 to-transparent blur-3xl" />
+            <div className="absolute -top-8 -right-20 h-[380px] w-[62%] -rotate-12 rounded-full bg-gradient-to-l from-[#0A1F44]/[0.11] via-sky-200/40 to-transparent blur-3xl" />
+
+            <div className="absolute top-[18%] -left-20 h-[360px] w-[58%] -rotate-12 rounded-full bg-gradient-to-r from-[#C8102E]/[0.06] via-[#0A1F44]/[0.06] to-transparent blur-3xl" />
+            <div className="absolute top-[18%] -right-20 h-[380px] w-[62%] -rotate-12 rounded-full bg-gradient-to-l from-[#0A1F44]/[0.10] via-blue-200/40 to-transparent blur-3xl" />
+
+            <div className="absolute top-[38%] -left-20 h-[400px] w-[60%] -rotate-12 rounded-full bg-gradient-to-r from-[#0A1F44]/[0.10] via-blue-200/40 to-transparent blur-3xl" />
+            <div className="absolute top-[38%] -right-20 h-[400px] w-[60%] -rotate-12 rounded-full bg-gradient-to-l from-[#0A1F44]/[0.10] via-sky-200/40 to-transparent blur-3xl" />
+
+            <div className="absolute top-[58%] -left-20 h-[380px] w-[58%] -rotate-12 rounded-full bg-gradient-to-r from-[#0A1F44]/[0.09] via-sky-100/45 to-transparent blur-3xl" />
+            <div className="absolute top-[58%] -right-20 h-[400px] w-[62%] -rotate-12 rounded-full bg-gradient-to-l from-[#0A1F44]/[0.10] via-rose-100/40 to-transparent blur-3xl" />
+
+            <div className="absolute bottom-[4%] -left-20 h-[360px] w-[60%] -rotate-12 rounded-full bg-gradient-to-r from-[#0A1F44]/[0.09] via-sky-100/45 to-transparent blur-3xl" />
+            <div className="absolute bottom-[4%] -right-20 h-[360px] w-[60%] -rotate-12 rounded-full bg-gradient-to-l from-[#0A1F44]/[0.09] via-blue-100/45 to-transparent blur-3xl" />
+
+            {/* Crisp Full-Width Diagonal Deep Navy & Crimson Accent Ribbons */}
+            <div className="absolute top-12 -right-24 h-24 w-[55%] -rotate-12 rounded-full bg-gradient-to-l from-[#0A1F44]/[0.07] via-[#0A1F44]/[0.025] to-transparent" />
+            <div className="absolute top-[10%] -left-24 h-20 w-[55%] -rotate-12 rounded-full bg-gradient-to-r from-[#0A1F44]/[0.07] via-[#C8102E]/[0.025] to-transparent" />
+            <div className="absolute top-[30%] -right-24 h-28 w-[58%] -rotate-12 rounded-full bg-gradient-to-l from-[#0A1F44]/[0.07] via-[#0A1F44]/[0.02] to-transparent" />
+            <div className="absolute top-[48%] -left-24 h-24 w-[58%] -rotate-12 rounded-full bg-gradient-to-r from-[#0A1F44]/[0.065] via-[#C8102E]/[0.025] to-transparent" />
+            <div className="absolute top-[66%] -right-24 h-28 w-[58%] -rotate-12 rounded-full bg-gradient-to-l from-[#0A1F44]/[0.07] via-[#0A1F44]/[0.02] to-transparent" />
+            <div className="absolute bottom-[12%] -left-24 h-24 w-[55%] -rotate-12 rounded-full bg-gradient-to-r from-[#0A1F44]/[0.065] via-transparent to-transparent" />
+          </div>
+
+          <div className="relative z-10">
+            {/* ============================================================
             2. ABOUT SECTION (#about) — เกี่ยวกับ BPK Innovation Conceptual
            ============================================================ */}
-        <section id="about" className="scroll-mt-24 bg-white py-14 sm:py-16">
-          <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
-            <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
-              {/* Left: Hospital Building Photo with Signature Slanted Crimson Stripe */}
-              <div className="relative lg:col-span-5">
-                <div className="relative overflow-hidden rounded-2xl bg-slate-100 shadow-[0_18px_40px_-20px_rgba(9,24,48,0.28)]">
-                  {/* Trailing Crimson Diagonal Ribbon */}
-                  <div
-                    aria-hidden="true"
-                    className="absolute inset-0 bg-gradient-to-tr from-[#C8102E] to-[#E11D48]"
-                    style={{ clipPath: 'polygon(86% 0, 92% 0, 100% 100%, 94% 100%)' }}
-                  />
-                  <div
-                    className="relative aspect-[16/10] w-full overflow-hidden"
-                    style={{ clipPath: 'polygon(0 0, 88% 0, 97% 100%, 0 100%)' }}
-                  >
-                    <img
-                      src="/assets/bangkok-hospital-phuket.webp"
-                      alt="Bangkok Hospital Phuket"
-                      className="h-full w-full object-cover"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* Right: Heading + Description + 3 Clean Icon Pillars */}
-              <div className="lg:col-span-7">
-                <h2 className="flex items-center gap-2.5 text-2xl font-bold tracking-tight text-[#0A1F44] sm:text-[28px]">
-                  <span
-                    aria-hidden="true"
-                    className="inline-block h-6 w-1.5 -skew-x-18 rounded-xs bg-[#C8102E]"
-                  />
-                  <span>
-                    {t(
-                      'เกี่ยวกับ BPK Innovation Conceptual',
-                      'About BPK Innovation Conceptual',
-                    )}
-                  </span>
-                </h2>
-                <p className="mt-3 text-sm leading-relaxed text-slate-600 sm:text-[15px]">
-                  {t(
-                    'พื้นที่รวบรวมผลงานและบริหารจัดการผลงานพัฒนาคุณภาพของโรงพยาบาล เพื่อส่งเสริมการคิดค้นนวัตกรรม และพัฒนาระบบบริการสุขภาพอย่างยั่งยืน',
-                    'A dedicated hub for hospital quality improvement projects—fostering clinical innovation, structured management, and continuous healthcare excellence.',
-                  )}
-                </p>
-
-                <div className="mt-7 grid grid-cols-1 divide-y divide-slate-200 rounded-2xl border border-slate-100 bg-slate-50/50 py-2 sm:grid-cols-3 sm:divide-x sm:divide-y-0 sm:bg-transparent sm:border-0 sm:py-0">
-                  {[
-                    {
-                      icon: Lightbulb,
-                      title: 'Innovation',
-                      desc: t('ส่งเสริมความคิดสร้างสรรค์', 'Inspiring creative solutions'),
-                    },
-                    {
-                      icon: Settings,
-                      title: 'Management',
-                      desc: t('บริหารจัดการโครงการอย่างเป็นระบบ', 'Structured PDCA governance'),
-                    },
-                    {
-                      icon: TrendingUp,
-                      title: 'Quality',
-                      desc: t('พัฒนาคุณภาพอย่างต่อเนื่อง', 'Continuous clinical quality'),
-                    },
-                  ].map((pillar) => {
-                    const PillarIcon = pillar.icon;
-                    return (
+            <section id="about" className="scroll-mt-24 py-14 sm:py-16">
+              <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
+                <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
+                  {/* Left: Hospital Building Photo with Signature Slanted Crimson Stripe */}
+                  <div className="relative lg:col-span-5">
+                    <div className="relative overflow-hidden rounded-2xl bg-[#FFFFFF] ring-1 ring-[#EEF2F6] shadow-[0_22px_50px_-16px_rgba(15,23,42,0.08)]">
+                      {/* Trailing Crimson Diagonal Ribbon */}
                       <div
-                        key={pillar.title}
-                        className="flex flex-col items-center px-4 py-4 text-center sm:py-2"
+                        aria-hidden="true"
+                        className="absolute inset-0 bg-gradient-to-tr from-[#C8102E] to-[#E11D48]"
+                        style={{ clipPath: 'polygon(86% 0, 92% 0, 100% 100%, 94% 100%)' }}
+                      />
+                      <div
+                        className="relative aspect-[16/10] w-full overflow-hidden"
+                        style={{ clipPath: 'polygon(0 0, 88% 0, 97% 100%, 0 100%)' }}
                       >
-                        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-crimson-50 text-[#C8102E]">
-                          <PillarIcon className="h-6 w-6" strokeWidth={2.2} aria-hidden="true" />
-                        </div>
-                        <h3 className="mt-3 text-base font-bold text-[#0A1F44]">{pillar.title}</h3>
-                        <p className="mt-1 text-xs leading-relaxed text-slate-600">{pillar.desc}</p>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* ============================================================
-            3. PDCA WORKFLOW SECTION (#pdca) — ขั้นตอนการพัฒนาผลงาน
-           ============================================================ */}
-        <section id="pdca" className="scroll-mt-24 bg-white py-4 sm:py-6">
-          <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
-            <div className="rounded-3xl border border-slate-200/80 bg-[#F3F6FB] px-6 py-8 shadow-[0_6px_26px_-16px_rgba(9,24,48,0.12)] sm:px-10 sm:py-10">
-              <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12">
-                {/* Left Title + Crimson CTA */}
-                <div className="lg:col-span-4">
-                  <h2 className="flex items-center gap-2.5 text-2xl font-bold tracking-tight text-[#0A1F44] sm:text-[26px]">
-                    <span
-                      aria-hidden="true"
-                      className="inline-block h-6 w-1.5 -skew-x-18 rounded-xs bg-[#C8102E]"
-                    />
-                    <span>{t('ขั้นตอนการพัฒนาผลงาน', 'Project Workflow')}</span>
-                  </h2>
-                  <p className="mt-2.5 text-sm leading-relaxed text-slate-600">
-                    {t(
-                      'ตามแนวทาง PDCA เพื่อการพัฒนาคุณภาพอย่างยั่งยืน',
-                      'Following the 4-stage PDCA methodology for sustainable quality improvement.',
-                    )}
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => setPdcaExpanded((prev) => !prev)}
-                    className="mt-5 inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[#C8102E] px-5 py-2.5 text-xs font-bold text-white shadow-[0_8px_20px_-6px_rgba(200,16,46,0.55)] transition-all hover:bg-[#A60D25] active:scale-[0.98]"
-                  >
-                    <span>
-                      {pdcaExpanded
-                        ? t('ซ่อนรายละเอียดขั้นตอน', 'Hide Stage Details')
-                        : t('ดูรายละเอียดทั้งหมด', 'View All Details')}
-                    </span>
-                    <ChevronRight
-                      className={`h-4 w-4 transition-transform ${pdcaExpanded ? 'rotate-90' : ''}`}
-                      aria-hidden="true"
-                    />
-                  </button>
-                </div>
-
-                {/* Right 4 Circular Numbered PDCA Nodes */}
-                <div className="lg:col-span-8">
-                  <div className="grid grid-cols-2 gap-6 sm:flex sm:items-center sm:justify-between sm:gap-2">
-                    {PDCA_NODES.map((node, idx) => {
-                      const NodeIcon = node.icon;
-                      const isSelected = pdcaExpanded && selectedPdcaStep === node.step;
-                      return (
-                        <div key={node.code} className="flex items-center justify-center sm:flex-1">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setSelectedPdcaStep(node.step);
-                              setPdcaExpanded(true);
-                            }}
-                            className="group flex cursor-pointer flex-col items-center text-center focus:outline-none"
-                          >
-                            <div className="relative pt-2.5">
-                              {/* Top Number Badge */}
-                              <span
-                                className={`absolute top-0 left-1/2 z-10 flex h-6 w-6 -translate-x-1/2 items-center justify-center rounded-full font-mono text-xs font-bold text-white shadow-xs transition-colors ${
-                                  isSelected
-                                    ? 'bg-[#C8102E]'
-                                    : 'bg-[#0A1F44] group-hover:bg-[#C8102E]'
-                                }`}
-                              >
-                                {node.step}
-                              </span>
-                              {/* Outer Circle */}
-                              <div
-                                className={`flex h-20 w-20 items-center justify-center rounded-full border-[2.5px] bg-white shadow-xs transition-all duration-200 sm:h-[88px] sm:w-[88px] ${
-                                  isSelected
-                                    ? 'scale-105 border-[#C8102E] text-[#C8102E] shadow-md'
-                                    : 'border-[#0A1F44] text-[#0A1F44] group-hover:-translate-y-0.5 group-hover:border-[#C8102E] group-hover:text-[#C8102E]'
-                                }`}
-                              >
-                                <NodeIcon className="h-8 w-8 sm:h-9 sm:w-9" strokeWidth={1.8} aria-hidden="true" />
-                              </div>
-                            </div>
-
-                            <span className="mt-3 text-sm font-extrabold tracking-wide text-[#0A1F44]">
-                              {node.code}
-                            </span>
-                            <span className="mt-0.5 text-xs font-medium text-slate-600">
-                              {lang === 'en' ? node.enLabel : node.label}
-                            </span>
-                          </button>
-
-                          {idx < PDCA_NODES.length - 1 && (
-                            <ArrowRight
-                              className="mx-1 hidden h-5 w-5 shrink-0 text-slate-400 sm:block"
-                              aria-hidden="true"
-                            />
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-
-              {/* Expandable PDCA Step Details */}
-              <AnimatePresence>
-                {pdcaExpanded && (
-                  <motion.div
-                    initial={{ opacity: 0, height: 0 }}
-                    animate={{ opacity: 1, height: 'auto' }}
-                    exit={{ opacity: 0, height: 0 }}
-                    transition={{ duration: 0.24, ease: 'easeOut' }}
-                    className="overflow-hidden"
-                  >
-                    <div className="mt-7 border-t border-slate-200/90 pt-6">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-2.5">
-                          <span className="rounded-full bg-[#C8102E] px-3 py-1 font-mono text-xs font-bold text-white">
-                            STEP 0{activePdcaMeta.step} · {activePdcaMeta.code}
-                          </span>
-                          <h3 className="text-base font-bold text-[#0A1F44]">
-                            {lang === 'en' ? activePdcaMeta.enTitle : activePdcaMeta.title}
-                          </h3>
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                          {PDCA_NODES.map((n) => (
-                            <button
-                              key={n.step}
-                              type="button"
-                              onClick={() => setSelectedPdcaStep(n.step)}
-                              className={`cursor-pointer rounded-full px-3 py-1 font-mono text-[11px] font-bold transition-colors ${
-                                selectedPdcaStep === n.step
-                                  ? 'bg-[#0A1F44] text-white'
-                                  : 'bg-white text-slate-600 hover:bg-slate-100'
-                              }`}
-                            >
-                              {n.code}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                        {activePdcaSubSteps.map((sub, i) => (
-                          <div
-                            key={sub}
-                            className="flex items-start gap-2.5 rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-2xs"
-                          >
-                            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-crimson-50 font-mono text-xs font-bold text-[#C8102E]">
-                              {i + 1}
-                            </span>
-                            <p className="text-xs leading-relaxed font-medium text-slate-700">
-                              {sub}
-                            </p>
-                          </div>
-                        ))}
-                      </div>
-
-                      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-                        <span className="inline-flex items-center gap-1.5 font-medium text-navy-800">
-                          <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-hidden="true" />
-                          {t(
-                            'ระบบควบคุมลำดับขั้นตอนทีละขั้น (Sequential Gate) พร้อมบันทึกประวัติเอกสารทุกเวอร์ชัน',
-                            'Strict sequential PDCA gate control with automatic document version history.',
-                          )}
-                        </span>
+                        <img
+                          src="/assets/bangkok-hospital-phuket.webp"
+                          alt="Bangkok Hospital Phuket"
+                          className="h-full w-full object-cover"
+                        />
                       </div>
                     </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-          </div>
-        </section>
+                  </div>
 
-        {/* ============================================================
+                  {/* Right: Heading + Description + 3 Clean Icon Pillars */}
+                  <div className="lg:col-span-7">
+                    <h2 className="flex items-center gap-2.5 text-2xl font-bold tracking-tight text-[#0A1F44] sm:text-[28px]">
+                      <span
+                        aria-hidden="true"
+                        className="inline-block h-6 w-1.5 -skew-x-18 rounded-xs bg-[#C8102E]"
+                      />
+                      <span>
+                        {t(
+                          'เกี่ยวกับ BPK Innovation Conceptual',
+                          'About BPK Innovation Conceptual',
+                        )}
+                      </span>
+                    </h2>
+                    <p className="mt-3 text-sm leading-relaxed text-slate-600 sm:text-[15px]">
+                      {t(
+                        'ศูนย์กลางการบริหารจัดการและเผยแพร่องค์ความรู้ด้านการพัฒนาคุณภาพ เพื่อยกระดับมาตรฐานความปลอดภัยผู้ป่วยและบริการสุขภาพอย่างยั่งยืน',
+                        'A dedicated hub for hospital quality improvement—elevating patient safety, clinical governance, and sustainable healthcare innovation.',
+                      )}
+                    </p>
+
+                    <div className="mt-7 grid grid-cols-1 divide-y divide-[#EEF2F6] rounded-2xl border border-[#EEF2F6] bg-[#FFFFFF]/60 py-2 sm:grid-cols-3 sm:divide-x sm:divide-y-0 sm:bg-transparent sm:border-0 sm:py-0">
+                      {[
+                        {
+                          icon: Lightbulb,
+                          title: 'Innovation',
+                          desc: t('ส่งเสริมความคิดสร้างสรรค์', 'Inspiring creative solutions'),
+                        },
+                        {
+                          icon: Settings,
+                          title: 'Management',
+                          desc: t('บริหารจัดการโครงการอย่างเป็นระบบ', 'Structured PDCA governance'),
+                        },
+                        {
+                          icon: TrendingUp,
+                          title: 'Quality',
+                          desc: t('พัฒนาคุณภาพอย่างต่อเนื่อง', 'Continuous clinical quality'),
+                        },
+                      ].map((pillar) => {
+                        const PillarIcon = pillar.icon;
+                        return (
+                          <div
+                            key={pillar.title}
+                            className="flex flex-col items-center px-4 py-4 text-center sm:py-2"
+                          >
+                            <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-[#EEF2F6] bg-[#FFFFFF] text-[#C8102E] shadow-xs">
+                              <PillarIcon className="h-6 w-6" strokeWidth={2.2} aria-hidden="true" />
+                            </div>
+                            <h3 className="mt-3 text-base font-bold text-[#0A1F44]">{pillar.title}</h3>
+                            <p className="mt-1 text-xs leading-relaxed text-slate-600">{pillar.desc}</p>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            {/* ============================================================
+            3. PDCA WORKFLOW SECTION (#pdca) — ขั้นตอนการพัฒนาผลงาน
+           ============================================================ */}
+            <section id="pdca" className="scroll-mt-24 py-6 sm:py-8">
+              <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
+                <div className="rounded-3xl border border-[#EEF2F6] bg-[#FFFFFF] px-6 py-8 shadow-[0_14px_38px_-18px_rgba(15,23,42,0.06)] sm:px-10 sm:py-10">
+                  <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12">
+                    {/* Left Title + Crimson CTA */}
+                    <div className="lg:col-span-4">
+                      <h2 className="flex items-center gap-2.5 text-2xl font-bold tracking-tight text-[#0A1F44] sm:text-[26px]">
+                        <span
+                          aria-hidden="true"
+                          className="inline-block h-6 w-1.5 -skew-x-18 rounded-xs bg-[#C8102E]"
+                        />
+                        <span>{t('ขั้นตอนการพัฒนาผลงาน', 'Project Workflow')}</span>
+                      </h2>
+                      <p className="mt-2.5 text-sm leading-relaxed text-slate-600">
+                        {t(
+                          'มาตรฐานการดำเนินงาน 4 ขั้นตอนตามวงจร PDCA',
+                          'Four structured stages following the PDCA quality cycle',
+                        )}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setPdcaExpanded((prev) => !prev)}
+                        className="mt-5 inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[#C8102E] px-5 py-2.5 text-xs font-bold text-white shadow-[0_8px_20px_-6px_rgba(200,16,46,0.55)] transition-all hover:bg-[#A60D25] active:scale-[0.98]"
+                      >
+                        <span>
+                          {pdcaExpanded
+                            ? t('ซ่อนรายละเอียดขั้นตอน', 'Hide Stage Details')
+                            : t('ดูรายละเอียดทั้งหมด', 'View All Details')}
+                        </span>
+                        <ChevronRight
+                          className={`h-4 w-4 transition-transform ${pdcaExpanded ? 'rotate-90' : ''}`}
+                          aria-hidden="true"
+                        />
+                      </button>
+                    </div>
+
+                    {/* Right 4 Circular Numbered PDCA Nodes */}
+                    <div className="lg:col-span-8">
+                      <div className="grid grid-cols-2 gap-6 sm:flex sm:items-center sm:justify-between sm:gap-2">
+                        {PDCA_NODES.map((node, idx) => {
+                          const NodeIcon = node.icon;
+                          const isSelected = pdcaExpanded && selectedPdcaStep === node.step;
+                          return (
+                            <div key={node.code} className="flex items-center justify-center sm:flex-1">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedPdcaStep(node.step);
+                                  setPdcaExpanded(true);
+                                }}
+                                className="group flex cursor-pointer flex-col items-center text-center focus:outline-none"
+                              >
+                                <div className="relative pt-2.5">
+                                  {/* Top Number Badge */}
+                                  <span
+                                    className={`absolute top-0 left-1/2 z-10 flex h-6 w-6 -translate-x-1/2 items-center justify-center rounded-full font-mono text-xs font-bold text-white shadow-xs transition-colors ${isSelected
+                                      ? 'bg-[#C8102E]'
+                                      : 'bg-[#0A1F44] group-hover:bg-[#C8102E]'
+                                      }`}
+                                  >
+                                    {node.step}
+                                  </span>
+                                  {/* Outer Circle */}
+                                  <div
+                                    className={`flex h-20 w-20 items-center justify-center rounded-full border-[2.5px] bg-white shadow-xs transition-all duration-200 sm:h-[88px] sm:w-[88px] ${isSelected
+                                      ? 'scale-105 border-[#C8102E] text-[#C8102E] shadow-md'
+                                      : 'border-[#0A1F44] text-[#0A1F44] group-hover:-translate-y-0.5 group-hover:border-[#C8102E] group-hover:text-[#C8102E]'
+                                      }`}
+                                  >
+                                    <NodeIcon className="h-8 w-8 sm:h-9 sm:w-9" strokeWidth={1.8} aria-hidden="true" />
+                                  </div>
+                                </div>
+
+                                <span className="mt-3 text-sm font-extrabold tracking-wide text-[#0A1F44]">
+                                  {node.code}
+                                </span>
+                                <span className="mt-0.5 text-xs font-medium text-slate-600">
+                                  {lang === 'en' ? node.enLabel : node.label}
+                                </span>
+                              </button>
+
+                              {idx < PDCA_NODES.length - 1 && (
+                                <ArrowRight
+                                  className="mx-1 hidden h-5 w-5 shrink-0 text-slate-400 sm:block"
+                                  aria-hidden="true"
+                                />
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Expandable PDCA Step Details */}
+                  <AnimatePresence>
+                    {pdcaExpanded && (
+                      <motion.div
+                        initial={{ opacity: 0, height: 0 }}
+                        animate={{ opacity: 1, height: 'auto' }}
+                        exit={{ opacity: 0, height: 0 }}
+                        transition={{ duration: 0.24, ease: 'easeOut' }}
+                        className="overflow-hidden"
+                      >
+                        <div className="mt-7 border-t border-[#EEF2F6] pt-6">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2.5">
+                              <span className="rounded-full bg-[#C8102E] px-3 py-1 font-mono text-xs font-bold text-white">
+                                STEP 0{activePdcaMeta.step} · {activePdcaMeta.code}
+                              </span>
+                              <h3 className="text-base font-bold text-[#0A1F44]">
+                                {lang === 'en' ? activePdcaMeta.enTitle : activePdcaMeta.title}
+                              </h3>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              {PDCA_NODES.map((n) => (
+                                <button
+                                  key={n.step}
+                                  type="button"
+                                  onClick={() => setSelectedPdcaStep(n.step)}
+                                  className={`cursor-pointer rounded-full px-3 py-1 font-mono text-[11px] font-bold transition-colors ${selectedPdcaStep === n.step
+                                    ? 'bg-[#0A1F44] text-white'
+                                    : 'bg-white text-slate-600 ring-1 ring-[#EEF2F6] hover:bg-slate-100'
+                                    }`}
+                                >
+                                  {n.code}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+
+                          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                            {activePdcaSubSteps.map((sub, i) => (
+                              <div
+                                key={sub}
+                                className="flex items-start gap-2.5 rounded-2xl border border-[#EEF2F6] bg-white p-3.5 shadow-2xs"
+                              >
+                                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-crimson-50 font-mono text-xs font-bold text-[#C8102E]">
+                                  {i + 1}
+                                </span>
+                                <p className="text-xs leading-relaxed font-medium text-slate-700">
+                                  {sub}
+                                </p>
+                              </div>
+                            ))}
+                          </div>
+
+                          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+                            <span className="inline-flex items-center gap-1.5 font-medium text-[#0A1F44]">
+                              <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-hidden="true" />
+                              {t(
+                                'ระบบควบคุมลำดับขั้นตอนทีละขั้น (Sequential Gate) พร้อมบันทึกประวัติเอกสารทุกเวอร์ชัน',
+                                'Strict sequential PDCA gate control with automatic document version history.',
+                              )}
+                            </span>
+                          </div>
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
+              </div>
+            </section>
+
+            {/* ============================================================
             4. TRACK PROJECT STATUS (#status) — เช็คสถานะผลงาน
            ============================================================ */}
-        <LandingStatusSection onPreviewFile={setPreviewTarget} />
+            <LandingStatusSection onPreviewFile={setPreviewTarget} />
 
-        {/* ============================================================
+            {/* ============================================================
             5. QUALITY REPOSITORY (#repository) — คลังผลงานคุณภาพ
            ============================================================ */}
-        <LandingRepositorySection onPreviewFile={setPreviewTarget} />
+            <LandingRepositorySection onPreviewFile={setPreviewTarget} />
 
-        {/* ============================================================
+            {/* ============================================================
             6. ANALYTICS DASHBOARD (#dashboard) — แดชบอร์ดภาพรวม
            ============================================================ */}
-        <LandingDashboardSection onJumpToSection={scrollToSection} />
+            <LandingDashboardSection onJumpToSection={scrollToSection} />
 
-        {/* ============================================================
+            {/* ============================================================
             7. AWARDS SHOWCASE (#awards) — รางวัลที่ได้รับ
            ============================================================ */}
-        <LandingAwardsSection />
+            <LandingAwardsSection />
 
-        {/* ============================================================
+            {/* ============================================================
             8. NEWS & FAQ SPLIT (#news-faq) — ข่าวสารและประกาศ + คำถามที่พบบ่อย
            ============================================================ */}
-        <LandingNewsFaqSection />
+            <LandingNewsFaqSection />
+          </div>
+        </div>
       </main>
 
       {/* ============================================================
           9. INSTITUTIONAL DEEP NAVY FOOTER (matches reference mockup)
          ============================================================ */}
-      <footer className="relative overflow-hidden bg-[#0A1D42] pt-12 pb-10 text-white">
+      <footer className="relative overflow-hidden border-t border-white/10 bg-[#0A1D42] pt-12 pb-10 text-white">
         {/* Subtle Hospital Architectural Line-Art Silhouette (Bottom Right) */}
         <svg
           aria-hidden="true"

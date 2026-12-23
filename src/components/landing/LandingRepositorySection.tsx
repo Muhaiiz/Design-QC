@@ -97,7 +97,7 @@ export function LandingRepositorySection({ onPreviewFile }: LandingRepositorySec
   const visibleProjects = showAll ? filteredProjects : filteredProjects.slice(0, 4);
 
   return (
-    <section id="repository" className="scroll-mt-24 bg-white py-14 sm:py-16">
+    <section id="repository" className="scroll-mt-24 py-14 sm:py-16">
       <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
         {/* Section Header (matches reference layout) */}
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -109,10 +109,10 @@ export function LandingRepositorySection({ onPreviewFile }: LandingRepositorySec
               />
               <span>{t('คลังผลงานคุณภาพ', 'Quality Project Repository')}</span>
             </h2>
-            <p className="mt-1.5 text-sm text-slate-500">
+            <p className="mt-1.5 text-sm text-slate-600">
               {t(
-                'รวมผลงานพัฒนาคุณภาพที่ได้รับการอนุญาตให้เผยแพร่',
-                'Curated quality improvement projects approved for hospital-wide knowledge sharing.',
+                'คลังองค์ความรู้และผลงานพัฒนาคุณภาพที่ผ่านการรับรองและอนุญาตให้เผยแพร่',
+                'Certified quality improvement projects and innovations approved for hospital-wide knowledge sharing.',
               )}
             </p>
           </div>
@@ -145,7 +145,7 @@ export function LandingRepositorySection({ onPreviewFile }: LandingRepositorySec
             <button
               type="button"
               onClick={() => setShowAll((prev) => !prev)}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-slate-300 bg-white px-4 py-1.5 text-xs font-semibold text-[#0A1F44] transition-colors hover:border-[#0A1F44] hover:bg-slate-50"
+              className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#EEF2F6] bg-[#FFFFFF] px-4 py-1.5 text-xs font-semibold text-[#0A1F44] shadow-2xs transition-colors hover:border-[#0A1F44] hover:bg-white"
             >
               <span>
                 {showAll
@@ -162,7 +162,7 @@ export function LandingRepositorySection({ onPreviewFile }: LandingRepositorySec
 
         {/* Expanded Filter Bar */}
         {showAll && (
-          <div className="mt-5 grid grid-cols-1 gap-3 rounded-2xl border border-slate-200/90 bg-slate-50/70 p-4 md:grid-cols-4">
+          <div className="mt-5 grid grid-cols-1 gap-3 rounded-2xl border border-[#EEF2F6] bg-[#FFFFFF] p-4 shadow-[0_14px_34px_-16px_rgba(15,23,42,0.05)] md:grid-cols-4">
             <div className="relative md:col-span-2">
               <Search
                 className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400"
@@ -176,13 +176,13 @@ export function LandingRepositorySection({ onPreviewFile }: LandingRepositorySec
                   'ค้นหารหัส ชื่อโครงการ หน่วยงาน หรือผู้รับผิดชอบ...',
                   'Search code, title, department, or lead...',
                 )}
-                className="h-10 w-full rounded-xl border border-slate-200 bg-white pr-3 pl-10 text-sm text-navy-950 focus:border-[#0A1F44] focus:outline-none"
+                className="h-10 w-full rounded-xl border border-[#EEF2F6] bg-white pr-3 pl-10 text-sm text-[#0A1F44] focus:border-[#0A1F44] focus:outline-none"
               />
             </div>
             <select
               value={categoryFilter}
               onChange={(e) => setCategoryFilter(e.target.value)}
-              className={`${SELECT_CLASS} h-10 py-1.5 text-xs`}
+              className={`${SELECT_CLASS} h-10 border-[#EEF2F6] bg-white py-1.5 text-xs`}
               aria-label={t('กรองประเภทผลงาน', 'Filter by category')}
             >
               <option value="all">{t('ทุกประเภทโครงการ', 'All Categories')}</option>
@@ -195,7 +195,7 @@ export function LandingRepositorySection({ onPreviewFile }: LandingRepositorySec
             <select
               value={departmentFilter}
               onChange={(e) => setDepartmentFilter(e.target.value)}
-              className={`${SELECT_CLASS} h-10 py-1.5 text-xs`}
+              className={`${SELECT_CLASS} h-10 border-[#EEF2F6] bg-white py-1.5 text-xs`}
               aria-label={t('กรองหน่วยงาน', 'Filter by department')}
             >
               <option value="all">{t('ทุกหน่วยงาน', 'All Departments')}</option>
@@ -208,9 +208,9 @@ export function LandingRepositorySection({ onPreviewFile }: LandingRepositorySec
           </div>
         )}
 
-        {/* 4-Column Clean Text Card Grid (No Cover Images) */}
+        {/* 4-Column Warm Ivory Card Grid */}
         {visibleProjects.length === 0 ? (
-          <div className="mt-7 rounded-2xl border border-slate-200 bg-slate-50/60 p-10 text-center text-sm text-slate-500">
+          <div className="mt-7 rounded-2xl border border-[#EEF2F6] bg-[#FFFFFF] p-10 text-center text-sm text-slate-500">
             {t('ไม่พบผลงานที่ตรงตามเงื่อนไขที่เลือก', 'No projects match your current filters.')}
           </div>
         ) : (
@@ -227,15 +227,20 @@ export function LandingRepositorySection({ onPreviewFile }: LandingRepositorySec
                 <article
                   key={project.id}
                   onClick={() => setSelectedProject(project)}
-                  className="group relative flex cursor-pointer flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/85 bg-white p-5 shadow-[0_6px_22px_-12px_rgba(9,24,48,0.1)] transition-all duration-200 hover:-translate-y-1 hover:border-navy-200 hover:shadow-[0_18px_36px_-14px_rgba(9,24,48,0.18)]"
+                  className="group relative flex cursor-pointer flex-col justify-between overflow-hidden rounded-2xl border border-[#DCE5F0] bg-[#FFFFFF] p-5 pt-6 shadow-[0_14px_34px_-16px_rgba(10,31,68,0.12)] transition-all duration-200 hover:-translate-y-1 hover:border-[#0A1F44]/30 hover:shadow-[0_20px_40px_-16px_rgba(10,31,68,0.18)]"
                 >
+                  {/* Deep Navy & Crimson Top Accent Bar */}
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#0A1F44] via-[#1B3A73] to-[#C8102E]"
+                  />
                   <div className="space-y-3">
                     {/* Top Row: Project Code + Year */}
                     <div className="flex items-center justify-between gap-2">
-                      <span className="rounded-md bg-navy-50 px-2.5 py-1 font-mono text-[11px] font-bold text-[#0A1F44] ring-1 ring-navy-200/60">
+                      <span className="rounded-md bg-[#0A1F44] px-2.5 py-1 font-mono text-[11px] font-bold text-white shadow-2xs">
                         {project.projectCode}
                       </span>
-                      <span className="inline-flex shrink-0 items-center gap-1 font-mono text-xs font-bold text-slate-500 tabular-nums">
+                      <span className="inline-flex shrink-0 items-center gap-1 font-mono text-xs font-bold text-[#0A1F44] tabular-nums">
                         <Calendar className="h-3.5 w-3.5 text-[#C8102E]" aria-hidden="true" />
                         <span>{yearBe}</span>
                       </span>
@@ -253,21 +258,21 @@ export function LandingRepositorySection({ onPreviewFile }: LandingRepositorySec
 
                     {/* Concise Abstract Preview */}
                     {summarySnippet && (
-                      <p className="line-clamp-2 text-xs leading-relaxed text-slate-500">
+                      <p className="line-clamp-2 text-xs leading-relaxed text-slate-600/90">
                         {summarySnippet}
                       </p>
                     )}
                   </div>
 
                   {/* Bottom Row: Category Pill + Detail Link */}
-                  <div className="mt-4 flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                  <div className="mt-4 flex items-center justify-between gap-2 border-t border-[#E6EDF5] pt-3">
                     <span
                       title={badgeLabel}
-                      className="max-w-[70%] truncate rounded-full bg-[#EBF1FA] px-3 py-1 text-[11px] font-semibold text-[#1E3A6E]"
+                      className="max-w-[70%] truncate rounded-full bg-[#0A1F44]/[0.06] px-3 py-1 text-[11px] font-semibold text-[#0A1F44] ring-1 ring-[#0A1F44]/10"
                     >
                       {badgeLabel}
                     </span>
-                    <span className="inline-flex shrink-0 items-center gap-0.5 text-xs font-bold text-[#C8102E] opacity-80 transition-all group-hover:translate-x-0.5 group-hover:opacity-100">
+                    <span className="inline-flex shrink-0 items-center gap-0.5 text-xs font-bold text-[#C8102E] transition-all group-hover:translate-x-0.5">
                       <span>{t('อ่านสรุป', 'Read')}</span>
                       <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
                     </span>
@@ -296,7 +301,7 @@ export function LandingRepositorySection({ onPreviewFile }: LandingRepositorySec
               className="max-h-[88vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white shadow-2xl"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="flex items-start justify-between gap-4 border-b border-slate-100 bg-slate-50/70 px-6 py-4">
+              <div className="flex items-start justify-between gap-4 border-b border-slate-100 bg-white px-6 py-4">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="rounded-md bg-crimson-50 px-2 py-0.5 font-mono text-xs font-bold text-[#C8102E] ring-1 ring-crimson-200/70">
@@ -339,7 +344,7 @@ export function LandingRepositorySection({ onPreviewFile }: LandingRepositorySec
                   </div>
                 )}
 
-                <div className="rounded-xl border border-slate-200/80 bg-slate-50/50 p-4 text-sm leading-relaxed text-slate-700">
+                <div className="rounded-xl border border-slate-200/80 bg-white p-4 text-sm leading-relaxed text-slate-700">
                   <p className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-[#0A1F44]">
                     <Sparkles className="h-3.5 w-3.5 text-[#C8102E]" aria-hidden="true" />
                     <span>{t('สรุปสาระสำคัญและผลลัพธ์โครงการ', 'Executive Summary & Outcomes')}</span>
