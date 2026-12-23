@@ -30,10 +30,7 @@ import { JudgeProjectDetailPage } from './pages/JudgeProjectDetailPage';
 import { LandingPage } from './pages/LandingPage';
 import { LoginPage } from './pages/LoginPage';
 import { ProfilePage } from './pages/ProfilePage';
-import { ProjectRepositoryPage } from './pages/ProjectRepositoryPage';
-import { PublicDashboardPage } from './pages/PublicDashboardPage';
 import { PublicProjectDetailPage } from './pages/PublicProjectDetailPage';
-import { PublicStatusPage } from './pages/PublicStatusPage';
 import { UserContestSubmitPage } from './pages/UserContestSubmitPage';
 import { UserDashboardPage } from './pages/UserDashboardPage';
 import { UserEditAbstractPage } from './pages/UserEditAbstractPage';
@@ -100,12 +97,12 @@ export default function App() {
         <BrowserRouter>
         <ScrollToTop />
         <Routes>
-          {/* Public Routes */}
+          {/* Public Routes (All unified into single-page LandingPage) */}
           <Route path="/" element={<LandingPage />} />
-          <Route path="/dashboard" element={<PublicDashboardPage />} />
+          <Route path="/dashboard" element={<Navigate to="/#dashboard" replace />} />
           <Route path="/projects/:id" element={<PublicProjectDetailPage />} />
-          <Route path="/status" element={<PublicStatusPage />} />
-          <Route path="/repository" element={<ProjectRepositoryPage />} />
+          <Route path="/status" element={<Navigate to="/#status" replace />} />
+          <Route path="/repository" element={<Navigate to="/#repository" replace />} />
           <Route path="/login" element={<LoginPage />} />
           <Route
             path="/profile"
