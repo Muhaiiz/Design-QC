@@ -31,6 +31,7 @@ import { LandingPage } from './pages/LandingPage';
 import { LoginPage } from './pages/LoginPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { PublicProjectDetailPage } from './pages/PublicProjectDetailPage';
+import { UserContestStatusPage } from './pages/UserContestStatusPage';
 import { UserContestSubmitPage } from './pages/UserContestSubmitPage';
 import { UserDashboardPage } from './pages/UserDashboardPage';
 import { UserEditAbstractPage } from './pages/UserEditAbstractPage';
@@ -147,6 +148,14 @@ export default function App() {
             }
           />
           <Route
+            path="/user/contest/status"
+            element={
+              <RoleRoute allowedRole="user">
+                <UserContestStatusPage />
+              </RoleRoute>
+            }
+          />
+          <Route
             path="/user/history"
             element={
               <RoleRoute allowedRole="user">
@@ -205,7 +214,7 @@ export default function App() {
           <Route
             path="/user/projects/:id/contest"
             element={
-              <RoleRoute allowedRole="user" bare>
+              <RoleRoute allowedRole="user">
                 <UserContestSubmitPage />
               </RoleRoute>
             }

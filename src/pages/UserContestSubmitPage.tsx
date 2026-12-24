@@ -1,21 +1,16 @@
 import {
-  AlertCircle,
   Award,
-  Building2,
   CheckCircle2,
+  ChevronDown,
   Clock,
-  ExternalLink,
-  Eye,
   FileEdit,
-  Globe,
-  LayoutDashboard,
   Plus,
   Search,
   Send,
   Trophy,
   X,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   DeadlineChip,
@@ -42,27 +37,22 @@ import {
   type VenueScope,
   type VenueStatus,
 } from '../utils/contestVenues';
-import { formatThaiDateTime } from '../utils/workflowEngine';
-
-type UserContestTab = 'overview' | 'internal' | 'external' | 'submissions';
+import { computeEvaluationSummary, formatThaiDateTime } from '../utils/workflowEngine';
 
 export function UserContestSubmitPage() {
   const { id: routeProjectId } = useParams<{ id?: string }>();
   const navigate = useNavigate();
   const { lang, t } = useLanguage();
-  const { currentUser, projects, submitProjectToContest } = useQuality();
+  const { currentUser, projects, evaluationConfig, submitProjectToContest } = useQuality();
 
   const [venues] = useState<ContestVenue[]>(() => loadContestVenues());
   const [allSubmissions, setAllSubmissions] = useState<ContestSubmission[]>(() =>
     loadContestSubmissions(),
   );
 
-  const [activeTab, setActiveTab] = useState<UserContestTab>(
-    routeProjectId ? 'internal' : 'overview',
-  );
   const [search, setSearch] = useState('');
+  const [venueScopeFilter, setVenueScopeFilter] = useState<'all' | VenueScope>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | VenueStatus>('all');
-  const [subScopeFilter, setSubScopeFilter] = useState<'all' | VenueScope>('all');
 
   // Modals
   const [detailVenue, setDetailVenue] = useState<ContestVenue | null>(null);
@@ -75,6 +65,12 @@ export function UserContestSubmitPage() {
   } | null>(null);
   const [viewSubmission, setViewSubmission] = useState<ContestSubmission | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(null), 4000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
 
   const myProjects = useMemo(() => {
     if (!currentUser) return [];
@@ -128,6 +124,24 @@ export function UserContestSubmitPage() {
     setNotice(message);
   };
 
+  const eligibleProjects = useMemo(() => {
+    return myProjects.filter((p) => {
+      if (p.status !== 'Closed') return false;
+      const summary = p.evaluationSummary ?? computeEvaluationSummary(p, evaluationConfig);
+      return Boolean(summary?.contestEligible);
+    });
+  }, [myProjects, evaluationConfig]);
+
+  const eligibleProjectIds = useMemo(
+    () => new Set(eligibleProjects.map((p) => p.id)),
+    [eligibleProjects],
+  );
+
+  const openVenues = useMemo(
+    () => venues.filter((v) => v.status === 'open'),
+    [venues],
+  );
+
   const kpi = useMemo(() => {
     const inProgress = mySubmissions.filter((s) => s.submissionStatus === 'draft').length;
     const waitingResults = mySubmissions.filter(
@@ -135,52 +149,40 @@ export function UserContestSubmitPage() {
     ).length;
     const awarded = mySubmissions.filter((s) => s.resultStatus === 'awarded').length;
     return {
-      totalVenues: venues.length,
+      openCount: openVenues.length,
+      openInternalCount: openVenues.filter((v) => v.scope === 'internal').length,
+      openExternalCount: openVenues.filter((v) => v.scope === 'external').length,
       inProgress,
       waitingResults,
       awarded,
     };
-  }, [venues, mySubmissions]);
-
-  const openVenues = useMemo(
-    () => venues.filter((v) => v.status === 'open'),
-    [venues],
-  );
-
-  const urgentDeadlines = useMemo(() => {
-    return openVenues
-      .filter((v) => {
-        const d = getDaysRemaining(v.closeDate);
-        return d !== null && d >= 0 && d <= 30;
-      })
-      .sort(
-        (a, b) => (getDaysRemaining(a.closeDate) ?? 999) - (getDaysRemaining(b.closeDate) ?? 999),
-      );
-  }, [openVenues]);
+  }, [openVenues, mySubmissions]);
 
   const activeDrafts = useMemo(
     () => mySubmissions.filter((s) => s.submissionStatus === 'draft'),
     [mySubmissions],
   );
 
-  const internalVenues = useMemo(
-    () => venues.filter((v) => v.scope === 'internal'),
+  const sortVenuesByPriority = (list: ContestVenue[]) => {
+    const statusOrder: Record<VenueStatus, number> = { open: 0, upcoming: 1, closed: 2 };
+    return [...list].sort((a, b) => {
+      const statusDiff = statusOrder[a.status] - statusOrder[b.status];
+      if (statusDiff !== 0) return statusDiff;
+      const dA = getDaysRemaining(a.closeDate) ?? 9999;
+      const dB = getDaysRemaining(b.closeDate) ?? 9999;
+      return dA - dB;
+    });
+  };
+
+  const sortedAllVenues = useMemo(
+    () => sortVenuesByPriority(venues),
     [venues],
   );
 
-  const externalVenues = useMemo(
-    () => venues.filter((v) => v.scope === 'external'),
-    [venues],
-  );
-
-  const mySelfAddedExternalSubmissions = useMemo(
-    () => mySubmissions.filter((s) => s.isUserExternalVenue),
-    [mySubmissions],
-  );
-
-  const filterVenueList = (list: ContestVenue[]) => {
+  const visibleVenues = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return list.filter((v) => {
+    return sortedAllVenues.filter((v) => {
+      if (venueScopeFilter !== 'all' && v.scope !== venueScopeFilter) return false;
       if (statusFilter !== 'all' && v.status !== statusFilter) return false;
       if (!q) return true;
       return (
@@ -189,31 +191,7 @@ export function UserContestSubmitPage() {
         v.description.toLowerCase().includes(q)
       );
     });
-  };
-
-  const visibleInternalVenues = useMemo(
-    () => filterVenueList(internalVenues),
-    [internalVenues, search, statusFilter],
-  );
-
-  const visibleExternalVenues = useMemo(
-    () => filterVenueList(externalVenues),
-    [externalVenues, search, statusFilter],
-  );
-
-  const visibleSubmissions = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return mySubmissions.filter((s) => {
-      if (subScopeFilter !== 'all' && s.venueScope !== subScopeFilter) return false;
-      if (!q) return true;
-      return (
-        s.projectTitle.toLowerCase().includes(q) ||
-        s.projectCode.toLowerCase().includes(q) ||
-        s.venueTitle.toLowerCase().includes(q) ||
-        s.venueOrganizer.toLowerCase().includes(q)
-      );
-    });
-  }, [mySubmissions, subScopeFilter, search]);
+  }, [sortedAllVenues, venueScopeFilter, statusFilter, search]);
 
   const handleOpenVenueForm = (venue: ContestVenue) => {
     setDetailVenue(null);
@@ -238,8 +216,26 @@ export function UserContestSubmitPage() {
 
   const renderVenueRowCard = (venue: ContestVenue) => {
     const existingSub = mySubmissions.find((s) => s.venueId === venue.id);
+    const isDraft = existingSub?.submissionStatus === 'draft';
+    const isAlreadySubmitted = Boolean(existingSub && existingSub.submissionStatus !== 'draft');
     const canApply = venue.status === 'open';
     const isInternal = venue.scope === 'internal';
+
+    const handlePrimaryAction = () => {
+      if (isDraft && existingSub) {
+        handleResumeDraft(existingSub);
+        return;
+      }
+      if (isAlreadySubmitted && existingSub) {
+        if (venue.scope === 'external') {
+          setExternalModalContext({ existing: existingSub });
+        } else {
+          setViewSubmission(existingSub);
+        }
+        return;
+      }
+      handleOpenVenueForm(venue);
+    };
 
     return (
       <div
@@ -255,7 +251,13 @@ export function UserContestSubmitPage() {
             </h3>
             <VenueStatusBadge status={venue.status} />
             {canApply && <DeadlineChip closeDate={venue.closeDate} />}
-            {existingSub && <SubmissionStatusBadge status={existingSub.submissionStatus} />}
+            {isDraft && <SubmissionStatusBadge status="draft" />}
+            {isAlreadySubmitted && existingSub && (
+              <ResultStatusBadge
+                status={existingSub.resultStatus}
+                awardTitle={existingSub.awardTitle}
+              />
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
@@ -267,7 +269,7 @@ export function UserContestSubmitPage() {
                 className={`h-1.5 w-1.5 rounded-full ${isInternal ? 'bg-navy-600' : 'bg-crimson-500'
                   }`}
               />
-              {isInternal ? t('ภายใน', 'Internal') : t('ภายนอก', 'External')}
+              {isInternal ? t('ภายใน รพ.', 'Internal') : t('ภายนอก รพ.', 'External')}
             </span>
             <span className="text-slate-300">·</span>
             <span className="truncate">{venue.organizer}</span>
@@ -275,41 +277,115 @@ export function UserContestSubmitPage() {
             <span className="whitespace-nowrap">
               {t('ปิดรับ', 'Closes')} {formatContestDate(venue.closeDate, lang)}
             </span>
+            {venue.announceDate && (
+              <>
+                <span className="text-slate-300">·</span>
+                <span className="whitespace-nowrap">
+                  {t('ประกาศผล', 'Announces')} {formatContestDate(venue.announceDate, lang)}
+                </span>
+              </>
+            )}
             <span className="text-slate-300">·</span>
-            <span className="whitespace-nowrap">
+            <span className="whitespace-nowrap font-medium text-slate-600">
               {t(
-                `Template ${venue.templateFields.length}/${venue.templateDocs.length}`,
-                `Template ${venue.templateFields.length}/${venue.templateDocs.length}`,
+                `กรอก ${venue.templateFields.length} หัวข้อ · แนบ ${venue.templateDocs.length} ไฟล์`,
+                `${venue.templateFields.length} fields · ${venue.templateDocs.length} files`,
               )}
             </span>
           </div>
+
+          {venue.conditions && (
+            <p className="truncate text-[11px] text-slate-500">
+              <span className="font-semibold text-slate-600">
+                {t('เงื่อนไข:', 'Eligibility:')}
+              </span>{' '}
+              {venue.conditions}
+            </p>
+          )}
         </div>
 
-        {/* Right: Clean Actions */}
+        {/* Right: Clean Actions (Primary left, subtle Details on far right) */}
         <div
           className="flex shrink-0 items-center justify-end gap-2"
           onClick={(e) => e.stopPropagation()}
         >
           <button
             type="button"
+            disabled={!canApply && !isDraft && !isAlreadySubmitted}
+            onClick={handlePrimaryAction}
+            className={`${
+              isDraft
+                ? BTN.primarySm
+                : isAlreadySubmitted
+                  ? isInternal
+                    ? BTN.secondarySm
+                    : BTN.emeraldSm
+                  : canApply
+                    ? BTN.primarySm
+                    : BTN.secondarySm
+            } sm:min-w-[88px] justify-center`}
+          >
+            {isDraft
+              ? t('กรอกต่อ', 'Resume')
+              : isAlreadySubmitted
+                ? isInternal
+                  ? t('ส่งแล้ว', 'Submitted')
+                  : t('อัปเดตผล', 'Update')
+                : canApply
+                  ? t('ส่ง', 'Submit')
+                  : venue.status === 'upcoming'
+                    ? t('เร็วๆ นี้', 'Soon')
+                    : t('ปิดรับแล้ว', 'Closed')}
+          </button>
+
+          <button
+            type="button"
             onClick={() => setDetailVenue(venue)}
-            className={BTN.secondarySm}
+            className="inline-flex min-h-[34px] shrink-0 cursor-pointer items-center justify-center rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-500 transition-colors hover:bg-slate-100 hover:text-navy-900"
           >
             {t('รายละเอียด', 'Details')}
           </button>
+        </div>
+      </div>
+    );
+  };
+
+  const renderDraftResumeBanner = () => {
+    if (activeDrafts.length === 0) return null;
+
+    return (
+      <div className="flex flex-col gap-2.5 rounded-xl border border-amber-200 bg-amber-50/80 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex min-w-0 items-start gap-2.5">
+          <FileEdit className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
+          <div className="min-w-0 text-xs">
+            <p className="font-bold text-amber-950">
+              {t(
+                `คุณมีแบบร่างที่กรอกค้างไว้ (${activeDrafts.length} รายการ)`,
+                `You have ${activeDrafts.length} draft(s) in progress`,
+              )}
+            </p>
+            <p className="mt-0.5 truncate text-amber-900">
+              <span className="font-mono font-bold">{activeDrafts[0].projectCode}</span> ·{' '}
+              {activeDrafts[0].projectTitle} — {activeDrafts[0].venueTitle}
+            </p>
+          </div>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          {activeDrafts.length > 1 && (
+            <button
+              type="button"
+              onClick={() => navigate('/user/contest/status?filter=draft')}
+              className={BTN.secondarySm}
+            >
+              {t('ดูทั้งหมด', 'View All')}
+            </button>
+          )}
           <button
             type="button"
-            disabled={!canApply}
-            onClick={() => handleOpenVenueForm(venue)}
-            className={canApply ? BTN.primarySm : BTN.secondarySm}
+            onClick={() => handleResumeDraft(activeDrafts[0])}
+            className={BTN.primarySm}
           >
-            {existingSub?.submissionStatus === 'draft'
-              ? t('กรอกต่อ', 'Continue')
-              : canApply
-                ? t('ส่งผลงาน', 'Submit')
-                : venue.status === 'upcoming'
-                  ? t('เร็วๆ นี้', 'Soon')
-                  : t('ปิดรับแล้ว', 'Closed')}
+            {t('กรอกต่อ', 'Resume Draft')}
           </button>
         </div>
       </div>
@@ -322,7 +398,7 @@ export function UserContestSubmitPage() {
     <div className="space-y-5">
       <PageBackTop />
 
-      {/* Clean Executive Header (Matches Admin) */}
+      {/* Clean Executive Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-xs font-semibold text-crimson-600">
@@ -341,11 +417,14 @@ export function UserContestSubmitPage() {
 
         <button
           type="button"
-          onClick={() => setExternalModalContext({ existing: null })}
-          className={BTN.primary}
+          onClick={() => navigate('/user/contest/status')}
+          className={BTN.violet}
         >
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          <span>{t('เพิ่มเวทีประกวดภายนอกเอง', 'Add External Contest')}</span>
+          <Send className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{t('ติดตามสถานะ', 'Track Status')}</span>
+          <span className="rounded-full bg-white/20 px-2 py-0.5 font-mono text-[11px] font-bold text-white">
+            {mySubmissions.length}
+          </span>
         </button>
       </div>
 
@@ -371,19 +450,28 @@ export function UserContestSubmitPage() {
         </div>
       )}
 
-      {/* Row 1: 4 Separate Rounded KPI Cards (Exact Admin Style) */}
+      {/* Row 1: 4 Separate Rounded KPI Cards */}
       <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
         <button
           type="button"
-          onClick={() => setActiveTab('internal')}
+          onClick={() => {
+            setStatusFilter('open');
+            setVenueScopeFilter('all');
+          }}
           className={`${CARD_CLASS} flex cursor-pointer items-center justify-between p-4 text-left transition-colors hover:border-navy-300`}
         >
           <div>
             <p className="text-xs font-medium text-slate-500">
-              {t('เวทีประกวดทั้งหมด', 'Total Venues')}
+              {t('เวทีที่เปิดรับสมัคร', 'Open Venues')}
             </p>
             <p className="mt-1 font-mono text-2xl font-bold text-navy-950 tabular-nums">
-              {kpi.totalVenues}
+              {kpi.openCount}
+            </p>
+            <p className="mt-0.5 text-[11px] text-slate-400">
+              {t(
+                `ภายใน ${kpi.openInternalCount} · ภายนอก ${kpi.openExternalCount}`,
+                `Internal ${kpi.openInternalCount} · External ${kpi.openExternalCount}`,
+              )}
             </p>
           </div>
           <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-navy-50 text-navy-700">
@@ -393,12 +481,12 @@ export function UserContestSubmitPage() {
 
         <button
           type="button"
-          onClick={() => setActiveTab('submissions')}
+          onClick={() => navigate('/user/contest/status?filter=draft')}
           className={`${CARD_CLASS} flex cursor-pointer items-center justify-between p-4 text-left transition-colors hover:border-navy-300`}
         >
           <div>
             <p className="text-xs font-medium text-slate-500">
-              {t('กำลังดำเนินการส่ง', 'In Progress')}
+              {t('ร่างที่กรอกค้างไว้', 'Saved Drafts')}
             </p>
             <p className="mt-1 font-mono text-2xl font-bold text-amber-700 tabular-nums">
               {kpi.inProgress}
@@ -411,12 +499,12 @@ export function UserContestSubmitPage() {
 
         <button
           type="button"
-          onClick={() => setActiveTab('submissions')}
+          onClick={() => navigate('/user/contest/status?filter=pending')}
           className={`${CARD_CLASS} flex cursor-pointer items-center justify-between p-4 text-left transition-colors hover:border-navy-300`}
         >
           <div>
             <p className="text-xs font-medium text-slate-500">
-              {t('รอประกาศผล', 'Awaiting Results')}
+              {t('ส่งแล้ว / รอประกาศผล', 'Awaiting Results')}
             </p>
             <p className="mt-1 font-mono text-2xl font-bold text-navy-900 tabular-nums">
               {kpi.waitingResults}
@@ -429,7 +517,7 @@ export function UserContestSubmitPage() {
 
         <button
           type="button"
-          onClick={() => setActiveTab('submissions')}
+          onClick={() => navigate('/user/contest/status?filter=awarded')}
           className={`${CARD_CLASS} flex cursor-pointer items-center justify-between p-4 text-left transition-colors hover:border-navy-300`}
         >
           <div>
@@ -445,6 +533,8 @@ export function UserContestSubmitPage() {
           </span>
         </button>
       </div>
+
+      {renderDraftResumeBanner()}
 
       {notice && (
         <div
@@ -465,540 +555,82 @@ export function UserContestSubmitPage() {
         </div>
       )}
 
-      {/* Row 2: Sleek Unified Segmented Control (Matches Admin) */}
-      <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-navy-200/80 bg-white p-1.5 shadow-[0_1px_2px_rgba(9,24,48,0.03)] lg:grid-cols-4">
-        {(
-          [
-            {
-              id: 'overview',
-              label: t('ภาพรวม', 'Overview'),
-              icon: LayoutDashboard,
-              count: null,
-            },
-            {
-              id: 'internal',
-              label: t('เวทีภายใน', 'Internal'),
-              icon: Building2,
-              count: internalVenues.length,
-            },
-            {
-              id: 'external',
-              label: t('เวทีภายนอก', 'External'),
-              icon: Globe,
-              count: externalVenues.length,
-            },
-            {
-              id: 'submissions',
-              label: t('ผลงานที่ส่งแล้ว', 'My Submissions'),
-              icon: Send,
-              count: mySubmissions.length,
-            },
-          ] as const
-        ).map((tab) => {
-          const Icon = tab.icon;
-          const active = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setActiveTab(tab.id)}
-              className={`flex cursor-pointer items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-semibold transition-all sm:text-sm ${active
-                ? 'bg-navy-900 text-white shadow-xs'
-                : 'text-slate-600 hover:bg-navy-50/70 hover:text-navy-950'
-                }`}
-            >
-              <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span className="truncate">{tab.label}</span>
-              {tab.count !== null && (
-                <span
-                  className={`rounded-full px-2 py-0.5 font-mono text-[11px] font-bold ${active ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
-                    }`}
-                >
-                  {tab.count}
-                </span>
+      {/* Row 2: Unified Soft-Tinted Main Container */}
+      <div className="space-y-3.5 rounded-2xl border border-navy-200/80 bg-slate-100/70 p-4 sm:p-5">
+        {/* Single Clean Toolbar: Search + Scope Filter + Status Filter + Add External Button */}
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+          <div className="relative flex-1">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={t(
+                'ค้นหาชื่อเวทีประกวด หรือหน่วยงานผู้จัด...',
+                'Search contest venues or organizers...',
               )}
+              className={`${INPUT_CLASS} h-10 bg-white py-0 pl-10 pr-3.5 text-xs sm:text-sm`}
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
+            <div className="relative">
+              <select
+                value={venueScopeFilter}
+                onChange={(e) => setVenueScopeFilter(e.target.value as 'all' | VenueScope)}
+                aria-label={t('ประเภทเวที', 'Venue Scope')}
+                className={`${SELECT_CLASS} h-10 cursor-pointer appearance-none bg-white py-0 pl-3.5 pr-9 text-xs font-semibold sm:text-sm`}
+              >
+                <option value="all">{t('ทั้งหมด', 'All')}</option>
+                <option value="internal">{t('ภายใน', 'Internal')}</option>
+                <option value="external">{t('ภายนอก', 'External')}</option>
+              </select>
+              <ChevronDown
+                className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+                aria-hidden="true"
+              />
+            </div>
+
+            <div className="relative">
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value as 'all' | VenueStatus)}
+                aria-label={t('สถานะรับสมัคร', 'Venue Status')}
+                className={`${SELECT_CLASS} h-10 cursor-pointer appearance-none bg-white py-0 pl-3.5 pr-9 text-xs font-medium sm:text-sm`}
+              >
+                <option value="all">{t('ทุกสถานะ', 'All Statuses')}</option>
+                <option value="open">{t('เปิดรับสมัคร', 'Open')}</option>
+                <option value="upcoming">{t('เร็วๆ นี้', 'Upcoming')}</option>
+                <option value="closed">{t('ปิดรับแล้ว', 'Closed')}</option>
+              </select>
+              <ChevronDown
+                className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+                aria-hidden="true"
+              />
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setExternalModalContext({ existing: null })}
+              title={t(
+                'บันทึกการส่งประกวดเวทีภายนอกที่ไม่มีในรายการ',
+                'Record an unlisted external contest submission',
+              )}
+              className={`${BTN.secondary} h-10 py-0 text-xs sm:text-sm`}
+            >
+              <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span className="hidden sm:inline">{t('ส่งเวทีเอง', 'Add External')}</span>
             </button>
-          );
-        })}
-      </div>
-
-      {/* Row 3: Spacious Soft-Tinted Container Holding Clean White Cards (Matches Admin) */}
-      <div className="space-y-4 rounded-2xl border border-navy-200/80 bg-slate-100/70 p-4 sm:p-5">
-        {/* TAB 1: OVERVIEW */}
-        {activeTab === 'overview' && (
-          <div className="space-y-5">
-            <div className="grid gap-4 lg:grid-cols-12">
-              {/* Upcoming Deadlines */}
-              <div className="rounded-xl border border-navy-200/70 bg-white p-4 lg:col-span-7">
-                <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
-                  <div className="flex items-center gap-2">
-                    <AlertCircle className="h-4 w-4 text-crimson-600" aria-hidden="true" />
-                    <h2 className="text-sm font-bold text-navy-950">
-                      {t('ใกล้ถึงกำหนดส่ง', 'Upcoming Deadlines')}
-                    </h2>
-                  </div>
-                  <span className="font-mono text-xs font-bold text-crimson-600">
-                    {urgentDeadlines.length}
-                  </span>
-                </div>
-
-                {urgentDeadlines.length === 0 ? (
-                  <p className="py-6 text-center text-xs text-slate-500">
-                    {t('ไม่มีเวทีที่ใกล้ปิดรับสมัครใน 30 วันนี้', 'No deadlines within 30 days.')}
-                  </p>
-                ) : (
-                  <div className="mt-2 divide-y divide-slate-100">
-                    {urgentDeadlines.map((venue) => (
-                      <div
-                        key={venue.id}
-                        className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between"
-                      >
-                        <div className="min-w-0 space-y-1">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <ScopeBadge scope={venue.scope} />
-                            <DeadlineChip closeDate={venue.closeDate} />
-                          </div>
-                          <p className="truncate text-sm font-bold text-navy-950">{venue.title}</p>
-                          <p className="truncate text-xs text-slate-500">
-                            {t('ปิดรับ', 'Closes')} {formatContestDate(venue.closeDate, lang)} ·{' '}
-                            {venue.organizer}
-                          </p>
-                        </div>
-                        <div className="flex shrink-0 items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => setDetailVenue(venue)}
-                            className={BTN.secondarySm}
-                          >
-                            {t('รายละเอียด', 'Details')}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleOpenVenueForm(venue)}
-                            className={BTN.primarySm}
-                          >
-                            {t('ส่งผลงาน', 'Submit')}
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* Active Drafts */}
-              <div className="rounded-xl border border-navy-200/70 bg-white p-4 lg:col-span-5">
-                <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
-                  <div className="flex items-center gap-2">
-                    <FileEdit className="h-4 w-4 text-amber-600" aria-hidden="true" />
-                    <h2 className="text-sm font-bold text-navy-950">
-                      {t('กำลังดำเนินการส่ง (ฉบับร่าง)', 'Drafts In Progress')}
-                    </h2>
-                  </div>
-                  <span className="font-mono text-xs font-bold text-amber-700">
-                    {activeDrafts.length}
-                  </span>
-                </div>
-
-                {activeDrafts.length === 0 ? (
-                  <p className="py-6 text-center text-xs text-slate-500">
-                    {t('ไม่มีแบบร่างที่ค้างอยู่', 'No drafts in progress.')}
-                  </p>
-                ) : (
-                  <div className="mt-3 space-y-2.5">
-                    {activeDrafts.map((draft) => (
-                      <div
-                        key={draft.id}
-                        className="rounded-xl border border-amber-200/80 bg-amber-50/40 p-3.5"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <ScopeBadge scope={draft.venueScope} />
-                          <SubmissionStatusBadge status="draft" />
-                        </div>
-                        <p className="mt-2 truncate text-xs font-bold text-navy-950">
-                          {draft.projectCode} · {draft.projectTitle}
-                        </p>
-                        <p className="mt-0.5 truncate text-[11px] text-slate-600">
-                          {draft.venueTitle}
-                        </p>
-                        <div className="mt-3 flex items-center justify-between gap-2">
-                          <span className="text-[11px] text-slate-500">
-                            {formatThaiDateTime(draft.updatedAt, lang)}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => handleResumeDraft(draft)}
-                            className={BTN.primarySm}
-                          >
-                            {t('กรอกต่อ', 'Continue')}
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Open Venues List */}
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between px-1">
-                <h2 className="text-sm font-bold text-navy-950">
-                  {t(
-                    `เวทีประกวดที่เปิดรับสมัคร (${openVenues.length})`,
-                    `Open Contest Venues (${openVenues.length})`,
-                  )}
-                </h2>
-              </div>
-              <div className="space-y-2.5">
-                {openVenues.map((venue) => renderVenueRowCard(venue))}
-              </div>
-            </div>
           </div>
-        )}
+        </div>
 
-        {/* TAB 2: INTERNAL CONTESTS */}
-        {activeTab === 'internal' && (
-          <div className="space-y-3.5">
-            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-              <select
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value as 'all' | VenueStatus)}
-                className={`${SELECT_CLASS} self-start py-1.5 text-xs`}
-              >
-                <option value="all">{t('ทุกสถานะเวที', 'All Statuses')}</option>
-                <option value="open">{t('เปิดรับสมัคร', 'Open')}</option>
-                <option value="upcoming">{t('เร็วๆ นี้', 'Upcoming')}</option>
-                <option value="closed">{t('ปิดรับสมัคร', 'Closed')}</option>
-              </select>
-
-              <div className="relative w-full sm:w-72">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-                <input
-                  type="text"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder={t('ค้นหาเวทีภายใน...', 'Search internal venues...')}
-                  className={`${INPUT_CLASS} py-1.5 pl-8.5 text-xs`}
-                />
-              </div>
-            </div>
-
-            {visibleInternalVenues.length === 0 ? (
-              <div className="rounded-xl border border-navy-200/70 bg-white p-10 text-center text-sm text-slate-500">
-                {t('ไม่พบเวทีประกวดภายในที่ตรงกับการค้นหา', 'No internal venues match your filter.')}
-              </div>
-            ) : (
-              <div className="space-y-2.5">
-                {visibleInternalVenues.map((venue) => renderVenueRowCard(venue))}
-              </div>
-            )}
+        {visibleVenues.length === 0 ? (
+          <div className="rounded-xl border border-navy-200/70 bg-white p-10 text-center text-sm text-slate-500">
+            {t('ไม่พบเวทีประกวดที่ตรงกับการค้นหา', 'No contest venues match your filter.')}
           </div>
-        )}
-
-        {/* TAB 3: EXTERNAL CONTESTS */}
-        {activeTab === 'external' && (
-          <div className="space-y-4">
-            {/* Distinct External Contest Callout */}
-            <div className="flex flex-col gap-3 rounded-xl border border-crimson-200 bg-white p-4 lg:flex-row lg:items-center lg:justify-between">
-              <div className="flex items-start gap-3">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-crimson-50 text-crimson-600">
-                  <Globe className="h-4.5 w-4.5" aria-hidden="true" />
-                </span>
-                <div className="space-y-0.5">
-                  <p className="text-xs font-bold text-navy-950">
-                    {t('การส่งประกวดเวทีภายนอก (External Contest)', 'External Contest Workflow')}
-                  </p>
-                  <p className="text-xs text-slate-600">
-                    {t(
-                      'สมัครผ่านเว็บไซต์ของผู้จัดภายนอก แล้วกลับมาบันทึกข้อมูล แนบหลักฐานการส่ง และอัปเดตผลรางวัลในระบบ BPK — หากไม่มีเวทีในรายการสามารถเพิ่มเองได้ทันที',
-                      'Submit on the external portal, then record your entry, proof, and results in BPK. You can also add unlisted external contests yourself.',
-                    )}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setExternalModalContext({ existing: null })}
-                className={`${BTN.secondarySm} shrink-0`}
-              >
-                <Plus className="h-3.5 w-3.5" />
-                <span>{t('เพิ่มเวทีภายนอกเอง', 'Add External')}</span>
-              </button>
-            </div>
-
-            {/* Filter & Search */}
-            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-              <select
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value as 'all' | VenueStatus)}
-                className={`${SELECT_CLASS} self-start py-1.5 text-xs`}
-              >
-                <option value="all">{t('ทุกสถานะเวที', 'All Statuses')}</option>
-                <option value="open">{t('เปิดรับสมัคร', 'Open')}</option>
-                <option value="upcoming">{t('เร็วๆ นี้', 'Upcoming')}</option>
-                <option value="closed">{t('ปิดรับสมัคร', 'Closed')}</option>
-              </select>
-
-              <div className="relative w-full sm:w-72">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-                <input
-                  type="text"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder={t('ค้นหาเวทีภายนอก...', 'Search external venues...')}
-                  className={`${INPUT_CLASS} py-1.5 pl-8.5 text-xs`}
-                />
-              </div>
-            </div>
-
-            {visibleExternalVenues.length === 0 ? (
-              <div className="rounded-xl border border-navy-200/70 bg-white p-10 text-center text-sm text-slate-500">
-                {t('ไม่พบเวทีประกวดภายนอกที่ตรงกับการค้นหา', 'No external venues match your filter.')}
-              </div>
-            ) : (
-              <div className="space-y-2.5">
-                {visibleExternalVenues.map((venue) => renderVenueRowCard(venue))}
-              </div>
-            )}
-
-            {/* Self-Added External Entries */}
-            {mySelfAddedExternalSubmissions.length > 0 && (
-              <div className="space-y-2.5 pt-2">
-                <p className="px-1 text-xs font-bold text-navy-900">
-                  {t(
-                    `เวทีภายนอกที่คุณเพิ่มด้วยตนเอง (${mySelfAddedExternalSubmissions.length})`,
-                    `Your Self-Added External Contests (${mySelfAddedExternalSubmissions.length})`,
-                  )}
-                </p>
-                {mySelfAddedExternalSubmissions.map((sub) => (
-                  <div
-                    key={sub.id}
-                    className="flex flex-col gap-3 rounded-xl border border-navy-200/70 bg-white px-5 py-4 sm:flex-row sm:items-center sm:justify-between"
-                  >
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h4 className="truncate text-sm font-bold text-navy-950">
-                          {sub.venueTitle}
-                        </h4>
-                        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
-                          {t('เพิ่มเอง', 'Self-Added')}
-                        </span>
-                      </div>
-                      <p className="truncate text-xs text-slate-500">
-                        {sub.venueOrganizer} ·{' '}
-                        <strong className="text-navy-900">{sub.projectCode}</strong> {sub.projectTitle}
-                      </p>
-                      {sub.awardTitle && (
-                        <p className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700">
-                          <Award className="h-3.5 w-3.5" />
-                          <span>{sub.awardTitle}</span>
-                        </p>
-                      )}
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2.5">
-                      <ResultStatusBadge
-                        status={sub.resultStatus}
-                        awardTitle={sub.awardTitle}
-                      />
-                      {sub.venueWebsiteUrl && (
-                        <a
-                          href={sub.venueWebsiteUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-navy-900"
-                          title={t('เปิดเว็บไซต์เวที', 'Open Portal')}
-                        >
-                          <ExternalLink className="h-4 w-4" />
-                        </a>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => setExternalModalContext({ existing: sub })}
-                        className={BTN.secondarySm}
-                      >
-                        {t('อัปเดตผล', 'Update')}
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* TAB 4: MY SUBMISSIONS (Clean Wide White Row Cards — Matches Admin) */}
-        {activeTab === 'submissions' && (
-          <div className="space-y-3.5">
-            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-              <div className="inline-flex items-center gap-1 self-start rounded-xl border border-navy-200/70 bg-white p-1">
-                <button
-                  type="button"
-                  onClick={() => setSubScopeFilter('all')}
-                  className={`cursor-pointer rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${subScopeFilter === 'all'
-                    ? 'bg-navy-900 text-white'
-                    : 'text-slate-600 hover:text-navy-950'
-                    }`}
-                >
-                  {t(`ทั้งหมด (${mySubmissions.length})`, `All (${mySubmissions.length})`)}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSubScopeFilter('internal')}
-                  className={`cursor-pointer rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${subScopeFilter === 'internal'
-                    ? 'bg-navy-900 text-white'
-                    : 'text-slate-600 hover:text-navy-950'
-                    }`}
-                >
-                  {t('ภายใน', 'Internal')}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSubScopeFilter('external')}
-                  className={`cursor-pointer rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${subScopeFilter === 'external'
-                    ? 'bg-navy-900 text-white'
-                    : 'text-slate-600 hover:text-navy-950'
-                    }`}
-                >
-                  {t('ภายนอก', 'External')}
-                </button>
-              </div>
-
-              <div className="relative w-full sm:w-72">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-                <input
-                  type="text"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder={t('ค้นหาโครงการ หรือชื่อเวที...', 'Search project or venue...')}
-                  className={`${INPUT_CLASS} py-1.5 pl-8.5 text-xs`}
-                />
-              </div>
-            </div>
-
-            {visibleSubmissions.length === 0 ? (
-              <div className="rounded-xl border border-navy-200/70 bg-white p-10 text-center">
-                <p className="text-sm text-slate-500">
-                  {t('ยังไม่มีรายการผลงานที่ส่งประกวด', 'No contest submissions yet.')}
-                </p>
-                <div className="mt-4 flex flex-wrap justify-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('internal')}
-                    className={BTN.primarySm}
-                  >
-                    {t('เลือกเวทีภายใน', 'Browse Internal')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setExternalModalContext({ existing: null })}
-                    className={BTN.secondarySm}
-                  >
-                    {t('เพิ่มเวทีภายนอกเอง', 'Add External')}
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-2.5">
-                {visibleSubmissions.map((sub) => {
-                  const isInternal = sub.venueScope === 'internal';
-                  return (
-                    <div
-                      key={sub.id}
-                      className="flex flex-col gap-3 rounded-xl border border-navy-200/70 bg-white px-5 py-4 shadow-[0_1px_2px_rgba(9,24,48,0.03)] transition-colors hover:border-navy-300 sm:flex-row sm:items-center sm:justify-between"
-                    >
-                      <div className="min-w-0 flex-1 space-y-1.5">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="shrink-0 whitespace-nowrap rounded bg-navy-100 px-1.5 py-0.5 font-mono text-[11px] font-bold text-navy-800">
-                            {sub.projectCode}
-                          </span>
-                          <p className="min-w-0 truncate text-sm font-bold text-navy-950">
-                            {sub.projectTitle}
-                          </p>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
-                          <span
-                            className={`inline-flex items-center gap-1 font-semibold ${isInternal ? 'text-navy-700' : 'text-crimson-600'
-                              }`}
-                          >
-                            <span
-                              className={`h-1.5 w-1.5 rounded-full ${isInternal ? 'bg-navy-600' : 'bg-crimson-500'
-                                }`}
-                            />
-                            {isInternal ? t('ภายใน', 'Internal') : t('ภายนอก', 'External')}
-                          </span>
-                          <span className="text-slate-300">·</span>
-                          <span className="truncate font-medium text-navy-900">
-                            {sub.venueTitle}
-                          </span>
-                          <span className="text-slate-300">·</span>
-                          <span className="whitespace-nowrap">
-                            {sub.submittedAt
-                              ? `${t('ส่งเมื่อ', 'Sent')} ${formatThaiDateTime(sub.submittedAt, lang)}`
-                              : t('ฉบับร่าง', 'Draft')}
-                          </span>
-                          {sub.venueAnnounceDate && (
-                            <>
-                              <span className="text-slate-300">·</span>
-                              <span className="whitespace-nowrap">
-                                {t('ประกาศผล', 'Announces')}{' '}
-                                {formatContestDate(sub.venueAnnounceDate, lang)}
-                              </span>
-                            </>
-                          )}
-                        </div>
-
-                        {sub.awardTitle && (
-                          <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
-                            <Award className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                            <span>{sub.awardTitle}</span>
-                          </p>
-                        )}
-                      </div>
-
-                      <div className="flex shrink-0 items-center justify-between gap-2.5 sm:justify-end">
-                        {sub.submissionStatus === 'draft' ? (
-                          <SubmissionStatusBadge status="draft" />
-                        ) : (
-                          <ResultStatusBadge
-                            status={sub.resultStatus}
-                            awardTitle={sub.awardTitle}
-                          />
-                        )}
-
-                        {sub.submissionStatus === 'draft' ? (
-                          <button
-                            type="button"
-                            onClick={() => handleResumeDraft(sub)}
-                            className={BTN.primarySm}
-                          >
-                            {t('กรอกต่อ', 'Resume')}
-                          </button>
-                        ) : sub.venueScope === 'external' ? (
-                          <button
-                            type="button"
-                            onClick={() => setExternalModalContext({ existing: sub })}
-                            className={BTN.secondarySm}
-                          >
-                            {t('อัปเดตผล', 'Update')}
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => setViewSubmission(sub)}
-                            className={BTN.secondarySm}
-                          >
-                            <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>{t('รายละเอียด', 'Details')}</span>
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
+        ) : (
+          <div className="space-y-2.5">
+            {visibleVenues.map((venue) => renderVenueRowCard(venue))}
           </div>
         )}
       </div>
@@ -1018,6 +650,7 @@ export function UserContestSubmitPage() {
           venue={formContext.venue}
           existingSubmission={formContext.existing}
           userProjects={myProjects}
+          eligibleProjectIds={eligibleProjectIds}
           defaultProjectId={routeProjectId}
           currentUser={currentUser}
           onClose={() => setFormContext(null)}
@@ -1037,7 +670,7 @@ export function UserContestSubmitPage() {
               ),
             );
             setFormContext(null);
-            setActiveTab('submissions');
+            navigate('/user/contest/status');
           }}
         />
       )}
@@ -1064,7 +697,7 @@ export function UserContestSubmitPage() {
                 ),
             );
             setExternalModalContext(null);
-            setActiveTab('submissions');
+            navigate('/user/contest/status');
           }}
         />
       )}

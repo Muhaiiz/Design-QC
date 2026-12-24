@@ -28,6 +28,7 @@ interface UserContestFormModalProps {
   venue: ContestVenue;
   existingSubmission?: ContestSubmission | null;
   userProjects: QualityProject[];
+  eligibleProjectIds?: Set<string>;
   defaultProjectId?: string;
   currentUser: UserAccount;
   onClose: () => void;
@@ -39,6 +40,7 @@ export function UserContestFormModal({
   venue,
   existingSubmission,
   userProjects,
+  eligibleProjectIds,
   defaultProjectId,
   currentUser,
   onClose,
@@ -48,10 +50,19 @@ export function UserContestFormModal({
   const { lang, t } = useLanguage();
   const isExternal = venue.scope === 'external';
 
+  const sortedProjects = useMemo(() => {
+    if (!eligibleProjectIds || eligibleProjectIds.size === 0) return userProjects;
+    return [...userProjects].sort((a, b) => {
+      const aElig = eligibleProjectIds.has(a.id) ? 0 : 1;
+      const bElig = eligibleProjectIds.has(b.id) ? 0 : 1;
+      return aElig - bElig;
+    });
+  }, [userProjects, eligibleProjectIds]);
+
   const initialProjectId =
     existingSubmission?.projectId ||
     defaultProjectId ||
-    userProjects[0]?.id ||
+    sortedProjects[0]?.id ||
     '';
 
   const [projectId, setProjectId] = useState(initialProjectId);
@@ -296,18 +307,23 @@ export function UserContestFormModal({
               <label className="block text-xs font-semibold text-navy-900">
                 {t('เลือกโครงการที่ส่งเข้าประกวด *', 'Select Project *')}
               </label>
-              {userProjects.length > 0 ? (
+              {sortedProjects.length > 0 ? (
                 <select
                   value={projectId}
                   onChange={(e) => setProjectId(e.target.value)}
                   className={`${SELECT_CLASS} mt-1.5 w-full`}
                   required
                 >
-                  {userProjects.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.projectCode} — {p.title} ({p.status})
-                    </option>
-                  ))}
+                  {sortedProjects.map((p) => {
+                    const isEligible = eligibleProjectIds?.has(p.id);
+                    return (
+                      <option key={p.id} value={p.id}>
+                        {isEligible ? '✓ ' : ''}
+                        {p.projectCode} — {p.title} (
+                        {isEligible ? t('พร้อมส่งประกวด', 'Eligible') : p.status})
+                      </option>
+                    );
+                  })}
                 </select>
               ) : (
                 <div className="mt-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">

@@ -38,6 +38,13 @@ function getUserBreadcrumbs(
   if (pathname === '/user/contest') {
     return [dash, { label: t('ส่งผลงานเข้าประกวด', 'Submit to Contest') }];
   }
+  if (pathname === '/user/contest/status') {
+    return [
+      dash,
+      { label: t('ส่งผลงานเข้าประกวด', 'Submit to Contest'), to: '/user/contest' },
+      { label: t('ติดตามสถานะ', 'Track Status') },
+    ];
+  }
   if (pathname === '/user/history') {
     return [dash, { label: t('ประวัติผลงานทั้งหมด', 'Project History') }];
   }
