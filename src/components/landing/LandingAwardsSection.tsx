@@ -34,7 +34,7 @@ const AWARD_COVER_IMAGES = [
   '/assets/landing/repo-pdca.jpg',
 ];
 
-const FALLBACK_INTERNAL_AWARDS: AwardShowcaseItem[] = [
+const FALLBACK_SHOWCASE_AWARDS: AwardShowcaseItem[] = [
   {
     id: 'award-showcase-internal-1',
     awardTitle: 'รางวัลชนะเลิศอันดับ 1 · Best Quality Innovation',
@@ -61,6 +61,58 @@ const FALLBACK_INTERNAL_AWARDS: AwardShowcaseItem[] = [
     imageUrl: '/assets/landing/repo-pdca.jpg',
     note: 'ป้องกันความคลาดเคลื่อนการบริหารยาระดับ C–F ได้ 100% ตลอด 12 เดือน',
   },
+  {
+    id: 'award-showcase-external-1',
+    awardTitle: 'รางวัลเหรียญทอง (Gold Award) ระดับประเทศ ประเภท CQI',
+    projectCode: 'QC-2568-032',
+    projectTitle: 'Smart ER Fast Track สำหรับผู้ป่วยโรคหลอดเลือดสมองเฉียบพลัน (Stroke)',
+    department: 'แผนกฉุกเฉิน (Emergency Room)',
+    venueTitle: 'Thailand Quality & Healthcare Innovation Forum 2025',
+    organizer: 'สถาบันรับรองคุณภาพสถานพยาบาล (สรพ.)',
+    scope: 'external',
+    yearBe: '2568',
+    imageUrl: '/assets/bangkok-hospital-phuket.webp',
+    note: 'ลดระยะเวลา Door-to-Needle เหลือเฉลี่ย 28 นาที ต่ำกว่าเกณฑ์มาตรฐานสากล',
+  },
+  {
+    id: 'award-showcase-external-2',
+    awardTitle: 'รางวัลดีเด่น ด้านนวัตกรรมดิจิทัลและสารสนเทศสุขภาพ',
+    projectCode: 'QC-2568-041',
+    projectTitle: 'Clinical Quality Indicator Dashboard ติดตามตัวชี้วัดความปลอดภัยแบบเรียลไทม์',
+    department: 'ศูนย์พัฒนาคุณภาพและเทคโนโลยีสารสนเทศ',
+    venueTitle: 'BDMS Innovation & Quality Showcase 2025',
+    organizer: 'เครือโรงพยาบาลกรุงเทพดุสิตเวชการ (BDMS)',
+    scope: 'external',
+    yearBe: '2568',
+    imageUrl: '/assets/landing/repo-digital.jpg',
+    note: 'เชื่อมโยงข้อมูล KPI ทางคลินิกกว่า 35 ตัวชี้วัด ลดเวลาจัดทำรายงาน 65%',
+  },
+  {
+    id: 'award-showcase-internal-3',
+    awardTitle: 'รางวัลชมเชย ด้านกระบวนการ Lean และลดระยะเวลารอคอย',
+    projectCode: 'QC-2568-053',
+    projectTitle: 'OPD Fast & Smart Queue ระบบนัดหมายและติดตามคิวรับยาผ่านมือถือ',
+    department: 'กลุ่มงานผู้ป่วยนอกและเภสัชกรรม',
+    venueTitle: 'BPK Quality & Innovation Award 2025',
+    organizer: 'ศูนย์พัฒนาคุณภาพ โรงพยาบาลกรุงเทพภูเก็ต',
+    scope: 'internal',
+    yearBe: '2568',
+    imageUrl: '/assets/landing/repo-coaching.jpg',
+    note: 'ลดระยะเวลารอคอยเฉลี่ยของผู้ป่วยนอกลง 34% พร้อมคะแนนความพึงพอใจ 96.4%',
+  },
+  {
+    id: 'award-showcase-external-3',
+    awardTitle: 'รางวัลรองชนะเลิศอันดับ 1 ประเภท Lean Service Management',
+    projectCode: 'QC-2568-067',
+    projectTitle: 'การจัดการห่วงโซ่อุปทานห้องผ่าตัดและเครื่องมือแพทย์แบบ Zero-Delay',
+    department: 'แผนกห้องผ่าตัดและหน่วยจ่ายกลาง (OR & CSSD)',
+    venueTitle: 'National Hospital Lean & Kaizen Award 2025',
+    organizer: 'สมาคมส่งเสริมคุณภาพและนวัตกรรมโรงพยาบาล',
+    scope: 'external',
+    yearBe: '2568',
+    imageUrl: '/assets/landing/repo-showcase.jpg',
+    note: 'เพิ่มความพร้อมใช้งานชุดเครื่องมือผ่าตัดทันเวลาเป็น 99.6%',
+  },
 ];
 
 function extractYearBe(dateStr?: string): string {
@@ -74,6 +126,7 @@ export function LandingAwardsSection() {
   const { t } = useLanguage();
   const [scopeFilter, setScopeFilter] = useState<'all' | VenueScope>('all');
   const [activeIndex, setActiveIndex] = useState(0);
+  const [showAllGrid, setShowAllGrid] = useState(false);
   const [selectedAward, setSelectedAward] = useState<AwardShowcaseItem | null>(null);
 
   const awards = useMemo<AwardShowcaseItem[]>(() => {
@@ -98,12 +151,13 @@ export function LandingAwardsSection() {
         note: s.resultNote,
       }));
 
+    const existingCodes = new Set(liveAwarded.map((item) => item.projectCode));
     const merged = [...liveAwarded];
-    const hasInternal = merged.some((item) => item.scope === 'internal');
-    if (!hasInternal) {
-      merged.push(...FALLBACK_INTERNAL_AWARDS);
-    } else if (merged.length < 3) {
-      merged.push(FALLBACK_INTERNAL_AWARDS[0]);
+    for (const fallback of FALLBACK_SHOWCASE_AWARDS) {
+      if (!existingCodes.has(fallback.projectCode)) {
+        merged.push(fallback);
+        existingCodes.add(fallback.projectCode);
+      }
     }
     return merged;
   }, []);
@@ -133,7 +187,7 @@ export function LandingAwardsSection() {
   };
 
   return (
-    <section id="awards" className="scroll-mt-24 bg-white py-14 sm:py-16">
+    <section id="awards" className="scroll-mt-24 py-14 sm:py-16">
       <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
         {/* Section Header */}
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -145,16 +199,16 @@ export function LandingAwardsSection() {
               />
               <span>{t('รางวัลที่ได้รับ', 'Awards & Recognition')}</span>
             </h2>
-            <p className="mt-1.5 text-sm text-slate-500">
+            <p className="mt-1.5 text-sm text-slate-600">
               {t(
-                'ผลงานพัฒนาคุณภาพและนวัตกรรมที่ได้รับการเชิดชูเกียรติจากเวทีประกวดภายในและภายนอกโรงพยาบาล',
-                'Quality improvement and innovation achievements recognized across internal and national stages.',
+                'ผลงานคุณภาพและนวัตกรรมที่ได้รับรางวัลเชิดชูเกียรติทั้งระดับโรงพยาบาลและระดับประเทศ',
+                'Quality improvement and innovation achievements recognized at hospital and national stages.',
               )}
             </p>
           </div>
 
           {/* Scope Filter Pills */}
-          <div className="inline-flex w-fit items-center gap-1 rounded-full border border-slate-200 bg-slate-50 p-1">
+          <div className="inline-flex w-fit items-center gap-1 rounded-full border border-[#DCE5F0] bg-[#FFFFFF] p-1 shadow-[0_6px_18px_-8px_rgba(10,31,68,0.12)]">
             {(
               [
                 { id: 'all', label: t('ทั้งหมด', 'All') },
@@ -170,11 +224,12 @@ export function LandingAwardsSection() {
                   onClick={() => {
                     setScopeFilter(tab.id);
                     setActiveIndex(0);
+                    setShowAllGrid(false);
                   }}
                   className={`cursor-pointer rounded-full px-4 py-1.5 text-xs font-semibold transition-all ${
                     active
                       ? 'bg-[#0A1F44] text-white shadow-xs'
-                      : 'text-slate-600 hover:text-navy-950'
+                      : 'text-slate-600 hover:text-[#0A1F44]'
                   }`}
                 >
                   {tab.label}
@@ -186,7 +241,7 @@ export function LandingAwardsSection() {
 
         {/* Center-Stage Coverflow Carousel */}
         {totalSlides === 0 || !currentItem ? (
-          <div className="mt-8 rounded-2xl border border-slate-200 bg-slate-50/60 p-10 text-center text-sm text-slate-500">
+          <div className="mt-8 rounded-2xl border border-[#EEF2F6] bg-[#FFFFFF] p-10 text-center text-sm text-slate-500">
             {t('ยังไม่มีรายการรางวัลในหมวดหมู่นี้', 'No awards in this category yet.')}
           </div>
         ) : (
@@ -198,16 +253,19 @@ export function LandingAwardsSection() {
                   type="button"
                   onClick={goPrev}
                   aria-label={t('ดูรางวัลก่อนหน้า', 'Previous award')}
-                  className="group absolute left-0 z-10 hidden w-[36%] cursor-pointer overflow-hidden rounded-2xl border border-slate-200/85 bg-white text-left opacity-85 shadow-[0_14px_34px_-16px_rgba(9,24,48,0.2)] transition-all duration-300 hover:opacity-100 md:block"
+                  className="group absolute left-0 z-10 hidden w-[36%] cursor-pointer overflow-hidden rounded-2xl border border-[#DCE5F0] bg-[#FFFFFF] text-left opacity-85 shadow-[0_14px_34px_-16px_rgba(10,31,68,0.14)] transition-all duration-300 hover:opacity-100 md:block"
                 >
                   <div className="aspect-[16/10] w-full overflow-hidden bg-slate-100">
                     <img
                       src={prevItem.imageUrl}
                       alt={prevItem.awardTitle}
+                      onError={(e) => {
+                        e.currentTarget.src = '/assets/bangkok-hospital-phuket.webp';
+                      }}
                       className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                     />
                   </div>
-                  <div className="px-4 py-3">
+                  <div className="border-t border-[#E6EDF5] px-4 py-3">
                     <p className="truncate text-xs font-bold text-[#0A1F44]">
                       {prevItem.awardTitle}
                     </p>
@@ -224,16 +282,19 @@ export function LandingAwardsSection() {
                   type="button"
                   onClick={goNext}
                   aria-label={t('ดูรางวัลถัดไป', 'Next award')}
-                  className="group absolute right-0 z-10 hidden w-[36%] cursor-pointer overflow-hidden rounded-2xl border border-slate-200/85 bg-white text-left opacity-85 shadow-[0_14px_34px_-16px_rgba(9,24,48,0.2)] transition-all duration-300 hover:opacity-100 md:block"
+                  className="group absolute right-0 z-10 hidden w-[36%] cursor-pointer overflow-hidden rounded-2xl border border-[#DCE5F0] bg-[#FFFFFF] text-left opacity-85 shadow-[0_14px_34px_-16px_rgba(10,31,68,0.14)] transition-all duration-300 hover:opacity-100 md:block"
                 >
                   <div className="aspect-[16/10] w-full overflow-hidden bg-slate-100">
                     <img
                       src={nextItem.imageUrl}
                       alt={nextItem.awardTitle}
+                      onError={(e) => {
+                        e.currentTarget.src = '/assets/bangkok-hospital-phuket.webp';
+                      }}
                       className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                     />
                   </div>
-                  <div className="px-4 py-3">
+                  <div className="border-t border-[#E6EDF5] px-4 py-3">
                     <p className="truncate text-xs font-bold text-[#0A1F44]">
                       {nextItem.awardTitle}
                     </p>
@@ -254,20 +315,27 @@ export function LandingAwardsSection() {
                     exit={{ opacity: 0, scale: 0.97 }}
                     transition={{ duration: 0.28, ease: 'easeOut' }}
                     onClick={() => setSelectedAward(currentItem)}
-                    className="group cursor-pointer overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-[0_24px_56px_-18px_rgba(9,24,48,0.28)]"
+                    className="group relative cursor-pointer overflow-hidden rounded-2xl border border-[#DCE5F0] bg-[#FFFFFF] shadow-[0_24px_56px_-18px_rgba(10,31,68,0.22)]"
                   >
                     <div className="relative h-[220px] w-full overflow-hidden bg-slate-100 sm:h-[280px] lg:h-[310px]">
                       <img
                         src={currentItem.imageUrl}
                         alt={currentItem.awardTitle}
+                        onError={(e) => {
+                          e.currentTarget.src = '/assets/bangkok-hospital-phuket.webp';
+                        }}
                         className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+                      />
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#0A1F44]/60 via-[#0A1F44]/15 to-transparent"
                       />
                     </div>
 
-                    <div className="p-5 sm:p-6">
+                    <div className="border-t-2 border-[#0A1F44] p-5 sm:p-6">
                       {/* Top Badge Row */}
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-1.5 rounded-full border border-crimson-200/80 bg-crimson-50 px-3 py-1 text-xs font-bold text-[#C8102E]">
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-crimson-200/80 bg-[#FFF5F6] px-3 py-1 text-xs font-bold text-[#C8102E]">
                           <span className="h-1.5 w-1.5 rounded-full bg-[#C8102E]" aria-hidden="true" />
                           <span>
                             {currentItem.scope === 'external'
@@ -276,7 +344,7 @@ export function LandingAwardsSection() {
                           </span>
                         </span>
 
-                        <span className="rounded-full border border-crimson-200/80 bg-crimson-50/70 px-3 py-1 font-mono text-xs font-bold text-[#C8102E] tabular-nums">
+                        <span className="rounded-full bg-[#0A1F44] px-3 py-1 font-mono text-xs font-bold text-white tabular-nums shadow-2xs">
                           {currentItem.projectCode} · {t('ปี', 'FY')} {currentItem.yearBe}
                         </span>
                       </div>
@@ -288,7 +356,7 @@ export function LandingAwardsSection() {
 
                       {/* Subtitle + Action Link */}
                       <div className="mt-1.5 flex items-center justify-between gap-4">
-                        <p className="min-w-0 truncate text-xs text-slate-500 sm:text-sm">
+                        <p className="min-w-0 truncate text-xs text-slate-600 sm:text-sm">
                           {currentItem.projectTitle} · {currentItem.department}
                         </p>
                         <span className="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-[#C8102E] transition-transform group-hover:translate-x-0.5">
@@ -308,7 +376,7 @@ export function LandingAwardsSection() {
                     type="button"
                     onClick={goPrev}
                     aria-label={t('สไลด์ก่อนหน้า', 'Previous slide')}
-                    className="absolute top-[42%] left-2 z-30 flex h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-slate-100 bg-white text-[#0A1F44] shadow-[0_8px_24px_rgba(9,24,48,0.2)] transition-transform hover:scale-105 md:left-[8%]"
+                    className="absolute top-[42%] left-2 z-30 flex h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-[#DCE5F0] bg-white text-[#0A1F44] shadow-[0_8px_24px_rgba(10,31,68,0.16)] transition-all hover:scale-105 hover:bg-[#0A1F44] hover:text-white md:left-[8%]"
                   >
                     <ChevronLeft className="h-5 w-5" aria-hidden="true" />
                   </button>
@@ -316,7 +384,7 @@ export function LandingAwardsSection() {
                     type="button"
                     onClick={goNext}
                     aria-label={t('สไลด์ถัดไป', 'Next slide')}
-                    className="absolute top-[42%] right-2 z-30 flex h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-slate-100 bg-white text-[#0A1F44] shadow-[0_8px_24px_rgba(9,24,48,0.2)] transition-transform hover:scale-105 md:right-[8%]"
+                    className="absolute top-[42%] right-2 z-30 flex h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-[#DCE5F0] bg-white text-[#0A1F44] shadow-[0_8px_24px_rgba(10,31,68,0.16)] transition-all hover:scale-105 hover:bg-[#0A1F44] hover:text-white md:right-[8%]"
                   >
                     <ChevronRight className="h-5 w-5" aria-hidden="true" />
                   </button>
@@ -338,13 +406,113 @@ export function LandingAwardsSection() {
                       className={`h-2 cursor-pointer rounded-full transition-all duration-300 ${
                         isActive
                           ? 'w-7 bg-[#C8102E]'
-                          : 'w-2 bg-slate-300 hover:bg-slate-400'
+                          : 'w-2 bg-slate-400/60 hover:bg-slate-500'
                       }`}
                     />
                   );
                 })}
               </div>
             )}
+
+            {/* All Awards 4-Column Grid */}
+            <div className="mt-10">
+              <div className="flex items-center justify-between gap-3">
+                <h3 className="text-base font-bold text-[#0A1F44] sm:text-lg">
+                  {t('รายการรางวัลทั้งหมด', 'All Awards')} ({filteredAwards.length})
+                </h3>
+              </div>
+
+              <div className="mt-4 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+                {(showAllGrid ? filteredAwards : filteredAwards.slice(0, 4)).map((item, idx) => {
+                  const isExternal = item.scope === 'external';
+                  return (
+                    <article
+                      key={`grid-${item.id}`}
+                      onClick={() => {
+                        setActiveIndex(idx);
+                        setSelectedAward(item);
+                      }}
+                      className="group flex cursor-pointer flex-col overflow-hidden rounded-2xl border border-[#DCE5F0] bg-white shadow-[0_14px_34px_-16px_rgba(10,31,68,0.12)] transition-all duration-200 hover:-translate-y-1 hover:border-[#0A1F44]/30 hover:shadow-[0_20px_40px_-16px_rgba(10,31,68,0.18)]"
+                    >
+                      <div className="relative h-40 w-full overflow-hidden bg-slate-100">
+                        <img
+                          src={item.imageUrl}
+                          alt={item.awardTitle}
+                          onError={(e) => {
+                            e.currentTarget.src = '/assets/bangkok-hospital-phuket.webp';
+                          }}
+                          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                        />
+                        <div
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-[#0A1F44]/40 to-transparent"
+                        />
+                      </div>
+
+                      <div className="flex flex-1 flex-col justify-between border-t-2 border-[#0A1F44] p-4">
+                        <div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span
+                              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                                isExternal
+                                  ? 'bg-[#FFF5F6] text-[#C8102E] ring-1 ring-crimson-200/70'
+                                  : 'bg-[#0A1F44]/[0.07] text-[#0A1F44] ring-1 ring-[#0A1F44]/15'
+                              }`}
+                            >
+                              <span
+                                className={`h-1.5 w-1.5 rounded-full ${
+                                  isExternal ? 'bg-[#C8102E]' : 'bg-[#0A1F44]'
+                                }`}
+                                aria-hidden="true"
+                              />
+                              <span>
+                                {isExternal ? t('เวทีภายนอก', 'External') : t('เวทีภายใน', 'Internal')}
+                              </span>
+                            </span>
+                            <span className="font-mono text-xs font-bold text-[#C8102E] tabular-nums">
+                              {item.yearBe}
+                            </span>
+                          </div>
+
+                          <h4 className="mt-2.5 line-clamp-2 text-sm font-bold leading-snug text-[#0A1F44] transition-colors group-hover:text-[#C8102E]">
+                            {item.awardTitle}
+                          </h4>
+                          <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-slate-500">
+                            {item.projectTitle}
+                          </p>
+                        </div>
+
+                        <div className="mt-4 flex items-center justify-between gap-2 border-t border-[#E6EDF5] pt-3">
+                          <span className="font-mono text-[11px] font-bold text-[#0A1F44]">
+                            {item.projectCode}
+                          </span>
+                          <span className="inline-flex items-center gap-1 text-xs font-bold text-[#C8102E] transition-transform group-hover:translate-x-0.5">
+                            <span>{t('ดูรายละเอียด', 'Details')}</span>
+                            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                          </span>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+
+              {filteredAwards.length > 4 && (
+                <div className="mt-7 flex justify-center">
+                  <button
+                    type="button"
+                    onClick={() => setShowAllGrid((prev) => !prev)}
+                    className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-[#DCE5F0] bg-white px-6 py-2.5 text-xs font-bold text-[#0A1F44] shadow-[0_8px_20px_-8px_rgba(10,31,68,0.16)] transition-all hover:border-[#0A1F44] hover:bg-[#0A1F44] hover:text-white"
+                  >
+                    <span>
+                      {showAllGrid
+                        ? t('ย่อรายการ', 'Show less')
+                        : t('ดูเพิ่มเติม', 'Show more')}
+                    </span>
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         )}
       </div>
@@ -363,6 +531,9 @@ export function LandingAwardsSection() {
               <img
                 src={selectedAward.imageUrl}
                 alt={selectedAward.awardTitle}
+                onError={(e) => {
+                  e.currentTarget.src = '/assets/bangkok-hospital-phuket.webp';
+                }}
                 className="h-full w-full object-cover"
               />
               <button
